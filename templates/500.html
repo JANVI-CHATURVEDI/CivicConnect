@@ -1,2 +1,11 @@
 {% extends "base.html" %}
-{% block content %}<div class="card" style="padding:48px;text-align:center;max-width:600px;margin:48px auto;"><h1>{% block code %}404{% endblock %}</h1><p>{% block msg %}Page not found.{% endblock %}</p><a class="btn btn-primary" href="/">Go home</a></div>{% endblock %}
+{% block content %}
+<div class="error-page">
+  <div class="error-card anim-scale-in">
+    <p class="error-code">500</p>
+    <h1>Something went wrong</h1>
+    <p class="error-msg">An unexpected error occurred on our side. Please try again shortly.</p>
+    <a class="btn-primary" href="/">Return home</a>
+  </div>
+</div>
+{% endblock %}

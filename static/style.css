@@ -2069,6 +2069,108 @@ textarea:focus-visible {
 }
 
 /* =========================================================
+   ERROR PAGES — formal institutional
+   ========================================================= */
+
+.error-page {
+    min-height: 58vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 5%;
+    background: var(--bg);
+}
+
+.error-card {
+    width: 100%;
+    max-width: 440px;
+    text-align: center;
+    padding: 48px 40px;
+    background: var(--paper);
+    border: 1px solid var(--border);
+    border-radius: var(--r-lg, 18px);
+    box-shadow: var(--shadow-md);
+}
+
+.error-code {
+    margin: 0 0 8px;
+    font-family: var(--font-display, "Fraunces", Georgia, serif);
+    font-size: 64px;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: var(--gold-500, #c9a227);
+}
+
+.error-card h1 {
+    margin: 0 0 12px;
+    font-family: var(--font-display, "Fraunces", Georgia, serif);
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--ink-900, #0a1220);
+    letter-spacing: -0.02em;
+}
+
+.error-msg {
+    margin: 0 0 28px;
+    color: var(--ink-500, #4a5670);
+    font-size: 15px;
+    line-height: 1.65;
+}
+
+.error-card .btn-primary {
+    display: inline-flex;
+}
+
+/* Role badge — formal */
+.role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: var(--r-pill);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    background: var(--ink-50);
+    border: 1px solid var(--ink-100);
+    color: var(--ink-700);
+}
+.role-badge .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--gold-500);
+}
+.role-badge.superadmin { background: var(--gold-100, #f8f1dc); border-color: var(--gold-200); color: var(--gold-700, #8f7228); }
+.role-badge.admin { background: #eef2f8; border-color: var(--ink-100); }
+
+/* Skip link a11y */
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 200;
+    padding: 10px 16px;
+    background: var(--ink-900);
+    color: var(--paper);
+    font-weight: 600;
+    border-radius: 0 0 8px 0;
+}
+.skip-link:focus { left: 0; }
+
+/* Toast stack refinement */
+.toast-stack {
+    position: fixed;
+    top: 90px;
+    right: 20px;
+    z-index: 90;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-width: 360px;
+}
+
+/* =========================================================
    RESPONSIVE — single consistent system, 3 breakpoints,
    NO !important anywhere
    ========================================================= */
