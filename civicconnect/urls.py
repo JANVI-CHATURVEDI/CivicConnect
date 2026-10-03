@@ -8,6 +8,7 @@ from django.http import HttpResponse
 from django.urls import include, path
 
 from reports.models import Report
+from reports.views import RoleLoginView
 
 sitemaps = {"reports": GenericSitemap({"queryset": Report.objects.none()}, priority=0.5)}
 
@@ -21,7 +22,7 @@ def robots(_r):
 
 urlpatterns = [
     path("admin/", admin.site.urls),
-    path("login/", av.LoginView.as_view(template_name="login.html"), name="login"),
+    path("login/", RoleLoginView.as_view(), name="login"),
     path("logout/", av.LogoutView.as_view(), name="logout"),
     path(
         "password-reset/",

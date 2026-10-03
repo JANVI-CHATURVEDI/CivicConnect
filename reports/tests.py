@@ -490,3 +490,43 @@ class StaffToolsTests(TestCase):
         resp = self.client.get("/console/")
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "UP")
+
+
+@override_settings(GEMINI_API_KEY="")
+class AuthFlowTests(TestCase):
+    def test_staff_lands_on_dashboard(self):
+        User.objects.create_user("stf", "s@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(
+            user=User.objects.get(username="stf"), defaults={"role": "admin", "state": "UP"}
+        )
+        resp = self.client.post("/login/", {"username": "stf", "password": "Pass12345"})
+        self.assertRedirects(resp, "/dashboard/")
+
+    def test_citizen_lands_on_home(self):
+        User.objects.create_user("ctz", "c@e.com", "Pass12345")
+        resp = self.client.post("/login/", {"username": "ctz", "password": "Pass12345"})
+        self.assertRedirects(resp, "/")
+
+    def test_next_param_wins(self):
+        User.objects.create_user("ctz2", "c2@e.com", "Pass12345")
+        resp = self.client.post("/login/?next=/reports/", {"username": "ctz2", "password": "Pass12345"})
+        self.assertRedirects(resp, "/reports/")
+
+    def test_remember_me_controls_expiry(self):
+        User.objects.create_user("ctz3", "c3@e.com", "Pass12345")
+        self.client.post("/login/", {"username": "ctz3", "password": "Pass12345"})
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+        self.client.logout()
+        self.client.post("/login/", {"username": "ctz3", "password": "Pass12345", "remember": "on"})
+        self.assertFalse(self.client.session.get_expire_at_browser_close())
+        self.assertEqual(self.client.session.get_expiry_age(), 1209600)
+
+    def test_reports_ordered_newest_first(self):
+        u = User.objects.create_user("ord", "o@e.com", "Pass12345")
+        Report.objects.create(
+            citizen=u, title="Old", description="Some real description here", category="road", state="UP"
+        )
+        Report.objects.create(
+            citizen=u, title="New", description="Another real description", category="road", state="UP"
+        )
+        self.assertEqual(list(Report.objects.values_list("title", flat=True)), ["New", "Old"])

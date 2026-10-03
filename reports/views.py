@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth import login as auth_login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
@@ -25,6 +26,32 @@ from .roles import get_profile
 from .uploads import make_thumbnail, validate_and_clean_image
 
 ESCALATION_HOURS = 48
+
+
+class RoleLoginView(LoginView):
+    """Staff land on the dashboard, citizens on home. ?next= always wins.
+    Remember-me checked → 2-week session, unchecked → expires on browser close."""
+
+    template_name = "login.html"
+
+    def form_valid(self, form):
+        resp = super().form_valid(form)
+        if self.request.POST.get("remember"):
+            self.request.session.set_expiry(1209600)
+        else:
+            self.request.session.set_expiry(0)
+        return resp
+
+    def get_success_url(self):
+        if self.get_redirect_url():
+            return self.get_redirect_url()
+        try:
+            role = get_profile(self.request.user).role
+        except Exception:
+            role = "citizen"
+        if role in ("admin", "superadmin", "officer"):
+            return "/dashboard/"
+        return "/"
 
 
 def _sla_due(priority, base=None):

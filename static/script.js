@@ -88,6 +88,21 @@ if (impactSection && statNumbers.length) {
     observer.observe(impactSection);
 }
 
+// ---------- ISSUE CARDS → PREFILLED REPORT FORM ----------
+
+document.querySelectorAll(".issue-item[data-cat]").forEach((card) => {
+    const go = () => {
+        window.location.href = "/report/new/?category=" + encodeURIComponent(card.dataset.cat);
+    };
+    card.addEventListener("click", go);
+    card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            go();
+        }
+    });
+});
+
 // ---------- SCROLL REVEAL ----------
 
 const revealEls = document.querySelectorAll(".reveal");

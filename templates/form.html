@@ -715,6 +715,20 @@
         if (titleInput) titleInput.addEventListener("input", requestAiSuggestion);
         if (descriptionInput) descriptionInput.addEventListener("input", requestAiSuggestion);
 
+        /* Pre-select category from ?category= (issue cards link here) */
+        try {
+            const preset = new URLSearchParams(window.location.search).get("category");
+            if (preset) {
+                const radio = document.querySelector('input[name="category"][value="' + preset + '"]');
+                if (radio) {
+                    radio.checked = true;
+                    document.querySelectorAll(".cat-card").forEach(function (card) {
+                        card.classList.toggle("active", card.querySelector("input") === radio);
+                    });
+                }
+            }
+        } catch (e) {}
+
         /* Check when page loads */
         toggleOtherIssueBox();
     });

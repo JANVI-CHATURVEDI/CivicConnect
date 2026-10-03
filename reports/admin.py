@@ -21,6 +21,19 @@ class ReportAdmin(admin.ModelAdmin):
     )
     list_filter = ("category", "priority", "status", "department", "state")
     search_fields = ("title", "description", "address")
+    date_hierarchy = "created_at"
+    list_editable = ("status",)
+    readonly_fields = ("image_preview",)
+    list_per_page = 25
+
+    def image_preview(self, obj):
+        from django.utils.html import format_html
+
+        if obj.image:
+            return format_html('<img src="{}" style="max-height:120px;border-radius:8px;" />', obj.image.url)
+        return "—"
+
+    image_preview.short_description = "Photo"
 
 
 @admin.register(Comment)

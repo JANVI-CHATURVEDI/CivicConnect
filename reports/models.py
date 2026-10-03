@@ -68,6 +68,7 @@ class Report(models.Model):
     display_name_public = models.CharField(max_length=60, blank=True)
 
     class Meta:
+        ordering = ["-created_at"]
         indexes = [
             models.Index(fields=["status"]),
             models.Index(fields=["priority"]),
