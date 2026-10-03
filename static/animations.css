@@ -1,149 +1,324 @@
-/* CivicConnect MOTION — confident, never excited.
-   expo-out for entrances, material-standard for state changes.
-   Durations: micro 120-200ms, panels 300-450ms, hero 500-700ms. */
-@keyframes fadeInUp {
-    from { opacity: 0; transform: translateY(14px); }
-    to { opacity: 1; transform: translateY(0); }
+/* ============================================================
+   CivicConnect MOTION SYSTEM — formal, expensive, intentional.
+   Entrances: expo-out. State: material-standard.
+   Micro 120–180ms · Panel 280–400ms · Hero 500–700ms · Ambient slow.
+   ============================================================ */
+
+:root {
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-soft: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-@keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+@keyframes cc-fade-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cc-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes cc-scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes cc-slide-right {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes cc-blur-in {
+  from { opacity: 0; filter: blur(8px); transform: translateY(8px); }
+  to { opacity: 1; filter: blur(0); transform: none; }
+}
+@keyframes cc-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes cc-pin-bounce {
+  0%, 100% { transform: translateX(-50%) rotate(-45deg) translateY(0); }
+  50% { transform: translateX(-50%) rotate(-45deg) translateY(-8px); }
+}
+@keyframes cc-glow-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(201, 162, 39, 0.25); }
+  50% { box-shadow: 0 0 0 10px rgba(201, 162, 39, 0); }
+}
+@keyframes cc-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@keyframes cc-border-sweep {
+  0%, 100% { background-position: 0 0, 0% 40%; }
+  50% { background-position: 0 0, 100% 60%; }
+}
+@keyframes cc-soft-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+@keyframes cc-toast-in {
+  from { opacity: 0; transform: translateY(-14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes cc-dot-bounce {
+  0%, 80%, 100% { transform: scale(0.7); opacity: 0.5; }
+  40% { transform: scale(1); opacity: 1; }
+}
+@keyframes cc-spin-slow {
+  to { transform: rotate(360deg); }
+}
+@keyframes cc-draw-line {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes cc-count-flash {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes cc-page-enter {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes cc-card-lift {
+  from { transform: translateY(0); box-shadow: var(--shadow-sm, 0 1px 2px rgba(10,18,32,.05)); }
+  to { transform: translateY(-4px); box-shadow: var(--shadow-md, 0 6px 20px rgba(10,18,32,.07)); }
+}
+@keyframes cc-ripple {
+  to { transform: scale(2.4); opacity: 0; }
+}
+@keyframes cc-marquee {
+  to { transform: translateX(-50%); }
 }
 
-@keyframes scaleIn {
-    from { opacity: 0; transform: scale(0.97); }
-    to { opacity: 1; transform: scale(1); }
-}
-
-@keyframes softPulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.45; }
-}
-
-@keyframes toastIn {
-    from { opacity: 0; transform: translateY(-12px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes aiFade {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes shimmer {
-    from { background-position: 200% 0; }
-    to { background-position: -200% 0; }
-}
-
+/* Utility animation classes */
 .anim-fade-up {
-    animation: fadeInUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cc-fade-up 0.55s var(--ease-expo) both;
 }
-
 .anim-fade {
-    animation: fadeIn 0.45s ease both;
+  animation: cc-fade-in 0.5s var(--ease-out) both;
 }
-
 .anim-scale-in {
-    animation: scaleIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cc-scale-in 0.4s var(--ease-expo) both;
+}
+.anim-blur-in {
+  animation: cc-blur-in 0.6s var(--ease-expo) both;
+}
+.anim-slide-right {
+  animation: cc-slide-right 0.5s var(--ease-expo) both;
+}
+.anim-delay-1 { animation-delay: 0.08s; }
+.anim-delay-2 { animation-delay: 0.16s; }
+.anim-delay-3 { animation-delay: 0.24s; }
+.anim-delay-4 { animation-delay: 0.32s; }
+.anim-delay-5 { animation-delay: 0.40s; }
+
+/* Scroll reveal — enhanced */
+.reveal {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 0.65s var(--ease-expo),
+    transform 0.65s var(--ease-expo),
+    filter 0.65s var(--ease-expo);
+  filter: blur(2px);
+}
+.reveal.in,
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
+  filter: blur(0);
 }
 
-/* hero stagger: 60-80ms per sibling */
-.anim-delay-1 { animation-delay: 0.07s; }
-.anim-delay-2 { animation-delay: 0.14s; }
-.anim-delay-3 { animation-delay: 0.21s; }
-.anim-delay-4 { animation-delay: 0.28s; }
+/* Stagger helpers for grids */
+.stagger > *:nth-child(1) { transition-delay: 0.04s; animation-delay: 0.04s; }
+.stagger > *:nth-child(2) { transition-delay: 0.10s; animation-delay: 0.10s; }
+.stagger > *:nth-child(3) { transition-delay: 0.16s; animation-delay: 0.16s; }
+.stagger > *:nth-child(4) { transition-delay: 0.22s; animation-delay: 0.22s; }
+.stagger > *:nth-child(5) { transition-delay: 0.28s; animation-delay: 0.28s; }
+.stagger > *:nth-child(6) { transition-delay: 0.34s; animation-delay: 0.34s; }
+.stagger > *:nth-child(7) { transition-delay: 0.40s; animation-delay: 0.40s; }
+.stagger > *:nth-child(8) { transition-delay: 0.46s; animation-delay: 0.46s; }
 
-/* formal role badges — solid ink, gold for superadmin */
-.role-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    background: var(--ink-100, #e7eaf2);
-    color: var(--ink-700, #1c2740);
+/* Hero ambient motion */
+.location-pin {
+  animation: cc-pin-bounce 3.2s var(--ease-out) infinite;
+}
+.ai-circle {
+  animation: cc-float 4.5s var(--ease-out) infinite;
+}
+.issue-card.issue-one {
+  animation: cc-float 5s var(--ease-out) infinite;
+  animation-delay: 0.4s;
+}
+.issue-card.issue-two {
+  animation: cc-float 5.5s var(--ease-out) infinite;
+  animation-delay: 1s;
 }
 
-.role-badge.superadmin {
-    background: var(--gold-500, #c9a227);
-    color: var(--ink-900, #0b1220);
-}
-
-.role-badge.admin {
-    background: var(--ink-900, #0b1220);
-    color: var(--paper, #fcfbf8);
-}
-
-.role-badge .dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-}
-
-.ai-thinking {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-
-.ai-thinking span {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--gold-500, #c9a227);
-    animation: softPulse 1.2s ease infinite;
-}
-
-.ai-thinking span:nth-child(2) { animation-delay: 0.2s; }
-.ai-thinking span:nth-child(3) { animation-delay: 0.4s; }
-
-/* AI panel content cross-fades (~300ms), never pops */
-.ai-chip-row > * {
-    animation: aiFade 0.3s ease both;
-}
-
-.toast-stack {
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    z-index: 9999;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-width: 360px;
-}
-
-.toast-stack .alert {
-    animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
-    box-shadow: var(--shadow-md, 0 4px 16px rgba(11, 18, 32, 0.06));
-}
-
-/* premium skeleton shimmer — 1.5s soft sweep */
-.skeleton-shimmer {
-    background: linear-gradient(90deg, var(--ink-100, #e7eaf2) 25%, var(--paper, #fcfbf8) 50%, var(--ink-100, #e7eaf2) 75%);
-    background-size: 200% 100%;
-    animation: shimmer 1.5s linear infinite;
-}
-
+/* Buttons — press + sheen */
 .btn-press {
-    transition: transform 0.12s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.12s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.15s var(--ease-soft), box-shadow 0.2s var(--ease-soft);
 }
-
 .btn-press:active {
-    transform: scale(0.98);
+  transform: scale(0.97);
+}
+.btn-primary,
+.report-btn,
+.primary-btn,
+.btn-submit,
+.login-button,
+.success-primary-btn,
+.my-reports-new-btn {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 0.2s var(--ease-expo),
+    box-shadow 0.25s var(--ease-soft),
+    background 0.2s var(--ease-soft);
+}
+.btn-primary:hover,
+.report-btn:hover,
+.primary-btn:hover,
+.btn-submit:hover {
+  transform: translateY(-2px);
+}
+.btn-primary:active,
+.report-btn:active,
+.primary-btn:active {
+  transform: scale(0.98);
 }
 
+/* Card hover system */
+.card-hover {
+  transition:
+    transform 0.35s var(--ease-expo),
+    box-shadow 0.35s var(--ease-soft),
+    border-color 0.25s var(--ease-soft);
+}
+.card-hover:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-lg, 0 16px 40px rgba(10,18,32,0.10));
+  border-color: var(--gold-300, #e0c978);
+}
+
+/* Role badges */
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: var(--ink-50, #f4f5f9);
+  border: 1px solid var(--ink-100, #e6e9f0);
+  color: var(--ink-700, #1a2438);
+}
+.role-badge.superadmin {
+  background: linear-gradient(135deg, #f8f1dc, #efe2bc);
+  border-color: var(--gold-300, #e0c978);
+  color: var(--gold-700, #8f7228);
+}
+.role-badge.admin {
+  background: var(--ink-900, #0a1220);
+  color: var(--paper, #fbfaf7);
+  border-color: transparent;
+}
+.role-badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-500, #c9a227);
+  animation: cc-soft-pulse 2s ease infinite;
+}
+
+/* AI thinking dots */
+.ai-thinking {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+}
+.ai-thinking span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--gold-500, #c9a227);
+  animation: cc-dot-bounce 1.1s ease infinite;
+}
+.ai-thinking span:nth-child(2) { animation-delay: 0.15s; }
+.ai-thinking span:nth-child(3) { animation-delay: 0.3s; }
+
+/* Skeleton loaders */
+.skeleton {
+  border-radius: 10px;
+  background: linear-gradient(
+    90deg,
+    var(--ink-100, #e6e9f0) 0%,
+    var(--paper, #fbfaf7) 50%,
+    var(--ink-100, #e6e9f0) 100%
+  );
+  background-size: 200% 100%;
+  animation: cc-shimmer 1.5s linear infinite;
+}
+
+/* Gauge fill animation */
+.gauge > span {
+  transition: width 0.9s var(--ease-expo);
+}
+
+/* Timeline entrance */
+.tl li {
+  animation: cc-fade-up 0.45s var(--ease-expo) both;
+}
+.tl li:nth-child(1) { animation-delay: 0.05s; }
+.tl li:nth-child(2) { animation-delay: 0.12s; }
+.tl li:nth-child(3) { animation-delay: 0.19s; }
+.tl li:nth-child(4) { animation-delay: 0.26s; }
+
+/* Toast */
+.toast,
+.alert {
+  animation: cc-toast-in 0.4s var(--ease-expo) both;
+}
+
+/* Pulse live indicator */
+.pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #b91c1c;
+  box-shadow: 0 0 0 0 rgba(185, 28, 28, 0.4);
+  animation: cc-glow-pulse 1.8s ease infinite;
+}
+
+/* Page transition soft enter */
+main {
+  animation: cc-page-enter 0.45s var(--ease-expo) both;
+}
+
+/* Focus ring — gold */
+:focus-visible {
+  outline: 2px solid var(--gold-500, #c9a227);
+  outline-offset: 3px;
+}
+
+/* Reduced motion — full respect */
 @media (prefers-reduced-motion: reduce) {
-    .anim-fade-up, .anim-fade, .anim-scale-in, .role-badge .dot,
-    .ai-thinking span, .toast-stack .alert, .ai-chip-row > *,
-    .skeleton-shimmer {
-        animation: none !important;
-    }
-    .btn-press { transition: none !important; }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal, .reveal.in, .reveal.is-visible {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  .location-pin, .ai-circle, .issue-card {
+    animation: none !important;
+  }
 }

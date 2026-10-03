@@ -122,3 +122,10 @@ if (revealEls.length) {
 
     revealEls.forEach(el => revealObserver.observe(el));
 }
+
+// ---------- PROGRESSIVE ENHANCEMENT ----------
+
+/* Also observe anim-fade-up elements for progressive enhancement */
+document.querySelectorAll(".anim-fade-up:not(.reveal)").forEach(function (el) {
+    el.classList.add("reveal");
+});
