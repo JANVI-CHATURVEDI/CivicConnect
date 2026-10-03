@@ -77,12 +77,25 @@ def home(r):
         .order_by("-created_at")[:25]
     )
     live_issues = [x for x in live_qs if len((x.title or "").strip()) > 8][:8]
+    showcase = (
+        Report.objects.filter(status__in=("resolved", "confirmed"))
+        .exclude(image="")
+        .exclude(resolution_image="")
+        .order_by("-resolved_at", "-created_at")[:3]
+    )
+    voices = (
+        Report.objects.filter(status__in=("resolved", "confirmed"), rating__isnull=False)
+        .exclude(rating_feedback="")
+        .order_by("-rating", "-resolved_at")[:3]
+    )
     return render(
         r,
         "home.html",
         {
             "latest": latest,
             "live_issues": live_issues,
+            "showcase": showcase,
+            "voices": voices,
             "stats": {
                 "total": total,
                 "resolved": resolved,

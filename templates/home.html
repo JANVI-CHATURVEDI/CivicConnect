@@ -99,18 +99,19 @@
 
                 <div class="hero-badge">
                     <svg class="icon-svg" viewBox="0 0 24 24" width="12" height="12"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
-                    AI-POWERED CIVIC PLATFORM
+                    LIVE · {{ stats.total }} REPORTS · {{ stats.states }} STATES
                 </div>
 
                 <h1>
-                    Report Problems.
-                    <span>Build Better Cities.</span>
+                    See it.
+                    Report it.
+                    <span>Get it fixed.</span>
                 </h1>
 
                 <p>
-                    CivicConnect AI makes reporting civic issues simple.
-                    Capture a problem, share its location, and let AI
-                    connect it to the right authority.
+                    CivicConnect AI takes your photo, location and description,
+                    triages it with AI, and routes it to the authority that can
+                    fix it — then shows you every step until it's resolved.
                 </p>
 
                 <div class="hero-buttons">
@@ -120,29 +121,16 @@
                         Report an Issue
                     </a>
 
-                    <button class="secondary-btn">
-                        How It Works →
-                    </button>
+                    <a href="{% url 'public_reports' %}" class="secondary-btn">
+                        View Live Map →
+                    </a>
 
                 </div>
 
-                <div class="hero-trust">
-
-                    <div>
-                        <strong>AI</strong>
-                        <span>Powered Detection</span>
-                    </div>
-
-                    <div>
-                        <strong>GPS</strong>
-                        <span>Smart Location</span>
-                    </div>
-
-                    <div>
-                        <strong>24/7</strong>
-                        <span>Easy Reporting</span>
-                    </div>
-
+                <div class="hero-stats">
+                    <div><strong class="stat-number" data-target="{{ stats.resolved }}" data-suffix="">0</strong><span>resolved</span></div>
+                    <div><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>avg. resolution</span></div>
+                    <div><strong class="stat-number" data-target="{{ stats.in_progress }}" data-suffix="">0</strong><span>being fixed now</span></div>
                 </div>
 
             </div>
@@ -179,6 +167,15 @@
                         Water Leak
                     </div>
 
+                    <div class="hero-chip hero-chip-a">
+                        <span class="pulse-dot"></span>
+                        AI triaged · Priority 96/100
+                    </div>
+
+                    <div class="hero-chip hero-chip-b">
+                        Resolved · Rated 5/5
+                    </div>
+
                 </div>
 
             </div>
@@ -199,6 +196,36 @@
             </div>
         </div>
     </main>
+
+
+    <!-- ================= BEFORE / AFTER SHOWCASE ================= -->
+
+    <section class="showcase" id="showcase">
+
+        <div class="section-heading">
+            <span class="section-label">DRAG TO COMPARE</span>
+            <h2>Before. <span>After.</span></h2>
+            <p>Verified fixes from the live database — drag the slider on each photo.</p>
+        </div>
+
+        <div class="showcase-grid">
+            {% for r in showcase %}
+            <article class="showcase-card reveal">
+                <div class="ba">
+                    <img src="{{ r.image.url }}" alt="Before fix" loading="lazy" decoding="async">
+                    <div class="after"><img src="{{ r.resolution_image.url }}" alt="After fix" loading="lazy" decoding="async"></div>
+                    <input type="range" min="0" max="100" value="50" aria-label="Compare before and after for report {{ r.id }}">
+                </div>
+                <div class="story-body">
+                    <span class="chip">{{ r.get_category_display }}</span>
+                    <h3>#{{ r.id }} · {{ r.title|truncatechars:56 }}</h3>
+                    <p>{{ r.address|default:r.get_state_display }}</p>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+
+    </section>
 
 
     <!-- ================= HOW IT WORKS ================= -->
@@ -564,6 +591,59 @@
     </section>
 
 
+    <!-- ================= CITIZEN VOICES ================= -->
+
+    <section class="voices" id="voices">
+
+        <div class="section-heading">
+            <span class="section-label">CITIZEN VOICES</span>
+            <h2>Rated by the people <span>who reported.</span></h2>
+        </div>
+
+        <div class="voices-grid">
+            {% for r in voices %}
+            <figure class="voice-card reveal">
+                <div class="voice-stars">Rated {{ r.rating }}/5</div>
+                <blockquote>“{{ r.rating_feedback }}”</blockquote>
+                <figcaption>On report #{{ r.id }} · {{ r.title|truncatechars:52 }}</figcaption>
+            </figure>
+            {% endfor %}
+        </div>
+
+    </section>
+
+
+    <!-- ================= FAQ ================= -->
+
+    <section class="faq" id="faq">
+
+        <div class="section-heading">
+            <span class="section-label">QUESTIONS</span>
+            <h2>How it <span>works.</span></h2>
+        </div>
+
+        <div class="faq-list">
+            <details class="reveal">
+                <summary>How fast will my issue be fixed?</summary>
+                <p>Every report gets an SLA deadline from its priority — Critical 24 hours, High 48 hours, Medium 5 days, Low 10 days. Overdue reports are escalated automatically.</p>
+            </details>
+            <details class="reveal">
+                <summary>What does the AI actually do?</summary>
+                <p>It reads your photo and description to set the category, a 0–100 priority score with reasons, the responsible department, and links possible duplicates nearby.</p>
+            </details>
+            <details class="reveal">
+                <summary>How do I track my report?</summary>
+                <p>Open My Reports for a live status timeline, email and in-app notifications on every change, and a confirm-or-reopen step with star rating once resolved.</p>
+            </details>
+            <details class="reveal">
+                <summary>Is my identity public?</summary>
+                <p>No. The transparency map shows issues only — never names, emails, or exact home locations.</p>
+            </details>
+        </div>
+
+    </section>
+
+
     <!-- ================= CTA ================= -->
 
     <section class="cta-band reveal">
@@ -616,6 +696,12 @@
     </footer>
 
     <script src="{% static 'script.js' %}"></script>
+    <script>
+        document.querySelectorAll(".showcase-card .ba").forEach(function (ba) {
+            var r = ba.querySelector("input"), a = ba.querySelector(".after");
+            r.addEventListener("input", function () { a.style.width = r.value + "%"; });
+        });
+    </script>
     <script>
         (function () {
             var toggle = document.getElementById("themeToggle");

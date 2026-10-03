@@ -14,16 +14,6 @@ if (menuToggle && nav) {
     });
 }
 
-// ---------- HOW IT WORKS SCROLL BUTTON ----------
-
-const howItWorksButton = document.querySelector(".secondary-btn");
-
-if (howItWorksButton) {
-    howItWorksButton.addEventListener("click", () => {
-        document.getElementById("how-it-works")?.scrollIntoView({ behavior: "smooth" });
-    });
-}
-
 // ---------- LOGIN BUTTON ----------
 
 const loginButtons = document.querySelectorAll(".login-btn");
