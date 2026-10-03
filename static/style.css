@@ -140,15 +140,16 @@ textarea:focus-visible {
 
 .navbar {
     width: 100%;
-    height: 86px;
-    padding: 0 7%;
+    height: 78px;
+    padding: 0 6%;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: rgba(255, 255, 255, 0.85);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-bottom: 1px solid #e8edf5;
+    background: rgba(251, 250, 247, 0.92);
+    backdrop-filter: blur(14px) saturate(1.2);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    border-bottom: 1px solid var(--ink-100, #e6e9f0);
+    border-top: 3px solid var(--gold-500, #c9a227);
     position: sticky;
     top: 0;
     z-index: 100;
@@ -256,7 +257,7 @@ textarea:focus-visible {
     align-items: center;
     gap: 70px;
     background:
-        radial-gradient(circle at 85% 35%, rgba(23, 105, 255, 0.08), transparent 35%),
+        radial-gradient(circle at 85% 35%, rgba(201, 162, 39, 0.06), transparent 40%),
         var(--bg);
 }
 
@@ -378,10 +379,10 @@ textarea:focus-visible {
     max-width: 540px;
     height: 430px;
     overflow: hidden;
-    border-radius: 28px;
-    background: linear-gradient(145deg, #eaf4ff, #dcecff);
-    border: 1px solid #d2e0f2;
-    box-shadow: 0 25px 60px rgba(28, 65, 110, 0.12);
+    border-radius: 24px;
+    background: linear-gradient(160deg, #eef1f6, #e2e7ef);
+    border: 1px solid #e6e9f0;
+    box-shadow: 0 24px 56px rgba(10, 18, 32, 0.12);
 }
 
 .map-grid {
@@ -1010,9 +1011,10 @@ textarea:focus-visible {
    ========================================================= */
 
 .footer {
-    background: var(--navy-deep);
-    color: white;
-    padding: 75px 7% 25px;
+    background: var(--navy-deep, #060e18);
+    color: #e8ecf4;
+    padding: 72px 6% 28px;
+    border-top: 1px solid rgba(201, 162, 39, 0.25);
 }
 
 .footer-main {
