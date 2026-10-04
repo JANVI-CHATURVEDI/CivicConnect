@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="{% static 'style.css' %}">
     <link rel="stylesheet" href="{% static 'animations.css' %}">
     <link rel="stylesheet" href="{% static 'theme.css' %}">
-    <link rel="stylesheet" href="{% static 'css/enterprise.css' %}?v=4">
+    <link rel="stylesheet" href="{% static 'css/enterprise.css' %}?v=5">
     <script>
         (function () {
             var saved = localStorage.getItem("cc-theme");
@@ -95,10 +95,7 @@
     <main>
 
         <section class="hero exec-hero">
-
-            <div class="exec-hero-grid">
-
-            <div class="hero-content anim-fade-up">
+            <div class="hero-content">
 
                 <div class="exec-eyebrow">
                     <span class="pulse-dot"></span>
@@ -114,68 +111,25 @@
                 </p>
 
                 <div class="exec-cta">
-
                     <a href="{% url 'new' %}" class="btn-grad">
                         Report an Issue
                     </a>
-
                     <a href="#how-it-works" class="btn-ghost-exec">
                         Learn More
                     </a>
-
                 </div>
 
                 <div class="exec-proof">
-                    <div><strong class="stat-number" data-target="{{ stats.resolved }}" data-suffix="">0</strong><span>issues resolved</span></div>
-                    <div><strong class="stat-number" data-target="{{ stats.total }}" data-suffix="">0</strong><span>reports filed</span></div>
+                    <div><strong>{{ stats.resolved|default:"0" }}</strong><span>issues resolved</span></div>
+                    <div><strong>{{ stats.total|default:"0" }}</strong><span>reports filed</span></div>
                     <div><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>avg. resolution</span></div>
                 </div>
 
             </div>
-
-
-            <!-- LIVE TICKET -->
-
-            <div class="hero-visual anim-fade anim-delay-2">
-                {% with t=live_issues.0 %}
-                {% if t %}
-                <div class="exec-ticket">
-                    <div class="exec-ticket-top">
-                        <span class="pulse-dot"></span>
-                        <strong>LIVE REPORT #{{ t.id }}</strong>
-                        <span class="exec-tag {{ t.status }}">{{ t.get_status_display }}</span>
-                    </div>
-                    <h3>{{ t.title|truncatechars:70 }}</h3>
-                    <p class="exec-ticket-meta">{{ t.get_category_display }} · {{ t.address|truncatechars:44|default:t.get_state_display }}</p>
-                    <div class="exec-ticket-score">
-                        <div class="gauge"><span style="width:{{ t.priority_score }}%;"></span></div>
-                        <div><strong>{{ t.priority_score }}</strong><small>/ 100 priority</small></div>
-                    </div>
-                    <p class="exec-ticket-route">{{ t.get_priority_display }} priority · {{ t.department|default:"Routing…" }}</p>
-                    <div class="exec-ticket-more">
-                        {% for i in live_issues|slice:"1:3" %}
-                        <span title="#{{ i.id }} · {{ i.title|truncatechars:40 }}">{{ i.title|slice:":1" }}</span>
-                        {% endfor %}
-                        <a href="{% url 'public_reports' %}">Track on the live map →</a>
-                    </div>
-                </div>
-                {% else %}
-                <div class="exec-ticket">
-                    <div class="exec-ticket-top"><span class="pulse-dot"></span><strong>LIVE OPERATIONS</strong></div>
-                    <h3>No open reports right now.</h3>
-                    <p class="exec-ticket-meta">File the first one today.</p>
-                    <a href="{% url 'new' %}" class="btn-grad">Report an Issue</a>
-                </div>
-                {% endif %}
-                {% endwith %}
-
-            </div>
-
-            </div>
-
         </section>
 
-        <div class="exec-bridge" aria-label="Platform highlights">
+        <!-- Feature Cards Bridge -->
+        <div class="exec-bridge">
             <div class="float-cards">
                 <div class="fcard">
                     <div class="fcard-eyebrow">THE PLATFORM</div>
@@ -186,10 +140,10 @@
                 <div class="fcard">
                     <div class="fcard-eyebrow">CORE EXPERTISE</div>
                     <div class="fgrid">
-                        <div class="fcell"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><strong>Automated Detection</strong></div>
-                        <div class="fcell"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 8l8 8M18 6l-3-3M6 18l3 3"/></svg><strong>Grievance Routing</strong></div>
-                        <div class="fcell"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><strong>Predictive Maintenance</strong></div>
-                        <div class="fcell"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><strong>Public Transparency</strong></div>
+                        <div class="fcell"><strong>Automated Detection</strong></div>
+                        <div class="fcell"><strong>Grievance Routing</strong></div>
+                        <div class="fcell"><strong>Predictive Maintenance</strong></div>
+                        <div class="fcell"><strong>Public Transparency</strong></div>
                     </div>
                 </div>
                 <div class="fcard">
@@ -197,14 +151,13 @@
                     <div class="frecent">
                         {% for i in live_issues|slice:":3" %}
                         <div class="frecent-item">
-                            <span class="frecent-thumb-wrap"><span class="frecent-fallback">{{ i.title|slice:":1" }}</span>{% if i.image %}<img src="{{ i.image.url }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}</span>
-                            <div><strong>#{{ i.id }} · {{ i.title|truncatechars:40 }}</strong><small>{{ i.get_status_display }} · {{ i.get_category_display }}</small></div>
+                            <div><strong>#{{ i.id }} · {{ i.title|truncatechars:35 }}</strong><small>{{ i.get_status_display }} · {{ i.get_category_display }}</small></div>
                         </div>
                         {% empty %}
                         <div class="frecent-item"><div><strong>No open reports</strong><small>File the first one today</small></div></div>
                         {% endfor %}
                     </div>
-                    <a class="fcard-link" href="{% url 'public_reports' %}">View all on the map →</a>
+                    <a class="fcard-link" href="{% url 'public_reports' %}">View all on map →</a>
                 </div>
             </div>
         </div>
