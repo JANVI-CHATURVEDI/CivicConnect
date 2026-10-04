@@ -493,9 +493,9 @@
             <p class="exec-lead">CivicConnect AI is the national operating picture for civic infrastructure — every report triaged by AI, every resolution tracked in public.</p>
 
             <div class="exec-metrics">
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.total }}" data-suffix="">0</strong><span>Reports Filed</span></div>
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.resolved }}" data-suffix="">0</strong><span>Issues Resolved</span></div>
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.states }}" data-suffix="">0</strong><span>States Covered</span></div>
+                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.total }}" data-suffix="">{{ stats.total }}</strong><span>Reports Filed</span></div>
+                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.resolved }}" data-suffix="">{{ stats.resolved }}</strong><span>Issues Resolved</span></div>
+                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.states }}" data-suffix="">{{ stats.states }}</strong><span>States Covered</span></div>
                 <div class="exec-metric"><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>Avg. Resolution Time</span></div>
             </div>
 
