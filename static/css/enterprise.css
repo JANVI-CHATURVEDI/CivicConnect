@@ -381,3 +381,84 @@ html, body {
     .navbar nav { background: #0b1322; border-top: 1px solid rgba(255, 255, 255, 0.08); }
     .navbar nav a:hover { background: rgba(255, 255, 255, 0.06); }
 }
+
+/* ---------- platform impact & overview ---------- */
+.exec-light { background: #f4f6f9; padding: 88px 24px 96px; }
+.exec-light-inner { max-width: 1180px; margin: 0 auto; }
+.exec-eyebrow-dark {
+  display: block; text-align: center; color: #8a6b14; font-size: 0.76rem;
+  font-weight: 800; letter-spacing: 0.16em; margin-bottom: 12px;
+}
+.exec-h2 {
+  font-family: "Fraunces", Georgia, serif; font-weight: 500; text-align: center;
+  font-size: clamp(1.9rem, 3.4vw, 2.7rem); color: #0a1f3a; margin: 0 0 14px;
+  letter-spacing: -0.01em;
+}
+.exec-lead {
+  text-align: center; max-width: 680px; margin: 0 auto 34px;
+  color: #5b6b82; font-size: 1.02rem; line-height: 1.65;
+}
+.exec-ratebar {
+  position: relative; max-width: 680px; margin: 0 auto 30px;
+  background: #e2e8f0; border-radius: 999px; height: 30px; overflow: hidden;
+}
+.exec-ratebar-fill {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, #0f2e54, #c9a227);
+  transition: width 1s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.exec-ratebar span {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 0.78rem; font-weight: 800; color: #0a1f3a; letter-spacing: 0.02em;
+}
+.exec-metrics {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+  max-width: 1000px; margin: 0 auto 64px;
+}
+.exec-metric {
+  background: #fffdf8; border: 1px solid #e3dac2; border-top: 4px solid #c9a227;
+  border-radius: 14px; padding: 24px 18px; text-align: center;
+  box-shadow: 0 10px 26px -14px rgba(10, 31, 58, 0.25);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.exec-metric:hover { transform: translateY(-3px); box-shadow: 0 18px 36px -14px rgba(10, 31, 58, 0.3); }
+.exec-metric strong {
+  display: block; font-family: "Fraunces", Georgia, serif; font-weight: 500;
+  font-size: 2.2rem; color: #0a1f3a; font-variant-numeric: tabular-nums; line-height: 1.1;
+}
+.exec-metric span { display: block; font-size: 0.82rem; font-weight: 700; color: #0a1f3a; margin-top: 6px; }
+.exec-metric small { display: block; font-size: 0.74rem; color: #8a8474; margin-top: 2px; }
+.exec-split { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; max-width: 1080px; margin: 0 auto; }
+.exec-split h3 { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 1.65rem; color: #0a1f3a; margin: 0 0 12px; }
+.exec-split p { color: #435269; line-height: 1.7; margin: 0 0 18px; }
+.exec-list { list-style: none; margin: 0 0 24px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.exec-list li { display: flex; gap: 10px; align-items: flex-start; color: #0a1f3a; font-size: 0.92rem; font-weight: 600; }
+.exec-list svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; stroke: #8a6b14; fill: none; stroke-width: 2.4; }
+.exec-shot-wrap { position: relative; }
+.exec-shot { border-radius: 18px; overflow: hidden; border: 1px solid #e3dac2; box-shadow: 0 26px 60px -20px rgba(10, 31, 58, 0.35); }
+.exec-shot img { width: 100%; height: 340px; object-fit: cover; display: block; }
+.exec-shot-fallback {
+  height: 340px; display: flex; align-items: center; justify-content: center;
+  background: #e8edf4; color: #5b6b82; font-size: 0.9rem;
+}
+.exec-shot-badge {
+  position: absolute; left: 18px; bottom: -18px; right: 18px;
+  background: #0a1f3a; color: #fbfaf7; border-radius: 12px; padding: 12px 16px;
+  border: 1px solid rgba(201, 162, 39, 0.5);
+  box-shadow: 0 16px 36px -12px rgba(10, 31, 58, 0.5);
+}
+.exec-shot-badge strong { display: block; font-size: 0.88rem; color: #c9a227; }
+.exec-shot-badge span { font-size: 0.78rem; color: #c3ccd9; }
+.exec-contact { background: #f4f6f9; padding: 0 24px 96px; }
+.exec-contact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-width: 1000px; margin: 0 auto; }
+.exec-contact-card { background: #fffdf8; border: 1px solid #e3dac2; border-radius: 14px; padding: 26px; }
+.exec-contact-card h3 { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 1.3rem; color: #0a1f3a; margin: 0 0 8px; }
+.exec-contact-card p { color: #5b6b82; font-size: 0.9rem; line-height: 1.65; margin: 0 0 14px; }
+.exec-contact-card a { color: #0f2e54; font-weight: 700; font-size: 0.88rem; margin-right: 16px; }
+.exec-contact-card a:hover { color: #8a6b14; }
+@media (max-width: 900px) {
+  .exec-metrics { grid-template-columns: repeat(2, 1fr); }
+  .exec-split { grid-template-columns: 1fr; }
+  .exec-contact-grid { grid-template-columns: 1fr; }
+  .exec-shot-badge { position: static; margin-top: 12px; }
+}

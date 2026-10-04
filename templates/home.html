@@ -495,14 +495,20 @@
 
         <div class="exec-light-inner">
 
-            <h2 class="exec-h2">Platform Impact &amp; Overview</h2>
-            <p class="exec-lead">CivicConnect AI is the national operating picture for civic infrastructure — every report triaged by AI, every resolution tracked in public.</p>
+            <p class="exec-eyebrow-dark">Platform Impact &amp; Overview</p>
+            <h2 class="exec-h2">The numbers behind the promise.</h2>
+            <p class="exec-lead">CivicConnect AI is the national operating picture for civic infrastructure — every report triaged by AI, every resolution tracked in public. All figures below are live from the database.</p>
+
+            <div class="exec-ratebar" role="img" aria-label="{{ stats.resolution_rate }} percent of reports resolved">
+                <div class="exec-ratebar-fill" style="width:{{ stats.resolution_rate }}%;"></div>
+                <span>{{ stats.resolution_rate }}% of filed reports resolved</span>
+            </div>
 
             <div class="exec-metrics">
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.total }}" data-suffix="">{{ stats.total }}</strong><span>Reports Filed</span></div>
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.resolved }}" data-suffix="">{{ stats.resolved }}</strong><span>Issues Resolved</span></div>
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.states }}" data-suffix="">{{ stats.states }}</strong><span>States Covered</span></div>
-                <div class="exec-metric"><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>Avg. Resolution Time</span></div>
+                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.total }}" data-suffix="">{{ stats.total }}</strong><span>Reports Filed</span><small>from citizens nationwide</small></div>
+                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.resolved }}" data-suffix="">{{ stats.resolved }}</strong><span>Issues Resolved</span><small>verified &amp; confirmed</small></div>
+                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.states }}" data-suffix="">{{ stats.states }}</strong><span>States Covered</span><small>and growing weekly</small></div>
+                <div class="exec-metric"><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>Avg. Resolution Time</span><small>submission to fix</small></div>
             </div>
 
             <div class="exec-split">
@@ -516,10 +522,14 @@
                     </ul>
                     <a href="{% url 'new' %}" class="btn-grad">Start a Report</a>
                 </div>
-                <div>
+                <div class="exec-shot-wrap">
                     {% with s=showcase.0 %}
                     {% if s and s.image %}
                     <div class="exec-shot"><img src="{{ s.image.url }}" alt="Verified resolved report" loading="lazy" decoding="async"></div>
+                    <div class="exec-shot-badge">
+                        <strong>Resolved{% if s.rating %} · ★ {{ s.rating }}/5{% endif %}</strong>
+                        <span>#{{ s.id }} · {{ s.address|truncatechars:38|default:s.get_state_display }}</span>
+                    </div>
                     {% else %}
                     <div class="exec-shot"><div class="exec-shot-fallback">Verified resolutions appear here</div></div>
                     {% endif %}

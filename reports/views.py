@@ -68,6 +68,7 @@ def home(r):
     )
     avg_h = round(agg["avg"].total_seconds() / 3600, 1) if agg["avg"] else None
     cities = Report.objects.exclude(address="").values("state").distinct().count()
+    resolution_rate = round(100 * resolved / total) if total else 0
     latest = Report.objects.filter(status__in=("resolved", "confirmed")).order_by(
         "-resolved_at", "-created_at"
     )[:6]
@@ -114,6 +115,7 @@ def home(r):
                 "in_progress": in_progress,
                 "avg_h": avg_h,
                 "states": cities,
+                "resolution_rate": resolution_rate,
             },
         },
     )
