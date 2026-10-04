@@ -93,37 +93,35 @@
 
     <main>
 
-        <section class="hero hero-dark">
-
-            <div class="hero-inner">
+        <section class="hero">
 
             <div class="hero-content anim-fade-up">
 
                 <div class="hero-badge">
-                    <span class="pulse-dot"></span>
+                    <svg class="icon-svg" viewBox="0 0 24 24" width="12" height="12"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
                     LIVE · {{ stats.total }} REPORTS · {{ stats.states }} STATES
                 </div>
 
                 <h1>
                     See it.
                     Report it.
-                    <span>Fixed.</span>
+                    <span>Get it fixed.</span>
                 </h1>
 
                 <p>
-                    Photograph any civic problem and CivicConnect AI triages it,
-                    routes it to the right authority with an SLA deadline,
-                    and shows you every step until it's resolved.
+                    CivicConnect AI takes your photo, location and description,
+                    triages it with AI, and routes it to the authority that can
+                    fix it — then shows you every step until it's resolved.
                 </p>
 
                 <div class="hero-buttons">
 
-                    <a href="{% url 'new' %}" class="btn-gold">
+                    <a href="{% url 'new' %}" class="primary-btn report-btn">
                         <svg class="icon-svg" viewBox="0 0 24 24" width="16" height="16" style="display:inline-block;vertical-align:-3px;margin-right:6px;"><path d="M21 10c0 7-9 12-9 12s-9-5-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                         Report an Issue
                     </a>
 
-                    <a href="{% url 'public_reports' %}" class="btn-ghost-light">
+                    <a href="{% url 'public_reports' %}" class="secondary-btn">
                         View Live Map →
                     </a>
 
@@ -138,35 +136,47 @@
             </div>
 
 
-            <!-- LIVE TICKET -->
-            {% with t=live_issues.0 %}
-            {% if t %}
+            <!-- HERO VISUAL -->
+
             <div class="hero-visual anim-fade anim-delay-2">
 
-                <div class="ticket-card">
-                    <div class="ticket-top">
-                        <span class="pulse-dot"></span>
-                        <strong>LIVE REPORT #{{ t.id }}</strong>
-                        <span class="chip {{ t.priority }}">{{ t.get_status_display }}</span>
+                <div class="city-card">
+
+                    <div class="map-grid"></div>
+
+                    <div class="city-building building-one"></div>
+                    <div class="city-building building-two"></div>
+                    <div class="city-building building-three"></div>
+                    <div class="city-building building-four"></div>
+
+                    <div class="location-pin">
+                        <div class="pin-dot"></div>
                     </div>
-                    <h3>{{ t.title|truncatechars:72 }}</h3>
-                    <p class="ticket-meta">{{ t.get_category_display }} · {{ t.address|default:t.get_state_display|truncatechars:40 }}</p>
-                    <div class="gauge-wrap"><div class="gauge" style="flex:1;"><span style="width:{{ t.priority_score }}%;"></span></div><span class="gauge-num">{{ t.priority_score }}</span></div>
-                    <p class="ticket-why">Priority {{ t.get_priority_display }} · routed to {{ t.department|default:"duty desk" }}</p>
-                    <a href="{% url 'public_reports' %}" class="ticket-link">Track on the live map →</a>
-                </div>
 
-                <div class="hero-chip hero-chip-a">
-                    AI triaged · via {{ t.ai_source|default:"rules" }}
-                </div>
+                    <div class="ai-circle">
+                        <span>AI</span>
+                    </div>
 
-                <div class="hero-chip hero-chip-b">
-                    SLA {% if t.sla_due %}{{ t.sla_due|date:"d M H:i" }}{% else %}set on triage{% endif %}
-                </div>
+                    <div class="issue-card issue-one">
+                        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 9v4M12 17h.01M10.29 3.86l-8.18 14.18A2 2 0 0 0 3.82 21h16.36a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
+                        Road Issue
+                    </div>
 
-            </div>
-            {% endif %}
-            {% endwith %}
+                    <div class="issue-card issue-two">
+                        <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 2s6 7.5 6 12a6 6 0 0 1-12 0c0-4.5 6-12 6-12z"/></svg>
+                        Water Leak
+                    </div>
+
+                    <div class="hero-chip hero-chip-a">
+                        <span class="pulse-dot"></span>
+                        AI triaged · Priority 96/100
+                    </div>
+
+                    <div class="hero-chip hero-chip-b">
+                        Resolved · Rated 5/5
+                    </div>
+
+                </div>
 
             </div>
 
