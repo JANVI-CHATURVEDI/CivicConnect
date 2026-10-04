@@ -142,7 +142,7 @@
                     <div class="exec-live-head"><span class="pulse-dot"></span>LIVE OPERATIONS</div>
                     {% for i in live_issues|slice:":3" %}
                     <div class="exec-live-item">
-                        {% if i.image %}<img class="exec-thumb" src="{{ i.image.url }}" alt="" loading="lazy">{% else %}<span class="exec-thumb-fallback">{{ i.title|slice:":1" }}</span>{% endif %}
+                        <span class="exec-thumb-wrap"><span class="exec-thumb-fallback">{{ i.title|slice:":1" }}</span>{% if i.image %}<img class="exec-thumb" src="{{ i.image.url }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}</span>
                         <div><strong>#{{ i.id }} · {{ i.title|truncatechars:44 }}</strong><small>{{ i.get_category_display }} · {{ i.address|truncatechars:36|default:i.get_state_display }}</small></div>
                         <span class="exec-tag {{ i.status }}">{{ i.get_status_display }}</span>
                     </div>
@@ -180,7 +180,7 @@
                     <div class="frecent">
                         {% for i in live_issues|slice:":3" %}
                         <div class="frecent-item">
-                            {% if i.image %}<img src="{{ i.image.url }}" alt="" loading="lazy">{% else %}<span class="frecent-fallback">{{ i.title|slice:":1" }}</span>{% endif %}
+                            <span class="frecent-thumb-wrap"><span class="frecent-fallback">{{ i.title|slice:":1" }}</span>{% if i.image %}<img src="{{ i.image.url }}" alt="" loading="lazy" onerror="this.remove()">{% endif %}</span>
                             <div><strong>#{{ i.id }} · {{ i.title|truncatechars:40 }}</strong><small>{{ i.get_status_display }} · {{ i.get_category_display }}</small></div>
                         </div>
                         {% empty %}
