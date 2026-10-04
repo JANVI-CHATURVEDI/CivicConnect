@@ -32,16 +32,7 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
   color: var(--formal-navy-deep);
 }
 
-/* Navbar formal */.navbar {
-  position: sticky !important;
-  top: 0;
-  z-index: 50;
-  background: rgba(251, 250, 247, 0.94) !important;
-  backdrop-filter: blur(16px) saturate(1.15) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(1.15) !important;
-  border-bottom: 1px solid var(--formal-hairline) !important;
-  border-top: 3px solid var(--formal-gold-bright) !important;
-}
+/* Navbar formal */
 
 .navbar nav a {
   position: relative;
@@ -70,21 +61,14 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
   transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease !important;
 }
 .login-btn:hover {
-  border-color: var(--formal-gold-bright) !important;
-  color: var(--formal-navy) !important;
-  background: var(--formal-gold-soft) !important;
+  border-color: #2563eb !important;
+  color: #ffffff !important;
+  background: rgba(37, 99, 235, 0.15) !important;
 }
 
-.report-btn {
-  background: var(--formal-navy) !important;
-  border-color: var(--formal-navy) !important;
-  border-radius: 10px !important;
-  box-shadow: var(--formal-shadow-sm) !important;
-}
 .report-btn:hover {
-  background: #1a2438 !important;
-  transform: translateY(-2px) !important;
-  box-shadow: var(--formal-shadow) !important;
+    background: #1d4ed8;
+    transform: translateY(-2px);
 }
 
 .primary-btn {

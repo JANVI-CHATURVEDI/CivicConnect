@@ -52,13 +52,9 @@
 
     <div class="logo-container">
 
-        <a href="{% url 'home' %}">
-
-            <img
-                src="{% static 'images/civicconnect-logo.png' %}"
-                alt="CivicConnect AI Logo"
-            >
-
+        <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect AI home">
+            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 6 8 12 8 12s8-6 8-12a8 8 0 0 0-8-8z" fill="#2563eb"/><circle cx="12" cy="10" r="3.2" fill="#fff"/></svg>
+            <span>CivicConnect <em>AI</em></span>
         </a>
 
     </div>
@@ -123,29 +119,21 @@
 
             {% if user.is_staff %}
 
-                <a
-                    href="{% url 'dashboard' %}"
-                    class="login-btn"
-                >
-                    Dashboard
-                </a>
-
-                <a href="{% url 'analytics' %}" class="login-btn">
-                    Analytics
-                </a>
-
-                {% if user_profile.role == "superadmin" %}
-                <a href="{% url 'manage_admins' %}" class="login-btn">
-                    Manage Admins
-                </a>
-                <a href="{% url 'console' %}" class="login-btn">
-                    Console
-                </a>
-                {% endif %}
+                <details class="staff-menu">
+                    <summary>Manage</summary>
+                    <div class="staff-menu-list">
+                        <a href="{% url 'dashboard' %}">Dashboard</a>
+                        <a href="{% url 'analytics' %}">Analytics</a>
+                        {% if user_profile.role == "superadmin" %}
+                        <a href="{% url 'manage_admins' %}">Manage Admins</a>
+                        <a href="{% url 'console' %}">Console</a>
+                        {% endif %}
+                    </div>
+                </details>
 
                 <span class="role-badge {{ user_profile.role }}">
                     <span class="dot"></span>
-                    {% if user_profile.role == "superadmin" %}Super Admin — All India
+                    {% if user_profile.role == "superadmin" %}Super Admin
                     {% else %}State Admin — {{ user_profile.get_state_display }}{% endif %}
                 </span>
 
