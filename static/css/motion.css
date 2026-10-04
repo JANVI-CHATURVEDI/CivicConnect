@@ -51,7 +51,7 @@
   display: block;
   height: 100%;
   width: 25%;
-  background: linear-gradient(90deg, #c9a227, #a88530);
+  background: linear-gradient(90deg, #2563eb, #1d4ed8);
   border-radius: 99px;
   transition: width 0.45s cubic-bezier(0.16,1,0.3,1);
 }
@@ -87,7 +87,7 @@
 .gauge > span {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #1a2438, #c9a227);
+  background: linear-gradient(90deg, #1a2438, #2563eb);
   border-radius: 99px;
   transition: width 1s cubic-bezier(0.16,1,0.3,1);
 }

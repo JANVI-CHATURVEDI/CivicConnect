@@ -145,11 +145,8 @@ textarea:focus-visible {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: rgba(251, 250, 247, 0.92);
-    backdrop-filter: blur(14px) saturate(1.2);
-    -webkit-backdrop-filter: blur(14px) saturate(1.2);
-    border-bottom: 1px solid var(--ink-100, #e6e9f0);
-    border-top: 3px solid var(--gold-500, #c9a227);
+    background: #0b1f3a;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     position: sticky;
     top: 0;
     z-index: 100;
@@ -176,7 +173,7 @@ textarea:focus-visible {
 
 .navbar nav a {
     text-decoration: none;
-    color: #526781;
+    color: #cbd5e1;
     font-size: 15px;
     font-weight: 600;
     transition: color var(--ease);
@@ -208,8 +205,8 @@ textarea:focus-visible {
 
 .login-btn {
     background: transparent;
-    border: 1px solid #d6deea;
-    color: #18314f;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
 }
 
 .login-btn:hover {
@@ -218,8 +215,8 @@ textarea:focus-visible {
 }
 
 .report-btn {
-    background: var(--blue);
-    border: 1px solid var(--blue);
+    background: #2563eb;
+    border: 1px solid #2563eb;
     color: white;
 }
 
@@ -235,10 +232,10 @@ textarea:focus-visible {
     justify-content: center;
     width: 44px;
     height: 44px;
-    border: none;
+    border: 1px solid rgba(255, 255, 255, 0.2);
     border-radius: 10px;
-    background: #f1f5ff;
-    color: var(--navy);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
     font-size: 22px;
     cursor: pointer;
 }
@@ -2231,9 +2228,9 @@ textarea:focus-visible {
         align-items: stretch;
         gap: 4px;
         padding: 16px 5% 20px;
-        background: white;
-        border-top: 1px solid #e6edf7;
-        box-shadow: 0 15px 35px rgba(10, 35, 70, 0.08);
+        background: #0b1f3a;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 15px 35px rgba(0, 0, 0, 0.35);
     }
 
     .navbar nav.mobile-open { display: flex; }
@@ -2242,9 +2239,10 @@ textarea:focus-visible {
         padding: 12px 10px;
         text-align: center;
         border-radius: 8px;
+        color: #cbd5e1;
     }
 
-    .navbar nav a:hover { background: #f1f5ff; }
+    .navbar nav a:hover { background: rgba(255, 255, 255, 0.06); }
 
     .nav-buttons { display: none; }
 
