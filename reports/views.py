@@ -88,17 +88,6 @@ def home(r):
         .exclude(rating_feedback="")
         .order_by("-rating", "-resolved_at")[:3]
     )
-    cat_images = {}
-    for cat in ("road", "water", "garbage"):
-        rep = (
-            Report.objects.filter(category=cat)
-            .exclude(image="")
-            .order_by("-created_at")
-            .only("image")
-            .first()
-        )
-        if rep:
-            cat_images[cat] = rep.image.url
     return render(
         r,
         "home.html",
@@ -107,7 +96,6 @@ def home(r):
             "live_issues": live_issues,
             "showcase": showcase,
             "voices": voices,
-            "cat_images": cat_images,
             "stats": {
                 "total": total,
                 "resolved": resolved,

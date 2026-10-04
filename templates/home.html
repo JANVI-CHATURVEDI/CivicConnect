@@ -94,101 +94,78 @@
 
     <main>
 
-        <section class="str-hero" style="background-image:url('{% static 'images/hero-city.jpg' %}')">
-            <div class="str-hero-overlay"></div>
-            <div class="str-hero-inner">
-                <p class="str-eyebrow"><span class="pulse-dot"></span>AI-Powered Civic Infrastructure</p>
-                <h1>Report civic issues.<br>Get them <em>fixed.</em></h1>
-                <p class="str-sub">Photograph any problem, drop a pin, and let AI triage it to the right authority — then watch every step until it's resolved.</p>
-                <div class="str-cta">
-                    <a href="{% url 'new' %}" class="str-btn">Report an Issue</a>
-                    <a href="{% url 'public_reports' %}" class="str-ghost">Live Map →</a>
+        <section class="hero exec-hero">
+            <div class="hero-content">
+
+                <div class="exec-eyebrow">
+                    <span class="pulse-dot"></span>
+                    AI-Powered Civic Infrastructure
                 </div>
-                <div class="str-proof">
+
+                <h1 class="exec-title">
+                    Elevating Civic Infrastructure with AI
+                </h1>
+
+                <p class="exec-sub">
+                    Smart Monitoring · Automated Categorization · Rapid Resolution
+                </p>
+
+                <div class="exec-cta">
+                    <a href="{% url 'new' %}" class="btn-grad">
+                        Report an Issue
+                    </a>
+                    <a href="#how-it-works" class="btn-ghost-exec">
+                        Learn More
+                    </a>
+                </div>
+
+                <div class="exec-proof">
                     <div><strong>{{ stats.resolved|default:"0" }}</strong><span>issues resolved</span></div>
                     <div><strong>{{ stats.total|default:"0" }}</strong><span>reports filed</span></div>
                     <div><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>avg. resolution</span></div>
                 </div>
+
             </div>
+
+            <figure class="hero-media">
+                <img src="{% static 'images/hero-city.jpg' %}" alt="Smart city skyline at dusk" fetchpriority="high" decoding="async">
+                <figcaption class="hero-media-tag"><span class="pulse-dot"></span>Live across {{ stats.states }} states · {{ stats.total }} reports filed</figcaption>
+            </figure>
         </section>
 
-        {% static "images/hero-city.jpg" as city_img %}
-        <div class="str-cards" aria-label="Report categories">
-            <div class="str-card">
-                <img src="{% firstof cat_images.road city_img %}" alt="Damaged road" loading="lazy" decoding="async">
-                <div class="str-card-body">
-                    <h3>Road Networks</h3>
-                    <p>Potholes, cracks and broken streets — pinned to the exact metre.</p>
-                    <a class="str-card-link" href="{% url 'new' %}?category=road">Discover More</a>
+        <!-- Feature Cards Bridge -->
+        <div class="exec-bridge">
+            <div class="float-cards">
+                <div class="fcard">
+                    <div class="fcard-eyebrow">THE PLATFORM</div>
+                    <h3>CivicConnect AI</h3>
+                    <p>One national platform where citizens report infrastructure issues and AI triages, routes and tracks every case to resolution.</p>
+                    <a class="fcard-link" href="#how-it-works">How it works →</a>
                 </div>
-            </div>
-            <div class="str-card">
-                <img src="{% firstof cat_images.water city_img %}" alt="Water infrastructure" loading="lazy" decoding="async">
-                <div class="str-card-body">
-                    <h3>Water Systems</h3>
-                    <p>Leaks, bursts and contamination flagged straight to the water board.</p>
-                    <a class="str-card-link" href="{% url 'new' %}?category=water">Discover More</a>
+                <div class="fcard">
+                    <div class="fcard-eyebrow">CORE EXPERTISE</div>
+                    <div class="fgrid">
+                        <div class="fcell"><strong>Automated Detection</strong></div>
+                        <div class="fcell"><strong>Grievance Routing</strong></div>
+                        <div class="fcell"><strong>Predictive Maintenance</strong></div>
+                        <div class="fcell"><strong>Public Transparency</strong></div>
+                    </div>
                 </div>
-            </div>
-            <div class="str-card">
-                <img src="{% firstof cat_images.garbage city_img %}" alt="Sanitation" loading="lazy" decoding="async">
-                <div class="str-card-body">
-                    <h3>Urban Sanitation</h3>
-                    <p>Overflowing bins and dumping grounds routed to sanitation crews.</p>
-                    <a class="str-card-link" href="{% url 'new' %}?category=garbage">Discover More</a>
+                <div class="fcard">
+                    <div class="fcard-eyebrow">RECENT REPORTS</div>
+                    <div class="frecent">
+                        {% for i in live_issues|slice:":3" %}
+                        <div class="frecent-item">
+                            <div><strong>#{{ i.id }} · {{ i.title|truncatechars:35 }}</strong><small>{{ i.get_status_display }} · {{ i.get_category_display }}</small></div>
+                        </div>
+                        {% empty %}
+                        <div class="frecent-item"><div><strong>No open reports</strong><small>File the first one today</small></div></div>
+                        {% endfor %}
+                    </div>
+                    <a class="fcard-link" href="{% url 'public_reports' %}">View all on map →</a>
                 </div>
             </div>
         </div>
-
-        <section class="str-about" id="about">
-            <div class="str-about-grid">
-                <div class="str-about-copy">
-                    <p class="str-eyebrow-dark">About Us</p>
-                    <h2>One platform between citizens and the city that serves them.</h2>
-                    <p>CivicConnect AI takes a citizen's photo, location and description, triages it with AI — category, 0–100 priority score, responsible department — and tracks it through assignment, resolution and citizen confirmation.</p>
-                    <a href="{% url 'new' %}" class="str-btn">Start a Report</a>
-                </div>
-                <div class="str-about-media">
-                    {% with s=showcase.0 %}
-                    {% if s and s.image %}
-                    <img src="{{ s.image.url }}" alt="Verified civic fix" loading="lazy" decoding="async">
-                    {% else %}
-                    <img src="{% static 'images/hero-city.jpg' %}" alt="City infrastructure" loading="lazy" decoding="async">
-                    {% endif %}
-                    {% endwith %}
-                </div>
-                <div class="str-expertise">
-                    <h3>Our Expertise</h3>
-                    <div class="str-exp-grid">
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><div><strong>Automated Detection</strong><p>Vision + text triage on every report.</p></div></div>
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 8l8 8M18 6l-3-3M6 18l3 3"/></svg><div><strong>Grievance Routing</strong><p>Right department, right officer, SLA clock on.</p></div></div>
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><div><strong>Predictive Maintenance</strong><p>Stale high-priority cases escalated automatically.</p></div></div>
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><div><strong>Public Transparency</strong><p>Every fix published on the open map.</p></div></div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="str-featured">
-            <div class="str-featured-head">
-                <h2>Featured Projects</h2>
-                <p>Verified resolutions from the live database.</p>
-            </div>
-            <div class="str-featured-grid">
-                {% for r in showcase %}
-                <article class="str-proj">
-                    {% if r.image %}<img src="{{ r.image.url }}" alt="" loading="lazy" decoding="async">{% endif %}
-                    <div class="str-proj-body">
-                        <span class="str-proj-tag">{{ r.get_status_display }}</span>
-                        <h3>#{{ r.id }} · {{ r.title|truncatechars:48 }}</h3>
-                        <p>{{ r.address|truncatechars:52|default:r.get_state_display }}</p>
-                    </div>
-                </article>
-                {% empty %}
-                <p class="str-proj-empty">No verified fixes yet — be the first to report and resolve.</p>
-                {% endfor %}
-            </div>
-        </section>
     </main>
 
 
