@@ -60,7 +60,7 @@ function startCounters() {
     });
 }
 
-const impactSection = document.querySelector(".impact-section") || document.querySelector(".exec-proof");
+const impactSection = document.querySelector(".impact-section");
 
 if (impactSection && statNumbers.length) {
     const observer = new IntersectionObserver(
