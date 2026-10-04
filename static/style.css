@@ -159,11 +159,11 @@ textarea:focus-visible {
 .logo-container {
     display: flex;
     align-items: center;
-    width: 190px;
+    width: 150px;
 }
 
 .logo-container img {
-    width: 130px;
+    width: 104px;
     height: auto;
     display: block;
 }
@@ -2218,7 +2218,7 @@ textarea:focus-visible {
 @media (max-width: 768px) {
 
     .navbar { padding: 14px 5%; height: auto; }
-    .logo-container img { width: 118px; }
+    .logo-container img { width: 94px; }
     .menu-toggle { display: flex; }
 
     .navbar nav {
@@ -2296,7 +2296,7 @@ textarea:focus-visible {
 @media (max-width: 480px) {
 
     .navbar { padding: 12px 4%; }
-    .logo-container img { width: 105px; }
+    .logo-container img { width: 84px; }
 
     .hero { padding: 45px 5%; }
     .hero h1 { font-size: 36px; }
