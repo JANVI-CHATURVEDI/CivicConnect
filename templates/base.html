@@ -14,7 +14,7 @@
 >
 
 <title>CivicConnect AI</title>
-<link rel="icon" href="{% static 'images/civicconnect-logo.png' %}">
+<link rel="icon" href="{% static 'images/civicconnect-mark.png' %}">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -34,12 +34,6 @@
 <meta property="og:title" content="CivicConnect AI">
 <meta property="og:description" content="Report civic issues. Track resolution transparently.">
 <meta property="og:type" content="website">
-<script>
-    (function () {
-        var saved = localStorage.getItem("cc-theme");
-        if (saved === "dark") document.documentElement.setAttribute("data-theme", "dark");
-    })();
-</script>
 {% block extra_css %}{% endblock %}
 </head>
 
@@ -53,7 +47,7 @@
     <div class="logo-container">
 
         <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect AI home">
-            <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 6 8 12 8 12s8-6 8-12a8 8 0 0 0-8-8z" fill="#2563eb"/><circle cx="12" cy="10" r="3.2" fill="#fff"/></svg>
+            <img src="{% static 'images/civicconnect-mark.png' %}" alt="CivicConnect AI logo" width="32" height="32">
             <span>CivicConnect <em>AI</em></span>
         </a>
 
@@ -89,11 +83,6 @@
 
 
     <div class="nav-buttons">
-
-        <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode">
-            <svg class="icon-svg icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-            <svg class="icon-svg icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-        </button>
 
         <button type="button" class="login-btn" id="langToggle" aria-label="Switch language">EN | हिं</button>
 
@@ -230,12 +219,14 @@
 
         <div class="footer-brand">
 
-            <a href="{% url 'home' %}">
+            <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect AI home">
 
                 <img
-                    src="{% static 'images/civicconnect-logo.png' %}"
-                    alt="CivicConnect AI Logo"
+                    src="{% static 'images/civicconnect-mark.png' %}"
+                    alt="CivicConnect AI logo"
+                    width="40" height="40"
                 >
+                <span>CivicConnect <em>AI</em></span>
 
             </a>
 
@@ -326,12 +317,6 @@
 <script>
     (function () {
         document.body.classList.add("theme-fade");
-        var toggle = document.getElementById("themeToggle");
-        if (toggle) toggle.addEventListener("click", function () {
-            var isDark = document.documentElement.getAttribute("data-theme") === "dark";
-            if (isDark) { document.documentElement.removeAttribute("data-theme"); localStorage.setItem("cc-theme", "light"); }
-            else { document.documentElement.setAttribute("data-theme", "dark"); localStorage.setItem("cc-theme", "dark"); }
-        });
         // scroll reveal
         var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { threshold: 0.12 });
         document.querySelectorAll(".reveal,.anim-fade-up").forEach(function (el) { el.classList.add("reveal"); io.observe(el); });

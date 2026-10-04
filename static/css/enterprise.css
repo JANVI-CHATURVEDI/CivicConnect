@@ -330,7 +330,7 @@ html, body {
 .str-featured-head h2 { margin: 0 0 8px; font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: clamp(1.7rem, 3vw, 2.4rem); color: #fbfaf7; }
 .str-featured-head p { margin: 0; color: #8fa0b8; font-size: 0.95rem; }
 .str-featured-grid { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
-.str-proj { background: #fffcf8; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.str-proj { background: #ffffff; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
 .str-proj img { width: 100%; height: 180px; object-fit: cover; display: block; }
 .str-proj-body { padding: 18px 20px 20px; }
 .str-proj-tag { display: inline-block; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #2a6348; background: #e8f3ed; border-radius: 999px; padding: 3px 10px; margin-bottom: 8px; }
@@ -367,9 +367,7 @@ html, body {
     color: #ffffff;
 }
 .navbar .login-btn:hover { border-color: #ffffff; color: #ffffff; }
-.navbar .theme-toggle { border-color: rgba(255, 255, 255, 0.3); color: #ffffff; }
 .navbar .menu-toggle { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
-.logo-container img { filter: brightness(0) invert(1); }
 .navbar.is-scrolled {
     background: rgba(7, 13, 24, 0.88) !important;
     backdrop-filter: blur(14px);
@@ -427,7 +425,7 @@ html, body {
   font-size: 2.2rem; color: #0a1f3a; font-variant-numeric: tabular-nums; line-height: 1.1;
 }
 .exec-metric span { display: block; font-size: 0.82rem; font-weight: 700; color: #0a1f3a; margin-top: 6px; }
-.exec-metric small { display: block; font-size: 0.74rem; color: #8a8474; margin-top: 2px; }
+.exec-metric small { display: block; font-size: 0.74rem; color: #64748b; margin-top: 2px; }
 .exec-split { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; max-width: 1080px; margin: 0 auto; }
 .exec-split h3 { font-family: "Fraunces", Georgia, serif; font-weight: 500; font-size: 1.65rem; color: #0a1f3a; margin: 0 0 12px; }
 .exec-split p { color: #435269; line-height: 1.7; margin: 0 0 18px; }

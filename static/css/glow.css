@@ -1,14 +1,14 @@
 
 /* ============================================================
    CivicConnect FORMAL LAYER — expensive government aesthetic
-   Deep ink, royal blue, ivory paper, hairline rules, Fraunces.
+   Deep ink, royal blue, white surfaces, hairline rules, Fraunces.
    ============================================================ */:root {
   --formal-navy: #0a1220;
   --formal-navy-deep: #060e18;
   --formal-gold: #1d4ed8;
   --formal-gold-bright: #2563eb;
   --formal-gold-soft: #eff6ff;
-  --formal-ivory: #f7f6f2;
+  --formal-ivory: #ffffff;
   --formal-hairline: #e6e9f0;
   --formal-shadow: 0 18px 44px -18px rgba(10, 18, 32, 0.22);
   --formal-shadow-sm: 0 6px 18px -8px rgba(10, 18, 32, 0.14);
@@ -123,7 +123,7 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
 }
 
 /* Feature cards */.feature-card {
-  background: #fffcf8 !important;
+  background: #fff !important;
   border: 1px solid var(--formal-hairline) !important;
 }
 .feature-card:hover {
@@ -137,7 +137,7 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
 .green-icon { background: #e8f3ed !important; color: #2a6348 !important; }
 
 /* Issue items */.issue-item {
-  background: #fffcf8 !important;
+  background: #fff !important;
   border: 1px solid var(--formal-hairline) !important;
   border-radius: 16px !important;
   transition: transform 0.3s cubic-bezier(0.16,1,0.3,1), box-shadow 0.3s ease, border-color 0.2s ease !important;
@@ -151,9 +151,9 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
   background: var(--formal-gold-bright) !important;
 }
 
-/* How it works */.how-it-works { background: #fffcf8 !important; }
+/* How it works */.how-it-works { background: #fff !important; }
 .step-card {
-  background: #fffcf8 !important;
+  background: #fff !important;
   border: 1px solid var(--formal-hairline) !important;
 }
 .step-card:hover {
@@ -266,17 +266,17 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
 
 /* ---------- showcase / voices / faq ---------- */.showcase, .voices, .faq { padding: 72px 24px; max-width: 1100px; margin: 0 auto; }
 .showcase-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 32px; }
-.showcase-card { background: #fffcf8; border: 1px solid var(--formal-hairline); border-radius: 16px; overflow: hidden; }
+.showcase-card { background: #fff; border: 1px solid var(--formal-hairline); border-radius: 16px; overflow: hidden; }
 .voices-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 32px; }
 .voice-card {
-  margin: 0; background: #fffcf8; border: 1px solid var(--formal-hairline);
+  margin: 0; background: #fff; border: 1px solid var(--formal-hairline);
   border-top: 4px solid var(--formal-gold-bright); border-radius: 16px; padding: 22px;
 }
 .voice-stars { font-weight: 800; color: var(--formal-gold); font-size: 0.85rem; letter-spacing: 0.06em; }
 .voice-card blockquote { margin: 12px 0; font-family: "Fraunces", Georgia, serif; font-size: 1.15rem; line-height: 1.5; color: var(--formal-navy-deep); }
 .voice-card figcaption { font-size: 0.82rem; color: #5b6b82; }
 .faq-list { max-width: 760px; margin: 32px auto 0; display: flex; flex-direction: column; gap: 10px; }
-.faq-list details { background: #fffcf8; border: 1px solid var(--formal-hairline); border-radius: 12px; padding: 16px 20px; }
+.faq-list details { background: #fff; border: 1px solid var(--formal-hairline); border-radius: 12px; padding: 16px 20px; }
 .faq-list summary { font-weight: 700; cursor: pointer; color: var(--formal-navy-deep); }
 .faq-list details[open] summary { color: var(--formal-gold); }
 .faq-list p { margin: 10px 0 0; font-size: 0.92rem; color: #435269; line-height: 1.65; }

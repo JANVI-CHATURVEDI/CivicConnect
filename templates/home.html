@@ -8,7 +8,7 @@
 
     <title>CivicConnect AI | Smart Civic Reporting</title>
 
-    <link rel="icon" type="image/png" href="{% static 'images/civicconnect-logo.png' %}">
+    <link rel="icon" type="image/png" href="{% static 'images/civicconnect-mark.png' %}">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,14 +26,7 @@
     /* critical: transparent header — inline so it holds even if CSS cache is stale */
     .navbar{position:fixed !important;top:0;left:0;right:0;background:transparent !important;border-bottom:1px solid transparent !important;border-top:none !important;}
     .navbar.is-scrolled{background:rgba(7,13,24,.88) !important;border-bottom-color:rgba(255,255,255,.08) !important;}
-    .logo-container img{filter:brightness(0) invert(1);}
     </style>
-    <script>
-        (function () {
-            var saved = localStorage.getItem("cc-theme");
-            if (saved === "dark") document.documentElement.setAttribute("data-theme", "dark");
-        })();
-    </script>
 </head>
 
 <body>
@@ -44,7 +37,7 @@
 
         <div class="logo-container">
             <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect AI home">
-                <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M12 2a8 8 0 0 0-8 8c0 6 8 12 8 12s8-6 8-12a8 8 0 0 0-8-8z" fill="#2563eb"/><circle cx="12" cy="10" r="3.2" fill="#fff"/></svg>
+                <img src="{% static 'images/civicconnect-mark.png' %}" alt="CivicConnect AI logo" width="32" height="32">
                 <span>CivicConnect <em>AI</em></span>
             </a>
         </div>
@@ -66,10 +59,6 @@
         </nav>
 
         <div class="nav-buttons">
-            <button type="button" class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode">
-                <svg class="icon-svg icon-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-                <svg class="icon-svg icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
-            </button>
             {% if user.is_authenticated %}
                 <form method="post" action="{% url 'logout' %}" style="display:inline;">
                     {% csrf_token %}
@@ -669,7 +658,10 @@
         <div class="footer-main">
 
             <div class="footer-brand">
-                <img src="{% static 'images/civicconnect-logo.png' %}" alt="CivicConnect AI Logo">
+                <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect AI home" style="margin-bottom: 14px;">
+                    <img src="{% static 'images/civicconnect-mark.png' %}" alt="CivicConnect AI logo" width="40" height="40">
+                    <span>CivicConnect <em>AI</em></span>
+                </a>
                 <p>AI-powered civic reporting for cleaner, safer, and smarter communities.</p>
             </div>
 
@@ -711,23 +703,6 @@
             r.addEventListener("input", function () { a.style.width = r.value + "%"; });
         });
     </script>
-    <script>
-        (function () {
-            var toggle = document.getElementById("themeToggle");
-            if (!toggle) return;
-            toggle.addEventListener("click", function () {
-                var isDark = document.documentElement.getAttribute("data-theme") === "dark";
-                if (isDark) {
-                    document.documentElement.removeAttribute("data-theme");
-                    localStorage.setItem("cc-theme", "light");
-                } else {
-                    document.documentElement.setAttribute("data-theme", "dark");
-                    localStorage.setItem("cc-theme", "dark");
-                }
-            });
-        })();
-    </script>
-
     <script>
         (function () {
             var nav = document.querySelector(".navbar");
