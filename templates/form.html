@@ -12,11 +12,11 @@
 ========================================================= */
 
     .report-page {
-        --bg-main: #faf7f0;
+        --bg-main: #ffffff;
         --card-bg: #ffffff;
         --text-primary: #0a1f3a;
         --text-muted: #5b6b82;
-        --border-color: #e3dac2;
+        --border-color: #e2e8f0;
         --brand-primary: #0f2e54;
         --brand-hover: #0a1f3a;
         --success-color: #059669;
@@ -57,13 +57,13 @@
         padding: 12px 14px;
         border: 1px solid var(--border-color);
         border-radius: 6px;
-        background: #fcfbf8;
+        background: #ffffff;
         color: var(--text-primary);
         font-size: 14px;
         transition: border-color .15s ease, box-shadow .15s ease;
     }
     .form-control::placeholder { color: #94a3b8; }
-    .form-control:focus { outline: none; border-color: #1c2740; box-shadow: 0 0 0 3px rgba(201,162,39,.15); }
+    .form-control:focus { outline: none; border-color: #1c2740; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
     textarea.form-control { min-height: 120px; resize: vertical; }
 
     /* ---- AI PANEL (signature moment: slow ink-blue-ink border, soft glow) ---- */
@@ -75,10 +75,10 @@
         border-radius: 14px;
         border: 1px solid transparent;
         background:
-            linear-gradient(#fffcf8, #fffcf8) padding-box,
+            linear-gradient(#ffffff, #ffffff) padding-box,
             linear-gradient(120deg, #0a1220, #2563eb, #0a1220) border-box;
         background-size: 100% 100%, 240% 240%;
-        box-shadow: 0 10px 32px rgba(201, 162, 39, 0.14);
+        box-shadow: 0 10px 32px rgba(37, 99, 235, 0.14);
         animation: aiBorderSweep 6s ease infinite, cc-fade-up 0.4s cubic-bezier(0.16,1,0.3,1) both;
     }
     @keyframes aiBorderSweep {
@@ -141,7 +141,7 @@
         cursor: pointer;
         transition: .2s ease;
     }
-    .file-dropzone:hover, .file-dropzone.dragover { border-color: var(--brand-primary); background: #f3ead3; }
+    .file-dropzone:hover, .file-dropzone.dragover { border-color: var(--brand-primary); background: #eff6ff; }
     .dropzone-icon { width: 32px; height: 32px; margin-bottom: 10px; color: #64748b; }
     .file-dropzone p { margin: 0 0 5px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
     .file-dropzone small { color: var(--text-muted); font-size: 12px; }
@@ -160,7 +160,7 @@
     }
     .cat-card:hover { border-color: #cbd5e1; background: #f8fafc; }
     .cat-card input { position: absolute; opacity: 0; pointer-events: none; }
-    .cat-card.active { border-color: var(--brand-primary); background: #f3ead3; box-shadow: 0 0 0 1px var(--brand-primary); }
+    .cat-card.active { border-color: var(--brand-primary); background: #eff6ff; box-shadow: 0 0 0 1px var(--brand-primary); }
     .cat-card svg { width: 22px; height: 22px; color: #64748b; }
     .cat-card.active svg { color: var(--brand-primary); }
     .cat-card span { font-size: 12px; font-weight: 500; text-align: center; }
