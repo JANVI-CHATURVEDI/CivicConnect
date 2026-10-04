@@ -709,6 +709,16 @@
         })();
     </script>
 
+    <script>
+        (function () {
+            var nav = document.querySelector(".navbar");
+            if (!nav) return;
+            function onScroll() { nav.classList.toggle("is-scrolled", window.scrollY > 24); }
+            window.addEventListener("scroll", onScroll, { passive: true });
+            onScroll();
+        })();
+    </script>
+
 </body>
 
 </html>

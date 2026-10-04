@@ -347,3 +347,36 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
     .str-btn, .str-ghost, .str-card-link { transition: none !important; }
 }
+
+/* ---------- transparent header over hero (home only) ---------- */
+.navbar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: transparent;
+    border-bottom: 1px solid transparent;
+    transition: background 0.25s ease, border-color 0.25s ease;
+}
+.navbar nav a { color: #dbe4f0; }
+.navbar nav a:hover, .navbar nav a.active { color: #ffffff; }
+.navbar .login-btn {
+    background: transparent;
+    border-color: rgba(255, 255, 255, 0.4);
+    color: #ffffff;
+}
+.navbar .login-btn:hover { border-color: #ffffff; color: #ffffff; }
+.navbar .theme-toggle { border-color: rgba(255, 255, 255, 0.3); color: #ffffff; }
+.navbar .menu-toggle { background: rgba(255, 255, 255, 0.12); color: #ffffff; }
+.logo-container img { filter: brightness(0) invert(1); }
+.navbar.is-scrolled {
+    background: rgba(7, 13, 24, 0.88);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+.str-hero { padding-top: 150px; }
+@media (max-width: 768px) {
+    .navbar nav { background: #0b1322; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+    .navbar nav a:hover { background: rgba(255, 255, 255, 0.06); }
+}
