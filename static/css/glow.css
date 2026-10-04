@@ -65,10 +65,6 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
 .navbar nav a.active::after {
   transform: scaleX(1);
 }
-.navbar nav a:hover,
-.navbar nav a.active {
-  color: var(--formal-navy) !important;
-}
 
 .login-btn {
   border-radius: 10px !important;

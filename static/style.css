@@ -184,7 +184,7 @@ textarea:focus-visible {
 
 .navbar nav a:hover,
 .navbar nav a.active {
-    color: var(--blue);
+    color: inherit;
 }
 
 .nav-buttons {
