@@ -1,7 +1,7 @@
 /* CivicConnect AUTH — compact split card, navy + royal blue. Fits viewport, no page scroll. */
 .login-page {
   min-height: 100vh; display: flex; align-items: center; justify-content: center;
-  padding: 20px 16px; background: #f8fafc;
+  padding: 20px 16px; background: linear-gradient(rgba(11, 31, 58, 0.72), rgba(11, 31, 58, 0.78)), url("../images/hero-city.jpg") center/cover no-repeat, #0b1f3a;
 }
 .login-container {
   display: grid; grid-template-columns: 0.9fr 1fr; max-width: 880px; width: 100%;
@@ -55,7 +55,7 @@
 .register-text a { font-weight: 700; color: #1769ff; }
 .copyright { text-align: center; font-size: 0.7rem; color: #94a3b8; margin: 10px 0 0; }
 .django-error { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; border-radius: 8px; padding: 8px 12px; font-size: 0.8rem; margin-bottom: 12px; }
-[data-theme="dark"] .login-page { background: #070d18; }
+[data-theme="dark"] .login-page { background: linear-gradient(rgba(7, 13, 24, 0.85), rgba(7, 13, 24, 0.9)), url("../images/hero-city.jpg") center/cover no-repeat, #070d18; }
 [data-theme="dark"] .login-container { background: #0d1726; border-color: #1e293b; }
 [data-theme="dark"] .login-right { background: #0d1726; }
 [data-theme="dark"] .login-form-container h2, [data-theme="dark"] .login-right label { color: #f1f5f9; }
