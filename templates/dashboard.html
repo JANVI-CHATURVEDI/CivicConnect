@@ -41,7 +41,7 @@
     {% endif %}
 
     <!-- AI Daily Briefing -->
-    <div class="card anim-fade-up reveal" style="padding:16px;margin:14px 0;">
+    <div class="card briefing-card anim-fade-up reveal" style="padding:16px;margin:14px 0;">
         <strong>AI Daily Briefing</strong>
         <span style="color:var(--cc-muted);">· {{ briefing.new_24h }} new in 24h · {{ briefing.critical_open }} critical open · {{ briefing.overdue }} overdue</span>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
@@ -197,7 +197,7 @@
 
                 {% if profile.role == "superadmin" %}<td>{{ x.get_state_display|default:"—" }}</td>{% endif %}
 
-                <td><span class="dept-tag">{{ x.department|default:"—" }}</span></td>
+                <td><span class="dept-tag" title="{{ x.department }}">{{ x.department|default:"—" }}</span></td>
 
                 <td>
                     <span class="priority-tag priority-{{ x.priority }}">{{ x.get_priority_display }}</span>
