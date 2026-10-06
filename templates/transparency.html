@@ -53,8 +53,11 @@
 <script>
 (async function () {
     const map = L.map("publicMap").setView([22.9734, 78.6569], 5);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Esri, HERE, Garmin, OpenStreetMap contributors",
+        maxZoom: 19,
+    }).addTo(map);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
         maxZoom: 19,
     }).addTo(map);
 
