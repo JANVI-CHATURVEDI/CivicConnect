@@ -115,7 +115,7 @@
 .stat-number,
 .dashboard-stat-value {
   font-variant-numeric: tabular-nums;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Playfair Display", Georgia, serif;
 }
 
 /* Section labels — gold, formal */
@@ -186,7 +186,7 @@
 .step-number {
   background: var(--ink-900, #0a1220) !important;
   color: var(--gold-500, #c9a227) !important;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Playfair Display", Georgia, serif;
 }
 
 /* CTA band */
@@ -249,7 +249,7 @@
   border-radius: 50%;
   background: var(--ink-900, #0a1220) !important;
   color: var(--gold-500, #c9a227) !important;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Playfair Display", Georgia, serif;
   font-weight: 700;
   font-size: 1.1rem;
   margin-bottom: 14px;

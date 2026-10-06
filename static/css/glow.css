@@ -1,7 +1,7 @@
 
 /* ============================================================
    CivicConnect FORMAL LAYER — expensive government aesthetic
-   Deep ink, royal blue, white surfaces, hairline rules, Fraunces.
+   Deep ink, royal blue, white surfaces, hairline rules, Playfair Display.
    ============================================================ */:root {
   --formal-navy: #0a1220;
   --formal-navy-deep: #060e18;
@@ -14,7 +14,7 @@
   --formal-shadow-sm: 0 6px 18px -8px rgba(10, 18, 32, 0.14);
   --cc-gradient: linear-gradient(135deg, #0a1220, #1a2438);
   --glow-gradient: #0a1220;
-  --cc-font-display: "Fraunces", Georgia, serif;
+  --cc-font-display: "Playfair Display", Georgia, serif;
 }
 
 body {
@@ -25,7 +25,7 @@ body {
 }
 
 h1, h2, .display, .hero h1, .dashboard-header h1 {
-  font-family: "Fraunces", Georgia, serif !important;
+  font-family: "Playfair Display", Georgia, serif !important;
   font-weight: 550;
   letter-spacing: -0.02em;
   text-wrap: balance;
@@ -111,10 +111,10 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
 .step-number {
   background: var(--formal-navy-deep) !important;
   color: var(--formal-gold-bright) !important;
-  font-family: "Fraunces", Georgia, serif;
+  font-family: "Playfair Display", Georgia, serif;
 }
 .stat-number {
-  font-family: "Fraunces", Georgia, serif !important;
+  font-family: "Playfair Display", Georgia, serif !important;
   color: var(--formal-navy-deep);
 }
 
@@ -273,7 +273,7 @@ h1, h2, .display, .hero h1, .dashboard-header h1 {
   border-top: 4px solid var(--formal-gold-bright); border-radius: 16px; padding: 22px;
 }
 .voice-stars { font-weight: 800; color: var(--formal-gold); font-size: 0.85rem; letter-spacing: 0.06em; }
-.voice-card blockquote { margin: 12px 0; font-family: "Fraunces", Georgia, serif; font-size: 1.15rem; line-height: 1.5; color: var(--formal-navy-deep); }
+.voice-card blockquote { margin: 12px 0; font-family: "Playfair Display", Georgia, serif; font-size: 1.15rem; line-height: 1.5; color: var(--formal-navy-deep); }
 .voice-card figcaption { font-size: 0.82rem; color: #5b6b82; }
 .faq-list { max-width: 760px; margin: 32px auto 0; display: flex; flex-direction: column; gap: 10px; }
 .faq-list details { background: #fff; border: 1px solid var(--formal-hairline); border-radius: 12px; padding: 16px 20px; }

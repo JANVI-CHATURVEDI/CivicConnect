@@ -1,7 +1,7 @@
 /* ============================================================
    CivicConnect TOKENS — single source of truth.
    Formal institutional luxury: deep ink navy, royal blue accent,
-   warm paper surfaces, Fraunces display + Inter body, strict scales.
+   warm paper surfaces, Playfair Display + Sora body, strict scales.
    ============================================================ */
 :root {
   /* ink scale — deep institutional navy */
@@ -33,7 +33,7 @@
   --info: #2f4868;
 
   /* type */
-  --font-display: "Fraunces", "Iowan Old Style", Georgia, serif;
+  --font-display: "Playfair Display", "Iowan Old Style", Georgia, serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-state: cubic-bezier(0.4, 0, 0.2, 1);

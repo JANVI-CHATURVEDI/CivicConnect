@@ -13,7 +13,7 @@
   padding: 28px 26px; color: #dbe4f0; background: #0b1f3a;
   border-right: 1px solid rgba(255, 255, 255, 0.1);
 }
-.login-left h1 { font-family: "Fraunces", Georgia, serif; font-size: 1.45rem; margin: 10px 0 4px; color: #fff; }
+.login-left h1 { font-family: "Playfair Display", Georgia, serif; font-size: 1.45rem; margin: 10px 0 4px; color: #fff; }
 .login-left h1 span { color: #3b82f6; font-style: italic; font-weight: 500; }
 .login-left .tagline { color: #8fa0b8; margin: 0 0 18px; font-size: 0.82rem; }
 .login-left .feature-card {
@@ -31,7 +31,7 @@
 .login-left .logo-box img { width: 40px; height: 40px; border-radius: 10px; background: #fff; padding: 5px; }
 .login-right { padding: 28px 32px; display: flex; align-items: center; background: #fff; }
 .login-form-container { width: 100%; }
-.login-form-container h2 { font-family: "Fraunces", Georgia, serif; font-size: 1.4rem; margin: 0 0 2px; color: #0b1f3a; }
+.login-form-container h2 { font-family: "Playfair Display", Georgia, serif; font-size: 1.4rem; margin: 0 0 2px; color: #0b1f3a; }
 .login-subtitle { color: #64748b; margin: 0 0 16px; font-size: 0.83rem; }
 .login-right .form-group { margin-bottom: 12px; }
 .login-right label { display: block; font-size: 0.76rem; font-weight: 700; margin-bottom: 5px; color: #0b1f3a; }

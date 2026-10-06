@@ -2212,7 +2212,7 @@ textarea:focus-visible {
 
 .error-code {
     margin: 0 0 8px;
-    font-family: var(--font-display, "Fraunces", Georgia, serif);
+    font-family: var(--font-display, "Playfair Display", Georgia, serif);
     font-size: 64px;
     font-weight: 600;
     line-height: 1;
@@ -2222,7 +2222,7 @@ textarea:focus-visible {
 
 .error-card h1 {
     margin: 0 0 12px;
-    font-family: var(--font-display, "Fraunces", Georgia, serif);
+    font-family: var(--font-display, "Playfair Display", Georgia, serif);
     font-size: 26px;
     font-weight: 600;
     color: var(--ink-900, #0a1220);
