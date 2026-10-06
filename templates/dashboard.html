@@ -148,6 +148,21 @@
 
         <form method="post" action="{% url 'bulk_update' %}" id="bulkForm">
         {% csrf_token %}
+        <div class="bulk-bar" id="bulkBar" hidden>
+            <strong id="bulkCount">0 selected</strong>
+            <span class="bulk-spacer"></span>
+            <select name="action" class="status-select" aria-label="Bulk action">
+                <option value="">Bulk action…</option>
+                <option value="status:acknowledged">Mark acknowledged</option>
+                <option value="status:progress">Mark in progress</option>
+                <option value="status:resolved">Mark resolved</option>
+                <option value="priority:low">Priority: Low</option>
+                <option value="priority:medium">Priority: Medium</option>
+                <option value="priority:high">Priority: High</option>
+                <option value="priority:critical">Priority: Critical</option>
+            </select>
+            <button class="btn btn-secondary" type="submit">Apply to selected</button>
+        </div>
         <table class="dashboard-table">
 
             <tr>
@@ -246,20 +261,6 @@
 
         </table>
 
-        <div class="bulk-bar" id="bulkBar" hidden>
-            <strong id="bulkCount">0 selected</strong>
-            <select name="action" class="status-select" aria-label="Bulk action">
-                <option value="">Bulk action…</option>
-                <option value="status:acknowledged">Mark acknowledged</option>
-                <option value="status:progress">Mark in progress</option>
-                <option value="status:resolved">Mark resolved</option>
-                <option value="priority:low">Priority: Low</option>
-                <option value="priority:medium">Priority: Medium</option>
-                <option value="priority:high">Priority: High</option>
-                <option value="priority:critical">Priority: Critical</option>
-            </select>
-            <button class="btn btn-secondary" type="submit">Apply to selected</button>
-        </div>
         </form>
 
     </div>
