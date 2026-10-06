@@ -23,9 +23,9 @@
     <link rel="stylesheet" href="{% static 'theme.css' %}">
     <link rel="stylesheet" href="{% static 'css/enterprise.css' %}?v=8">
     <style>
-    /* critical: solid navy header — readable over every section */
-    .navbar{position:fixed !important;top:0;left:0;right:0;background:#0b1f3a !important;border-bottom:1px solid rgba(255,255,255,.08) !important;border-top:none !important;}
-    .navbar.is-scrolled{background:rgba(7,13,24,.94) !important;border-bottom-color:rgba(255,255,255,.08) !important;}
+    /* critical: transparent header — inline so it holds even if CSS cache is stale */
+    .navbar{position:fixed !important;top:0;left:0;right:0;background:transparent !important;border-bottom:1px solid transparent !important;border-top:none !important;}
+    .navbar.is-scrolled{background:rgba(7,13,24,.88) !important;border-bottom-color:rgba(255,255,255,.08) !important;}
     </style>
 </head>
 
@@ -518,14 +518,7 @@
     <script>
         (function () {
             var nav = document.querySelector(".navbar");
-            if (!nav) return;
-            function onScroll() { nav.classList.toggle("is-scrolled", window.scrollY > 24); }
-            window.addEventListener("scroll", onScroll, { passive: true });
-            onScroll();
-        })();
-    <script>
-        (function () {
-            // Scrollspy: live underline under the section in view.
+            // Scrollspy: live underline under the section in view + solid header off-hero.
             var links = Array.prototype.slice.call(
                 document.querySelectorAll('.navbar nav a[href^="#"]')
             );
@@ -548,8 +541,10 @@
                 if (s) spy.observe(s);
             });
             window.addEventListener("scroll", function () {
+                if (nav) nav.classList.toggle("is-scrolled", window.scrollY > 24);
                 if (window.scrollY < 140) setActive("");
             }, { passive: true });
+            if (nav) nav.classList.toggle("is-scrolled", window.scrollY > 24);
             setActive("");
         })();
     </script>
