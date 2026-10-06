@@ -110,114 +110,7 @@
             </div>
         </section>
 
-        {% static "images/hero-city.jpg" as city_img %}
-        <div class="str-cards" aria-label="Report categories">
-            <div class="str-card">
-                <img src="{% firstof cat_images.road city_img %}" alt="Damaged road" loading="lazy" decoding="async">
-                <div class="str-card-body">
-                    <h3>Road Networks</h3>
-                    <p>Potholes, cracks and broken streets — pinned to the exact metre.</p>
-                    <a class="str-card-link" href="{% url 'new' %}?category=road">Discover More</a>
-                </div>
-            </div>
-            <div class="str-card">
-                <img src="{% firstof cat_images.water city_img %}" alt="Water infrastructure" loading="lazy" decoding="async">
-                <div class="str-card-body">
-                    <h3>Water Systems</h3>
-                    <p>Leaks, bursts and contamination flagged straight to the water board.</p>
-                    <a class="str-card-link" href="{% url 'new' %}?category=water">Discover More</a>
-                </div>
-            </div>
-            <div class="str-card">
-                <img src="{% firstof cat_images.garbage city_img %}" alt="Sanitation" loading="lazy" decoding="async">
-                <div class="str-card-body">
-                    <h3>Urban Sanitation</h3>
-                    <p>Overflowing bins and dumping grounds routed to sanitation crews.</p>
-                    <a class="str-card-link" href="{% url 'new' %}?category=garbage">Discover More</a>
-                </div>
-            </div>
-        </div>
-
-        <section class="str-about" id="about">
-            <div class="str-about-grid">
-                <div class="str-about-copy">
-                    <p class="str-eyebrow-dark">About Us</p>
-                    <h2>One platform between citizens and the city that serves them.</h2>
-                    <p>CivicConnect AI takes a citizen's photo, location and description, triages it with AI — category, 0–100 priority score, responsible department — and tracks it through assignment, resolution and citizen confirmation.</p>
-                    <a href="{% url 'new' %}" class="str-btn">Start a Report</a>
-                </div>
-                <div class="str-about-media">
-                    {% with s=showcase.0 %}
-                    {% if s and s.image %}
-                    <img src="{{ s.image.url }}" alt="Verified civic fix" loading="lazy" decoding="async">
-                    {% else %}
-                    <img src="{% static 'images/hero-city.jpg' %}" alt="City infrastructure" loading="lazy" decoding="async">
-                    {% endif %}
-                    {% endwith %}
-                </div>
-                <div class="str-expertise">
-                    <h3>Our Expertise</h3>
-                    <div class="str-exp-grid">
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><div><strong>Automated Detection</strong><p>Vision + text triage on every report.</p></div></div>
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 8l8 8M18 6l-3-3M6 18l3 3"/></svg><div><strong>Grievance Routing</strong><p>Right department, right officer, SLA clock on.</p></div></div>
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg><div><strong>Predictive Maintenance</strong><p>Stale high-priority cases escalated automatically.</p></div></div>
-                        <div class="str-exp-cell"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg><div><strong>Public Transparency</strong><p>Every fix published on the open map.</p></div></div>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="str-featured">
-            <div class="str-featured-head">
-                <h2>Featured Projects</h2>
-                <p>Verified resolutions from the live database.</p>
-            </div>
-            <div class="str-featured-grid">
-                {% for r in showcase %}
-                <article class="str-proj">
-                    {% if r.image %}<img src="{{ r.image.url }}" alt="" loading="lazy" decoding="async">{% endif %}
-                    <div class="str-proj-body">
-                        <span class="str-proj-tag">{{ r.get_status_display }}</span>
-                        <h3>#{{ r.id }} · {{ r.title|truncatechars:48 }}</h3>
-                        <p>{{ r.address|truncatechars:52|default:r.get_state_display }}</p>
-                    </div>
-                </article>
-                {% empty %}
-                <p class="str-proj-empty">No verified fixes yet — be the first to report and resolve.</p>
-                {% endfor %}
-            </div>
-        </section>
-    </main>
-
-
-    <!-- ================= BEFORE / AFTER SHOWCASE ================= -->
-
-    <section class="showcase" id="showcase">
-
-        <div class="section-heading">
-            <span class="section-label">DRAG TO COMPARE</span>
-            <h2>Before. <span>After.</span></h2>
-            <p>Verified fixes from the live database — drag the slider on each photo.</p>
-        </div>
-
-        <div class="showcase-grid">
-            {% for r in showcase %}
-            <article class="showcase-card reveal">
-                <div class="ba">
-                    <img src="{{ r.image.url }}" alt="Before fix" loading="lazy" decoding="async">
-                    <div class="after"><img src="{{ r.resolution_image.url }}" alt="After fix" loading="lazy" decoding="async"></div>
-                    <input type="range" min="0" max="100" value="50" aria-label="Compare before and after for report {{ r.id }}">
-                </div>
-                <div class="story-body">
-                    <span class="chip">{{ r.get_category_display }}</span>
-                    <h3>#{{ r.id }} · {{ r.title|truncatechars:56 }}</h3>
-                    <p>{{ r.address|default:r.get_state_display }}</p>
-                </div>
-            </article>
-            {% endfor %}
-        </div>
-
-    </section>
+            </main>
 
 
     <!-- ================= HOW IT WORKS ================= -->
@@ -259,29 +152,21 @@
                 <div class="step-icon">
                     <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>
                 </div>
-                <h3>AI Analyze</h3>
-                <p>AI reads the title &amp; description to suggest a category, priority, and routing.</p>
+                <h3>AI Triage</h3>
+                <p>AI sets the category, a 0–100 priority score, and the responsible department.</p>
             </div>
 
-        </div>
+            <div class="step-line"></div>
 
-    </section>
+            <div class="step-card reveal">
+                <div class="step-number">04</div>
+                <div class="step-icon">
+                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>
+                </div>
+                <h3>Resolve</h3>
+                <p>Track every step publicly, then confirm and rate the fix.</p>
+            </div>
 
-
-    <!-- ================= AI PIPELINE ================= -->
-
-    <section class="pipeline" id="pipeline">
-
-        <div class="section-heading">
-            <span class="section-label">HOW AI HELPS</span>
-            <h2>From Photo to <span>Fix in Four Steps.</span></h2>
-        </div>
-
-        <div class="pipeline-track">
-            <div class="pipe-step reveal"><span class="pipe-num">1</span><h3>Capture</h3><p>Photo, voice or text — in Hindi, Hinglish or English.</p></div>
-            <div class="pipe-step reveal"><span class="pipe-num">2</span><h3>Triage</h3><p>Gemini vision + text sets category, severity 0–100 and priority.</p></div>
-            <div class="pipe-step reveal"><span class="pipe-num">3</span><h3>Route</h3><p>Auto-assigned to the right department and officer, with SLA.</p></div>
-            <div class="pipe-step reveal"><span class="pipe-num">4</span><h3>Resolve</h3><p>Before/after verified, citizen confirms and rates the fix.</p></div>
         </div>
 
     </section>
@@ -340,30 +225,6 @@
                     <h3>Smart Department Routing</h3>
                     <p>Every complaint is automatically routed to the department responsible for that category.</p>
                     <span class="feature-tag">Smart Routing</span>
-                </div>
-            </div>
-
-            <div class="feature-card large-feature reveal">
-                <div class="feature-icon green-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="24" height="24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>
-                </div>
-                <div class="feature-content">
-                    <h3>Live AI Suggestions</h3>
-                    <p>While filling the report form, citizens see a live AI panel with the suggested category, priority, and department before they even submit.</p>
-                    <span class="feature-tag">AI Generated</span>
-                </div>
-            </div>
-
-            <div class="ai-status-card reveal">
-                <div class="ai-status-top">
-                    <div class="status-dot"></div>
-                    <span>AI SYSTEM</span>
-                    <span class="online-text">ONLINE</span>
-                </div>
-                <div class="ai-status-main">
-                    <svg class="icon-svg ai-symbol" viewBox="0 0 24 24" width="28" height="28"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>
-                    <h3>Smart Civic Intelligence</h3>
-                    <p>Turning citizen reports into actionable information for better cities.</p>
                 </div>
             </div>
 
@@ -481,6 +342,38 @@
     </section>
 
 
+    <!-- ================= BEFORE / AFTER SHOWCASE ================= -->
+
+    <section class="showcase" id="showcase">
+
+        <div class="section-heading">
+            <span class="section-label">DRAG TO COMPARE</span>
+            <h2>Before. <span>After.</span></h2>
+            <p>Verified fixes from the live database — drag the slider on each photo.</p>
+        </div>
+
+        <div class="showcase-grid">
+            {% for r in showcase %}
+            <article class="showcase-card reveal">
+                <div class="ba">
+                    <img src="{{ r.image.url }}" alt="Before fix" loading="lazy" decoding="async">
+                    <div class="after"><img src="{{ r.resolution_image.url }}" alt="After fix" loading="lazy" decoding="async"></div>
+                    <input type="range" min="0" max="100" value="50" aria-label="Compare before and after for report {{ r.id }}">
+                </div>
+                <div class="story-body">
+                    <span class="chip">{{ r.get_category_display }}</span>
+                    <h3>#{{ r.id }} · {{ r.title|truncatechars:56 }}</h3>
+                    <p>{{ r.address|default:r.get_state_display }}</p>
+                </div>
+            </article>
+            {% empty %}
+            <p class="str-proj-empty">No verified fixes yet — be the first to report and resolve.</p>
+            {% endfor %}
+        </div>
+
+    </section>
+
+
     <!-- ================= PLATFORM IMPACT & OVERVIEW ================= -->
 
     <section class="exec-light" id="impact">
@@ -503,87 +396,6 @@
                 <div class="exec-metric"><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>Avg. Resolution Time</span><small>submission to fix</small></div>
             </div>
 
-            <div class="exec-split">
-                <div>
-                    <h3>One platform, from pothole to proof.</h3>
-                    <p>Citizens file a report in under a minute with a photo and location. The AI layer assigns a category, a transparent 0–100 priority score, and the responsible department — then officers work it through a tracked lifecycle with SLA deadlines.</p>
-                    <ul class="exec-list">
-                        <li><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>AI triage with human-readable reasoning on every report</li>
-                        <li><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Duplicate detection so nearby reports are linked, not repeated</li>
-                        <li><svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>Citizen confirmation and ratings close the accountability loop</li>
-                    </ul>
-                    <a href="{% url 'new' %}" class="btn-grad">Start a Report</a>
-                </div>
-                <div class="exec-shot-wrap">
-                    {% with s=showcase.0 %}
-                    {% if s and s.image %}
-                    <div class="exec-shot"><img src="{{ s.image.url }}" alt="Verified resolved report" loading="lazy" decoding="async"></div>
-                    <div class="exec-shot-badge">
-                        <strong>Resolved{% if s.rating %} · ★ {{ s.rating }}/5{% endif %}</strong>
-                        <span>#{{ s.id }} · {{ s.address|truncatechars:38|default:s.get_state_display }}</span>
-                    </div>
-                    {% else %}
-                    <div class="exec-shot"><div class="exec-shot-fallback">Verified resolutions appear here</div></div>
-                    {% endif %}
-                    {% endwith %}
-                </div>
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- ================= CONTACT ================= -->
-
-    <section class="exec-contact" id="contact">
-
-        <div class="exec-contact-grid">
-            <div class="exec-contact-card">
-                <h3>Citizens</h3>
-                <p>File a new report in under a minute, or track the reports you have already filed — with a live timeline on every case.</p>
-                <a href="{% url 'new' %}">File a report →</a>
-                <a href="{% url 'mine' %}">Track my reports →</a>
-            </div>
-            <div class="exec-contact-card">
-                <h3>Officials &amp; Oversight</h3>
-                <p>Operations dashboards, analytics, and the public transparency map give every level of government the same live picture.</p>
-                <a href="{% url 'dashboard' %}">Operations dashboard →</a>
-                <a href="{% url 'public_reports' %}">Transparency map →</a>
-            </div>
-        </div>
-
-    </section>
-
-
-    <!-- ================= RESOLVED STORIES ================= -->
-
-    <section class="stories" id="stories">
-
-        <div class="section-heading">
-            <span class="section-label">PROOF IT WORKS</span>
-            <h2>Recently <span>Resolved.</span></h2>
-            <p>Real reports from the live database, fixed and confirmed.</p>
-        </div>
-
-        <div class="stories-grid">
-            {% for r in latest %}
-            <article class="story-card reveal">
-                {% if r.image %}<img src="{{ r.image.url }}" alt="" loading="lazy">{% endif %}
-                <div class="story-body">
-                    <span class="chip">{{ r.get_category_display }}</span>
-                    <h3>#{{ r.id }} · {{ r.title|truncatechars:64 }}</h3>
-                    <p>{{ r.address|default:r.get_state_display }}</p>
-                    {% if r.rating %}<p class="story-rating">Rated {{ r.rating }}/5 by the citizen</p>{% endif %}
-                </div>
-            </article>
-            {% empty %}
-            <p>No resolved stories yet — be the first to report and resolve.</p>
-            {% endfor %}
-        </div>
-
-        <div class="issues-cta">
-            <a href="{% url 'public_reports' %}" class="secondary-btn">Explore the transparency map →</a>
         </div>
 
     </section>
@@ -617,7 +429,7 @@
 
         <div class="section-heading">
             <span class="section-label">QUESTIONS</span>
-            <h2>How it <span>works.</span></h2>
+            <h2>Questions, <span>answered.</span></h2>
         </div>
 
         <div class="faq-list">
