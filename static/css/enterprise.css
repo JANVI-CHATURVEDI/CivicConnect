@@ -494,8 +494,37 @@ html, body {
     radial-gradient(600px 220px at 88% 92%, rgba(37, 99, 235, 0.06), transparent 60%),
     #ffffff !important;
 }
+.steps-container {
+  gap: 14px;
+}
 .step-card {
-  overflow: hidden;
+  background: linear-gradient(180deg, #ffffff 0%, #f6faff 100%) !important;
+  border-radius: 22px !important;
+  padding: 34px 22px 30px !important;
+}
+.step-line {
+  align-self: center !important;
+  position: relative;
+  width: 44px !important;
+  height: 2px !important;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, #bfdbfe, #2563eb, #bfdbfe) !important;
+  overflow: visible !important;
+}
+.step-line::after {
+  content: "";
+  position: absolute; top: 50%; left: 0;
+  width: 8px; height: 8px; margin-top: -4px;
+  border-radius: 50%;
+  background: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2);
+  animation: cc-dotflow 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes cc-dotflow {
+  0% { left: 0; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: calc(100% - 8px); opacity: 0; }
 }
 .step-card::before {
   content: "";
