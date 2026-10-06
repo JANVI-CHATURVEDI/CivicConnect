@@ -10,8 +10,8 @@
   }
   .cc-overlay-backdrop.open { display: flex; }
   .cc-overlay-card {
-    width: 100%; max-width: 560px; max-height: calc(100vh - 60px);
-    overflow-y: auto;
+    width: 100%; max-width: 540px; max-height: calc(100vh - 40px);
+    display: flex; flex-direction: column;
     background: #ffffff; border-radius: 20px;
     box-shadow: 0 32px 80px -16px rgba(0, 0, 0, 0.5);
     font-family: "Playfair Display", Georgia, serif;
@@ -41,9 +41,10 @@
     width: 32px; height: 32px; font-size: 16px; cursor: pointer; line-height: 1;
   }
   .cc-overlay-close:hover { background: rgba(255, 255, 255, 0.12); }
-  .cc-overlay-img { width: 100%; max-height: 260px; object-fit: cover; display: block; }
-  .cc-overlay-body { padding: 22px 24px 24px; }
-  .cc-overlay-body h3 { margin: 0 0 10px; font-size: 1.35rem; color: #0a1f3a; letter-spacing: -0.01em; }
+  .cc-overlay-img { width: 100%; max-height: 190px; object-fit: cover; display: block; }
+  .cc-overlay-scroll { overflow-y: auto; min-height: 0; }
+  .cc-overlay-body { padding: 18px 22px 20px; }
+  .cc-overlay-body h3 { margin: 0 0 8px; font-size: 1.2rem; color: #0a1f3a; letter-spacing: -0.01em; }
   .cc-overlay-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   .cc-overlay-chips span {
     font-size: 12px; font-weight: 700; color: #1d4ed8;
@@ -103,13 +104,14 @@
       '<div class="cc-overlay-band"><span class="cc-id">Report #' + esc(d.id) + '</span>' +
       '<span class="cc-overlay-pill ' + esc(d.status) + '">' + esc(d.status_display) + '</span>' +
       '<button class="cc-overlay-close" data-overlay-close aria-label="Close">✕</button></div>' +
+      '<div class="cc-overlay-scroll">' +
       img +
       '<div class="cc-overlay-body"><h3>' + esc(d.title) + '</h3>' +
       (chips ? '<div class="cc-overlay-chips">' + chips + "</div>" : "") +
       (d.address ? '<p class="cc-overlay-addr">' + esc(d.address) + "</p>" : "") +
       (d.description ? '<p class="cc-overlay-desc">' + esc(d.description) + "</p>" : "") +
       (meta ? '<p class="cc-overlay-meta">' + meta + "</p>" : "") +
-      '<div class="cc-overlay-actions"><a class="cc-overlay-open" href="' + esc(d.detail_url) + '">Open full page →</a></div></div>';
+      '<div class="cc-overlay-actions"><a class="cc-overlay-open" href="' + esc(d.detail_url) + '">Open full page →</a></div></div></div>';
   }
 
   function fail(message, login) {
