@@ -699,26 +699,9 @@ html, body {
     linear-gradient(180deg, #ffffff, #f3f8ff) !important;
 }
 .faq > * { max-width: 760px; margin-left: auto; margin-right: auto; }
-.faq-list { counter-reset: cc-faq; }
 .faq-list details {
-  counter-increment: cc-faq;
   padding: 20px 24px !important;
   box-shadow: 0 2px 8px -2px rgba(10, 31, 58, 0.05) !important;
-}
-.faq-list summary::before {
-  content: counter(cc-faq, decimal-leading-zero);
-  flex-shrink: 0;
-  font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
-  color: #1d4ed8;
-  background: #e3edff;
-  border: 1px solid #c7d9fb;
-  border-radius: 8px;
-  padding: 4px 9px;
-  margin-right: 4px;
-  transition: background 0.25s ease, color 0.25s ease;
-}
-.faq-list details[open] summary::before {
-  background: #2563eb; border-color: #2563eb; color: #ffffff;
 }
 .faq-list details:hover {
   transform: translateY(-2px);
