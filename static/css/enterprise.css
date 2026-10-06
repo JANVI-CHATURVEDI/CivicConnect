@@ -825,13 +825,14 @@ html, body {
 /* ---------- footer: blue accents ---------- */
 .footer { border-top: 1px solid rgba(147, 197, 253, 0.25) !important; }
 .footer-report-btn {
-  border-color: rgba(147, 197, 253, 0.5) !important;
-  background: rgba(37, 99, 235, 0.16) !important;
-  color: #93c5fd !important;
+  border: none !important;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8) !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 26px -8px rgba(37, 99, 235, 0.55) !important;
   transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease !important;
 }
 .footer-report-btn:hover {
-  background: #2563eb !important;
+  background: linear-gradient(135deg, #3b82f6, #2563eb) !important;
   color: #ffffff !important;
   transform: translateY(-2px);
 }

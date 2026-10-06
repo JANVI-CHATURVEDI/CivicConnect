@@ -21,7 +21,7 @@
 }
 .dashboard-search-input:focus {
   border-color: var(--ink-700, #1a2438);
-  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.16);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
 }
 
 .dept-tag {
@@ -136,9 +136,14 @@
 /* Table polish */
 .dashboard-table-wrap {
   border-radius: 16px !important;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid var(--ink-100, #e6e9f0);
   box-shadow: var(--shadow-sm);
+}
+.dashboard-table {
+  min-width: 1060px;
+  width: 100%;
 }
 .dashboard-table th {
   background: #f4f5f9 !important;
@@ -149,8 +154,17 @@
   transition: background 0.15s ease;
 }
 .dashboard-table tr:hover td {
-  background: #f8f7f4 !important;
+  background: #f2f7ff !important;
 }
+
+.dashboard-stat-card { position: relative; overflow: hidden; }
+.dashboard-stat-card::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  background: linear-gradient(90deg, #2563eb, #60a5fa);
+}
+.dashboard-stat-card.stat-progress::before { background: linear-gradient(90deg, #7c3aed, #a78bfa); }
+.dashboard-stat-card.stat-resolved::before { background: linear-gradient(90deg, #0d9488, #2dd4bf); }
+.dashboard-table input[type="checkbox"] { accent-color: #2563eb; width: 15px; height: 15px; }
 
 .priority-tag {
   border-radius: 999px !important;
@@ -168,7 +182,7 @@
   transition: box-shadow 0.15s ease;
 }
 .status-select:focus {
-  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.16);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16);
 }
 
 .filters select {
@@ -177,5 +191,5 @@
 }
 .filters select:focus {
   border-color: var(--ink-700, #1a2438);
-  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.14);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
 }

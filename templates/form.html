@@ -771,7 +771,7 @@ document.addEventListener("DOMContentLoaded", function () {
         var latEl = document.getElementById("id_latitude"), lngEl = document.getElementById("id_longitude");
         var lat = parseFloat(latEl.value) || 26.85, lng = parseFloat(lngEl.value) || 80.95;
         var m = L.map("pinMap").setView([lat, lng], 13);
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", { maxZoom: 19 }).addTo(m);
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(m);
         var mk = L.marker([lat, lng], { draggable: true }).addTo(m);
         function sync() { var p = mk.getLatLng(); latEl.value = p.lat.toFixed(6); lngEl.value = p.lng.toFixed(6); }
         mk.on("dragend", sync);
