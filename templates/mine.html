@@ -16,7 +16,7 @@
 
         {% for x in reports %}
 
-        <a class="report-row anim-fade-up" href="{% url 'detail' x.id %}" data-report-overlay="{{ x.id }}" title="Quick view">
+        <a class="report-row anim-fade-up" href="{% url 'report_card' x.id %}" title="Open short view">
 
             <span class="report-row-content">
                 <span class="report-row-title">#{{ x.id }} · {{ x.title }}</span>
@@ -38,7 +38,5 @@
     </div>
 
 </div>
-
-{% include "_report_overlay.html" %}
 
 {% endblock %}

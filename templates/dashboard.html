@@ -190,7 +190,7 @@
                     <div class="issue-cell">
                     {% if x.image_thumb %}<img src="{{ x.image_thumb.url }}" alt="" loading="lazy" class="row-thumb">{% elif x.image %}<img src="{{ x.image.url }}" alt="" loading="lazy" class="row-thumb">{% endif %}
                     <div class="issue-text">
-                    <a href="{% url 'detail' x.id %}" class="dashboard-report-link" data-report-overlay="{{ x.id }}" title="Quick view">
+                    <a href="{% url 'report_card' x.id %}" class="dashboard-report-link" title="Open short view">
                         {{ x.title }}
                     </a>
                     {% if x.duplicate_of %}
@@ -386,7 +386,7 @@
                 weight: 2,
             }).addTo(map);
             marker.bindPopup(
-                `<strong>#${rep.id} ${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}<br><button type="button" class="cc-popbtn" data-report-overlay="${rep.id}">Quick view</button>`
+                `<strong>#${rep.id} ${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}<br><a href="/reports/${rep.id}/card/">Open short view →</a>`
             );
         });
 
@@ -417,7 +417,5 @@
     document.querySelectorAll(".dashboard-stat-value").forEach(animate);
 })();
 </script>
-
-{% include "_report_overlay.html" %}
 
 {% endblock %}
