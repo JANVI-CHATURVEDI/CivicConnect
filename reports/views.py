@@ -315,6 +315,39 @@ def detail(r, pk):
 
 
 @login_required
+@require_GET
+def report_summary(r, pk):
+    """Short JSON page for a single report — feeds the quick-view overlay."""
+    x = get_object_or_404(Report, pk=pk)
+    if not perm.can_view_report(r.user, x):
+        return JsonResponse({"error": "You don't have access to that report."}, status=403)
+    return JsonResponse(
+        {
+            "id": x.id,
+            "title": x.title,
+            "description": (x.description or "")[:220],
+            "category": x.category,
+            "category_display": x.get_category_display(),
+            "status": x.status,
+            "status_display": x.get_status_display(),
+            "priority": x.priority,
+            "priority_display": x.get_priority_display(),
+            "priority_score": x.priority_score,
+            "department": x.department or "",
+            "state": x.state or "",
+            "state_display": x.get_state_display() if x.state else "",
+            "address": x.address or "",
+            "image_url": x.image.url if x.image else "",
+            "resolution_image_url": x.resolution_image.url if x.resolution_image else "",
+            "created_at": x.created_at.strftime("%d %b %Y") if x.created_at else "",
+            "upvotes": x.votes.count(),
+            "rating": x.rating,
+            "detail_url": f"/reports/{x.id}/",
+        }
+    )
+
+
+@login_required
 @require_POST
 def add_comment(r, pk):
     report = get_object_or_404(Report, pk=pk)

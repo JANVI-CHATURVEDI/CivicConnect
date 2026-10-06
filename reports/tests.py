@@ -530,3 +530,37 @@ class AuthFlowTests(TestCase):
             citizen=u, title="New", description="Another real description", category="road", state="UP"
         )
         self.assertEqual(list(Report.objects.values_list("title", flat=True)), ["New", "Old"])
+
+
+class ReportSummaryTests(TestCase):
+    def setUp(self):
+        self.owner = User.objects.create_user("sum_owner", "so@e.com", "Pass12345")
+        self.other = User.objects.create_user("sum_other", "st@e.com", "Pass12345")
+        self.rep = Report.objects.create(
+            citizen=self.owner,
+            title="Pothole",
+            description="Deep pothole near the crossing",
+            category="road",
+            state="UP",
+        )
+
+    def test_anon_redirects_to_login(self):
+        self.assertEqual(self.client.get(f"/reports/{self.rep.id}/summary/").status_code, 302)
+
+    def test_owner_gets_summary_json(self):
+        self.client.login(username="sum_owner", password="Pass12345")
+        resp = self.client.get(f"/reports/{self.rep.id}/summary/")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertEqual(data["id"], self.rep.id)
+        self.assertEqual(data["title"], "Pothole")
+        self.assertEqual(data["detail_url"], f"/reports/{self.rep.id}/")
+
+    def test_other_citizen_forbidden(self):
+        self.client.login(username="sum_other", password="Pass12345")
+        resp = self.client.get(f"/reports/{self.rep.id}/summary/")
+        self.assertEqual(resp.status_code, 403)
+
+    def test_missing_report_404(self):
+        self.client.login(username="sum_owner", password="Pass12345")
+        self.assertEqual(self.client.get("/reports/999999/summary/").status_code, 404)

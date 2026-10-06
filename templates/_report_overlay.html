@@ -1,0 +1,155 @@
+{# Per-report quick-view overlay. Include once per page; any element with
+   data-report-overlay="<id>" opens it. Self-contained styles + script. #}
+<style>
+  .cc-overlay-backdrop {
+    position: fixed; inset: 0; z-index: 400;
+    background: rgba(7, 13, 24, 0.62);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .cc-overlay-backdrop.open { display: flex; }
+  .cc-overlay-card {
+    width: 100%; max-width: 560px; max-height: calc(100vh - 60px);
+    overflow-y: auto;
+    background: #ffffff; border-radius: 20px;
+    box-shadow: 0 32px 80px -16px rgba(0, 0, 0, 0.5);
+    font-family: "Playfair Display", Georgia, serif;
+    animation: cc-overlay-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  @keyframes cc-overlay-in {
+    from { opacity: 0; transform: translateY(18px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .cc-overlay-band {
+    display: flex; align-items: center; gap: 10px;
+    background: linear-gradient(135deg, #0a1f3a, #14305c);
+    color: #ffffff; padding: 16px 20px;
+    border-radius: 20px 20px 0 0;
+  }
+  .cc-overlay-band .cc-id { font-weight: 700; font-size: 15px; }
+  .cc-overlay-pill {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+  }
+  .cc-overlay-pill.reported { background: rgba(37, 99, 235, 0.25); color: #bfdbfe; border: 1px solid rgba(147, 197, 253, 0.5); }
+  .cc-overlay-pill.progress { background: rgba(124, 58, 237, 0.25); color: #ddd6fe; border: 1px solid rgba(196, 181, 253, 0.5); }
+  .cc-overlay-pill.resolved, .cc-overlay-pill.confirmed { background: rgba(20, 184, 166, 0.22); color: #99f6e4; border: 1px solid rgba(45, 212, 191, 0.5); }
+  .cc-overlay-close {
+    margin-left: auto; border: 1px solid rgba(255, 255, 255, 0.25);
+    background: transparent; color: #ffffff; border-radius: 8px;
+    width: 32px; height: 32px; font-size: 16px; cursor: pointer; line-height: 1;
+  }
+  .cc-overlay-close:hover { background: rgba(255, 255, 255, 0.12); }
+  .cc-overlay-img { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+  .cc-overlay-body { padding: 22px 24px 24px; }
+  .cc-overlay-body h3 { margin: 0 0 10px; font-size: 1.35rem; color: #0a1f3a; letter-spacing: -0.01em; }
+  .cc-overlay-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .cc-overlay-chips span {
+    font-size: 12px; font-weight: 700; color: #1d4ed8;
+    background: #e3edff; border: 1px solid #c7d9fb;
+    padding: 4px 11px; border-radius: 999px;
+  }
+  .cc-overlay-addr { font-size: 0.85rem; color: #5b6b82; margin: 0 0 10px; }
+  .cc-overlay-desc { font-size: 0.95rem; color: #334155; line-height: 1.65; margin: 0 0 16px; }
+  .cc-overlay-meta { font-size: 0.8rem; color: #64748b; margin: 0 0 18px; }
+  .cc-overlay-actions { display: flex; gap: 10px; align-items: center; }
+  .cc-overlay-open {
+    display: inline-block; text-decoration: none; font-weight: 700; font-size: 0.9rem;
+    color: #ffffff; background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    padding: 11px 20px; border-radius: 10px;
+    box-shadow: 0 10px 26px -8px rgba(37, 99, 235, 0.55);
+  }
+  .cc-overlay-open:hover { transform: translateY(-1px); }
+  .cc-overlay-error { padding: 30px 24px; text-align: center; color: #0a1f3a; }
+  .cc-overlay-error a { color: #1d4ed8; font-weight: 700; }
+  .cc-popbtn {
+    margin-top: 6px; border: 1px solid #c7d9fb; background: #e3edff; color: #1d4ed8;
+    font-weight: 700; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+  }
+  .cc-popbtn:hover { background: #2563eb; border-color: #2563eb; color: #ffffff; }
+</style>
+
+<div class="cc-overlay-backdrop" id="ccOverlay" role="dialog" aria-modal="true" aria-label="Report quick view">
+  <div class="cc-overlay-card" id="ccOverlayCard"></div>
+</div>
+
+<script>
+(function () {
+  var backdrop = document.getElementById("ccOverlay");
+  var card = document.getElementById("ccOverlayCard");
+  if (!backdrop || !card || backdrop.dataset.wired) return;
+  backdrop.dataset.wired = "1";
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function close() {
+    backdrop.classList.remove("open");
+    document.body.style.overflow = "";
+  }
+
+  function render(d) {
+    var img = d.image_url ? '<img class="cc-overlay-img" src="' + esc(d.image_url) + '" alt="">' : "";
+    var chips = [d.category_display, d.priority_display, d.department, d.state_display]
+      .filter(Boolean).map(function (c) { return "<span>" + esc(c) + "</span>"; }).join("");
+    var meta = [d.created_at ? "Filed " + esc(d.created_at) : "",
+      (d.upvotes != null ? d.upvotes + (d.upvotes === 1 ? " upvote" : " upvotes") : ""),
+      (d.rating ? "Rated " + esc(d.rating) + "/5" : "")].filter(Boolean).join(" · ");
+    card.innerHTML =
+      '<div class="cc-overlay-band"><span class="cc-id">Report #' + esc(d.id) + '</span>' +
+      '<span class="cc-overlay-pill ' + esc(d.status) + '">' + esc(d.status_display) + '</span>' +
+      '<button class="cc-overlay-close" data-overlay-close aria-label="Close">✕</button></div>' +
+      img +
+      '<div class="cc-overlay-body"><h3>' + esc(d.title) + '</h3>' +
+      (chips ? '<div class="cc-overlay-chips">' + chips + "</div>" : "") +
+      (d.address ? '<p class="cc-overlay-addr">' + esc(d.address) + "</p>" : "") +
+      (d.description ? '<p class="cc-overlay-desc">' + esc(d.description) + "</p>" : "") +
+      (meta ? '<p class="cc-overlay-meta">' + meta + "</p>" : "") +
+      '<div class="cc-overlay-actions"><a class="cc-overlay-open" href="' + esc(d.detail_url) + '">Open full page →</a></div></div>';
+  }
+
+  function fail(message, login) {
+    card.innerHTML = '<div class="cc-overlay-band"><span class="cc-id">Report</span>' +
+      '<button class="cc-overlay-close" data-overlay-close aria-label="Close">✕</button></div>' +
+      '<div class="cc-overlay-error"><p>' + esc(message) + "</p>" +
+      (login ? '<p><a href="/login/">Log in to view →</a></p>' : "") + "</div>";
+  }
+
+  async function open(id) {
+    card.innerHTML = '<div class="cc-overlay-error"><p>Loading…</p></div>';
+    backdrop.classList.add("open");
+    document.body.style.overflow = "hidden";
+    try {
+      var resp = await fetch("/reports/" + encodeURIComponent(id) + "/summary/", {
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+      });
+      if (resp.status === 403) { fail("You don't have access to that report.", false); return; }
+      if (!resp.ok) { fail("That report could not be found.", false); return; }
+      var ct = resp.headers.get("content-type") || "";
+      if (ct.indexOf("application/json") === -1) { fail("Log in to view this report.", true); return; }
+      render(await resp.json());
+    } catch (e) {
+      fail("Could not load that report. Check your connection.", false);
+    }
+    var btn = card.querySelector("[data-overlay-close]");
+    if (btn) btn.focus();
+  }
+
+  document.addEventListener("click", function (e) {
+    if (e.target.closest("[data-overlay-close]") || e.target === backdrop) { close(); return; }
+    var t = e.target.closest("[data-report-overlay]");
+    if (!t) return;
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    open(t.getAttribute("data-report-overlay"));
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && backdrop.classList.contains("open")) close();
+  });
+})();
+</script>

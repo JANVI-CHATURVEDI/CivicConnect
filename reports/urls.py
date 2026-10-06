@@ -15,6 +15,7 @@ urlpatterns = [
     path("report/new/", views.new, name="new"),
     path("reports/", views.mine, name="mine"),
     path("reports/<int:pk>/", views.detail, name="detail"),
+    path("reports/<int:pk>/summary/", views.report_summary, name="report_summary"),
     path("reports/<int:pk>/edit/", views.edit_report, name="edit_report"),
     path("reports/<int:pk>/delete/", views.delete_report, name="delete_report"),
     path("dashboard/", views.dashboard, name="dashboard"),

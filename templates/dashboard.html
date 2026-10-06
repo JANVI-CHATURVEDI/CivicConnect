@@ -168,7 +168,7 @@
                 <td class="dashboard-id">#{{ x.id }}</td>
 
                 <td>
-                    <a href="{% url 'detail' x.id %}" class="dashboard-report-link">
+                    <a href="{% url 'detail' x.id %}" class="dashboard-report-link" data-report-overlay="{{ x.id }}" title="Quick view">
                         {{ x.title }}
                     </a>
                     {% if x.duplicate_of %}
@@ -367,7 +367,7 @@
                 weight: 2,
             }).addTo(map);
             marker.bindPopup(
-                `<strong>#${rep.id} ${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}`
+                `<strong>#${rep.id} ${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}<br><button type="button" class="cc-popbtn" data-report-overlay="${rep.id}">Quick view</button>`
             );
         });
 
@@ -398,5 +398,7 @@
     document.querySelectorAll(".dashboard-stat-value").forEach(animate);
 })();
 </script>
+
+{% include "_report_overlay.html" %}
 
 {% endblock %}
