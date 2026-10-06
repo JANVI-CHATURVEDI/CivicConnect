@@ -564,30 +564,3 @@ class ReportSummaryTests(TestCase):
     def test_missing_report_404(self):
         self.client.login(username="sum_owner", password="Pass12345")
         self.assertEqual(self.client.get("/reports/999999/summary/").status_code, 404)
-
-
-class ReportCardTests(TestCase):
-    def setUp(self):
-        self.owner = User.objects.create_user("card_owner", "co@e.com", "Pass12345")
-        self.other = User.objects.create_user("card_other", "ct@e.com", "Pass12345")
-        self.rep = Report.objects.create(
-            citizen=self.owner,
-            title="Pothole",
-            description="Deep pothole near the crossing",
-            category="road",
-            state="UP",
-        )
-
-    def test_anon_redirects_to_login(self):
-        self.assertEqual(self.client.get(f"/reports/{self.rep.id}/card/").status_code, 302)
-
-    def test_owner_sees_short_page_with_back(self):
-        self.client.login(username="card_owner", password="Pass12345")
-        resp = self.client.get(f"/reports/{self.rep.id}/card/")
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, "Pothole")
-        self.assertContains(resp, "← Back")
-
-    def test_other_citizen_bounced(self):
-        self.client.login(username="card_other", password="Pass12345")
-        self.assertEqual(self.client.get(f"/reports/{self.rep.id}/card/").status_code, 302)

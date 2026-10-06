@@ -315,20 +315,6 @@ def detail(r, pk):
 
 
 @login_required
-def report_card(r, pk):
-    """Standalone short page for a single report, with a way back."""
-    x = get_object_or_404(Report, pk=pk)
-    if not perm.can_view_report(r.user, x):
-        messages.error(r, "You don't have access to that report.")
-        return redirect("mine")
-    try:
-        back_url = "/dashboard/" if get_profile(r.user).role != "citizen" else "/reports/"
-    except Exception:
-        back_url = "/reports/"
-    return render(r, "report_short.html", {"report": x, "back_url": back_url})
-
-
-@login_required
 @require_GET
 def report_summary(r, pk):
     """Short JSON page for a single report — feeds the quick-view overlay."""

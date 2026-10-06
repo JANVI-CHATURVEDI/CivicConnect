@@ -84,7 +84,7 @@
                 fillOpacity: 0.7,
                 weight: 2,
             }).addTo(map);
-            marker.bindPopup(`<strong>${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}<br><a href="/reports/${rep.id}/card/">Open short view →</a>`);
+            marker.bindPopup(`<strong>${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}<br><a href="/reports/${rep.id}/">Open full details →</a>`);
         });
 
         if (data.reports.length > 0) {
