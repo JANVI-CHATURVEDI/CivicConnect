@@ -689,8 +689,32 @@ html, body {
 }
 .voice-stars { color: #1d4ed8 !important; }
 
-/* ---------- faq: plus markers, blue open state ---------- */
-.faq { background: linear-gradient(180deg, #ffffff, #f3f8ff) !important; }
+/* ---------- faq: full-bleed band, animated opens ---------- */
+.faq {
+  max-width: none !important;
+  padding: 96px 24px !important;
+  background:
+    radial-gradient(560px 200px at 12% 0%, rgba(37, 99, 235, 0.07), transparent 60%),
+    radial-gradient(560px 200px at 88% 100%, rgba(37, 99, 235, 0.06), transparent 60%),
+    linear-gradient(180deg, #ffffff, #f3f8ff) !important;
+}
+.faq > * { max-width: 760px; margin-left: auto; margin-right: auto; }
+.faq-list details {
+  padding: 20px 24px !important;
+  box-shadow: 0 2px 8px -2px rgba(10, 31, 58, 0.05) !important;
+}
+.faq-list details:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 30px -14px rgba(37, 99, 235, 0.25) !important;
+}
+.faq-list details[open] p { animation: cc-faqin 0.35s cubic-bezier(0.16,1,0.3,1) both; }
+@keyframes cc-faqin {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.faq-list .reveal:nth-child(2) { transition-delay: 0.07s; }
+.faq-list .reveal:nth-child(3) { transition-delay: 0.14s; }
+.faq-list .reveal:nth-child(4) { transition-delay: 0.21s; }
 .faq-list details {
   border-radius: 14px !important;
   transition: border-color 0.2s ease, box-shadow 0.25s ease, background 0.25s ease !important;
