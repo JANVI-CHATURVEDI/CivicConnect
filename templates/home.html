@@ -523,6 +523,32 @@
             window.addEventListener("scroll", onScroll, { passive: true });
             onScroll();
         })();
+    <script>
+        (function () {
+            // Scrollspy: live underline under the section in view.
+            var links = Array.prototype.slice.call(
+                document.querySelectorAll('.navbar nav a[href^="#"]')
+            );
+            if (!links.length) return;
+            var byId = {};
+            links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
+            function setActive(id) {
+                links.forEach(function (a) { a.classList.remove("active"); });
+                var link = Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : byId[""];
+                if (link) link.classList.add("active");
+            }
+            var spy = new IntersectionObserver(function (entries) {
+                entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.id); });
+            }, { rootMargin: "-40% 0px -55% 0px" });
+            ["how-it-works", "features", "issues"].forEach(function (id) {
+                var s = document.getElementById(id);
+                if (s) spy.observe(s);
+            });
+            window.addEventListener("scroll", function () {
+                if (window.scrollY < 140) setActive("");
+            }, { passive: true });
+            setActive("");
+        })();
     </script>
 
 </body>
