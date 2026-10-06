@@ -49,11 +49,13 @@
         </div>
     </div>
 
-    <div style="display:flex;gap:8px;margin:10px 0;">
-        <button class="btn" id="viewTableBtn">Table view</button>
-        <button class="btn" id="viewKanbanBtn">Kanban view</button>
-        <button class="btn" id="heatBtn" type="button">Heat overlay</button>
-        <span style="color:var(--cc-muted);font-size:.85rem;">Tip: press Ctrl+K for quick search · drag cards to change status</span>
+    <div class="dash-views anim-fade-up">
+        <div class="segmented" role="tablist" aria-label="Dashboard view">
+            <button class="btn seg-btn seg-active" id="viewTableBtn" type="button">Table view</button>
+            <button class="btn seg-btn" id="viewKanbanBtn" type="button">Kanban view</button>
+            <button class="btn seg-btn" id="heatBtn" type="button">Heat overlay</button>
+        </div>
+        <span class="dash-tip">Tip: press Ctrl+K for quick search · drag cards to change status</span>
     </div>
     <div class="dashboard-stats">
 
@@ -81,7 +83,8 @@
 
     <div id="dashboardMap" class="dashboard-map anim-fade-up"></div>
 
-    <!-- Filters -->
+    <!-- Filters + actions in one command bar -->
+    <div class="dash-toolbar anim-fade-up">
     <form class="filters" method="get">
 
         <div class="filter-group">
@@ -132,10 +135,11 @@
 
     </form>
 
-    <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap;align-items:center;">
+    <div class="dash-actions">
         <a class="btn btn-secondary" href="{% url 'export_csv' %}?{{ request.GET.urlencode }}">Export CSV</a>
         <button class="btn btn-secondary" id="saveFilterBtn" type="button">Save current filters</button>
         <span id="savedFilters" style="display:flex;gap:6px;flex-wrap:wrap;"></span>
+    </div>
     </div>
 
 
@@ -168,6 +172,9 @@
                 <td class="dashboard-id">#{{ x.id }}</td>
 
                 <td>
+                    <div class="issue-cell">
+                    {% if x.image_thumb %}<img src="{{ x.image_thumb.url }}" alt="" loading="lazy" class="row-thumb">{% elif x.image %}<img src="{{ x.image.url }}" alt="" loading="lazy" class="row-thumb">{% endif %}
+                    <div class="issue-text">
                     <a href="{% url 'detail' x.id %}" class="dashboard-report-link" data-report-overlay="{{ x.id }}" title="Quick view">
                         {{ x.title }}
                     </a>
@@ -182,6 +189,8 @@
                     {% if x.status == "reported" and x.created_at < escalation_cutoff %}{% if x.priority == "high" or x.priority == "critical" %}
                     <span class="escalated-badge">Escalated</span>
                     {% endif %}{% endif %}
+                    </div>
+                    </div>
                 </td>
 
                 <td>{{ x.get_category_display }}</td>
@@ -237,7 +246,8 @@
 
         </table>
 
-        <div style="display:flex;gap:8px;margin:12px 0;align-items:center;flex-wrap:wrap;">
+        <div class="bulk-bar" id="bulkBar" hidden>
+            <strong id="bulkCount">0 selected</strong>
             <select name="action" class="status-select" aria-label="Bulk action">
                 <option value="">Bulk action…</option>
                 <option value="status:acknowledged">Mark acknowledged</option>
@@ -272,9 +282,17 @@
 <script>
 (function () {
     var ca = document.getElementById("checkAll");
+    var bulkBar = document.getElementById("bulkBar"), bulkCount = document.getElementById("bulkCount");
+    function refreshBulk() {
+        var n = document.querySelectorAll(".rowcheck:checked").length;
+        if (bulkBar) bulkBar.hidden = (n === 0);
+        if (bulkCount) bulkCount.textContent = n + (n === 1 ? " selected" : " selected");
+    }
     if (ca) ca.addEventListener("change", function () {
         document.querySelectorAll(".rowcheck").forEach(function (c) { c.checked = ca.checked; });
+        refreshBulk();
     });
+    document.querySelectorAll(".rowcheck").forEach(function (c) { c.addEventListener("change", refreshBulk); });
     /* saved filters in localStorage */
     var KEY = "cc-saved-filters";
     function get() { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } }
@@ -305,8 +323,8 @@
     var t = document.getElementById("viewTableBtn"), k = document.getElementById("viewKanbanBtn");
     var table = document.querySelector(".dashboard-table-wrap"), board = document.getElementById("kanban");
     if (t && k) {
-        t.addEventListener("click", function () { table.style.display = ""; board.style.display = "none"; });
-        k.addEventListener("click", function () { table.style.display = "none"; board.style.display = ""; });
+        t.addEventListener("click", function () { table.style.display = ""; board.style.display = "none"; t.classList.add("seg-active"); k.classList.remove("seg-active"); });
+        k.addEventListener("click", function () { table.style.display = "none"; board.style.display = ""; k.classList.add("seg-active"); t.classList.remove("seg-active"); });
     }
     function csrf() { var m = document.cookie.match(/csrftoken=([^;]+)/); return m ? m[1] : ""; }
     document.querySelectorAll(".kcard").forEach(function (card) {
