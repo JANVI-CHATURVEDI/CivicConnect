@@ -21,7 +21,7 @@
     <link rel="stylesheet" href="{% static 'style.css' %}">
     <link rel="stylesheet" href="{% static 'animations.css' %}">
     <link rel="stylesheet" href="{% static 'theme.css' %}">
-    <link rel="stylesheet" href="{% static 'css/enterprise.css' %}?v=7">
+    <link rel="stylesheet" href="{% static 'css/enterprise.css' %}?v=8">
     <style>
     /* critical: transparent header — inline so it holds even if CSS cache is stale */
     .navbar{position:fixed !important;top:0;left:0;right:0;background:transparent !important;border-bottom:1px solid transparent !important;border-top:none !important;}
@@ -532,6 +532,9 @@
             if (!links.length) return;
             var byId = {};
             links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
+            links.forEach(function (a) {
+                a.addEventListener("click", function () { setActive(a.getAttribute("href").slice(1)); });
+            });
             function setActive(id) {
                 links.forEach(function (a) { a.classList.remove("active"); });
                 var link = Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : byId[""];

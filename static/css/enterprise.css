@@ -360,6 +360,13 @@ html, body {
     transition: background 0.25s ease, border-color 0.25s ease;
 }
 .navbar nav a { color: #dbe4f0; }
+.navbar nav a::after {
+  height: 3px !important;
+  background: linear-gradient(90deg, #60a5fa, #93c5fd) !important;
+  box-shadow: 0 0 8px rgba(147, 197, 253, 0.9) !important;
+  bottom: -6px !important;
+}
+.navbar nav a.active { color: #ffffff !important; }
 .navbar nav a:hover, .navbar nav a.active { color: #dbe4f0; }
 .navbar .login-btn {
     background: transparent;
