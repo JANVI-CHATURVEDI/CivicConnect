@@ -764,3 +764,52 @@ html, body {
 @media (max-width: 640px) {
   .showcase { padding: 72px 16px !important; }
 }
+
+/* ---------- civic issue cards: ghost numerals, gradient rails ---------- */
+.civic-issues {
+  background:
+    radial-gradient(560px 200px at 8% 0%, rgba(37, 99, 235, 0.06), transparent 60%),
+    radial-gradient(560px 200px at 92% 100%, rgba(37, 99, 235, 0.05), transparent 60%),
+    #ffffff !important;
+}
+.issues-grid { counter-reset: cc-issue; }
+.issue-item {
+  counter-increment: cc-issue;
+  background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%) !important;
+  border: 1px solid #e4ebf7 !important;
+  border-radius: 20px !important;
+  box-shadow: 0 2px 8px -2px rgba(10, 31, 58, 0.06) !important;
+}
+.issue-item::before {
+  width: 4px !important;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #60a5fa, #1d4ed8) !important;
+  transform: scaleY(0.35) !important;
+  transform-origin: top !important;
+  transition: transform 0.35s cubic-bezier(0.16,1,0.3,1) !important;
+  left: 12px !important;
+  top: 14px !important;
+  bottom: 14px !important;
+}
+.issue-item:hover::before { transform: scaleY(1) !important; }
+.issue-item::after {
+  content: counter(cc-issue, decimal-leading-zero);
+  position: absolute; right: 20px; bottom: 2px;
+  font-family: "Playfair Display", Georgia, serif;
+  font-style: italic; font-size: 54px; line-height: 1;
+  color: rgba(37, 99, 235, 0.09);
+  pointer-events: none;
+  transition: color 0.3s ease;
+}
+.issue-item:hover::after { color: rgba(37, 99, 235, 0.17); }
+.issue-item:hover {
+  transform: translateY(-4px) !important;
+  border-color: #93c5fd !important;
+  box-shadow: 0 20px 44px -14px rgba(37, 99, 235, 0.28) !important;
+}
+.issue-icon {
+  box-shadow: 0 10px 20px -8px rgba(10, 31, 58, 0.25), inset 0 0 0 1px rgba(255, 255, 255, 0.6) !important;
+  transition: transform 0.3s cubic-bezier(0.16,1,0.3,1), box-shadow 0.3s ease !important;
+}
+.issue-item:hover .issue-icon { transform: scale(1.12) rotate(-6deg) !important; }
+.issue-item h3 { letter-spacing: -0.01em; }
