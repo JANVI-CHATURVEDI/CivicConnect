@@ -21,7 +21,7 @@ body {
     max-width: 100%;
     overflow-x: hidden;
     margin: 0;
-    font-family: 'Inter', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     background: #f7f9fc;
     color: #0b2342;
 }

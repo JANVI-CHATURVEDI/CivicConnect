@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap");
 
 * {
     box-sizing: border-box;
@@ -6,7 +6,7 @@
 
 body {
     margin: 0;
-    font-family: "DM Sans", sans-serif;
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
     background: #f5f8fc;
     color: #092b55;
 }
@@ -128,7 +128,7 @@ body {
 
     text-align: center;
 
-    font-family: "Space Grotesk", sans-serif;
+    font-family: "Fraunces", Georgia, serif;
 
     font-size: 28px;
     font-weight: 700;
@@ -261,7 +261,7 @@ body {
 .login-form-container h2 {
     margin: 0;
 
-    font-family: "Space Grotesk", sans-serif;
+    font-family: "Fraunces", Georgia, serif;
 
     font-size: 25px;
 
@@ -327,7 +327,7 @@ body {
 
     outline: none;
 
-    font-family: "DM Sans", sans-serif;
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 
     font-size: 10px;
 
@@ -447,7 +447,7 @@ body {
 
     color: white;
 
-    font-family: "DM Sans", sans-serif;
+    font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
 
     font-size: 10px;
 
