@@ -7,6 +7,7 @@
     -webkit-backdrop-filter: blur(6px);
     display: none;
     padding: 20px;
+    overscroll-behavior: contain;
   }
   .cc-overlay-backdrop.open { display: flex; }
   .cc-overlay-card {
@@ -44,7 +45,10 @@
   }
   .cc-overlay-close:hover { background: rgba(255, 255, 255, 0.12); }
   .cc-overlay-img { width: 100%; max-height: 190px; object-fit: cover; display: block; }
-  .cc-overlay-scroll { overflow-y: auto; min-height: 0; }
+  .cc-overlay-scroll { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #c7d9fb transparent; }
+  .cc-overlay-scroll::-webkit-scrollbar { width: 6px; }
+  .cc-overlay-scroll::-webkit-scrollbar-thumb { background: #c7d9fb; border-radius: 6px; }
+  .cc-overlay-scroll::-webkit-scrollbar-track { background: transparent; }
   .cc-overlay-body { padding: 18px 22px 20px; }
   .cc-overlay-body h3 { margin: 0 0 8px; font-size: 1.2rem; color: #0a1f3a; letter-spacing: -0.01em; }
   .cc-overlay-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
@@ -57,6 +61,12 @@
   .cc-overlay-desc { font-size: 0.95rem; color: #334155; line-height: 1.65; margin: 0 0 16px; }
   .cc-overlay-meta { font-size: 0.8rem; color: #64748b; margin: 0 0 18px; }
   .cc-overlay-actions { display: flex; gap: 10px; align-items: center; }
+  .cc-overlay-close-btn {
+    border: 1px solid #dbe2ec; background: #ffffff; color: #0a1f3a;
+    font-weight: 700; font-size: 0.88rem; font-family: inherit;
+    padding: 11px 18px; border-radius: 10px; cursor: pointer;
+  }
+  .cc-overlay-close-btn:hover { background: #f1f5f9; border-color: #93c5fd; }
   .cc-overlay-open {
     display: inline-block; text-decoration: none; font-weight: 700; font-size: 0.9rem;
     color: #ffffff; background: linear-gradient(135deg, #2563eb, #1d4ed8);
@@ -90,9 +100,14 @@
     });
   }
 
+  function lockScroll(on) {
+    document.body.style.overflow = on ? "hidden" : "";
+    document.documentElement.style.overflow = on ? "hidden" : "";
+  }
+
   function close() {
     backdrop.classList.remove("open");
-    document.body.style.overflow = "";
+    lockScroll(false);
   }
 
   function render(d) {
@@ -113,20 +128,21 @@
       (d.address ? '<p class="cc-overlay-addr">' + esc(d.address) + "</p>" : "") +
       (d.description ? '<p class="cc-overlay-desc">' + esc(d.description) + "</p>" : "") +
       (meta ? '<p class="cc-overlay-meta">' + meta + "</p>" : "") +
-      '<div class="cc-overlay-actions"><a class="cc-overlay-open" href="' + esc(d.detail_url) + '">Open full page →</a></div></div></div>';
+      '<div class="cc-overlay-actions"><a class="cc-overlay-open" href="' + esc(d.detail_url) + '">Open full page →</a><button type="button" class="cc-overlay-close-btn" data-overlay-close>Close</button></div></div></div>';
   }
 
   function fail(message, login) {
     card.innerHTML = '<div class="cc-overlay-band"><span class="cc-id">Report</span>' +
       '<button class="cc-overlay-close" data-overlay-close aria-label="Close">✕</button></div>' +
       '<div class="cc-overlay-error"><p>' + esc(message) + "</p>" +
-      (login ? '<p><a href="/login/">Log in to view →</a></p>' : "") + "</div>";
+      (login ? '<p><a href="/login/">Log in to view →</a></p>' : "") +
+      '<p><button type="button" class="cc-overlay-close-btn" data-overlay-close>Close</button></p></div>';
   }
 
   async function open(id) {
     card.innerHTML = '<div class="cc-overlay-error"><p>Loading…</p></div>';
     backdrop.classList.add("open");
-    document.body.style.overflow = "hidden";
+    lockScroll(true);
     try {
       var resp = await fetch("/reports/" + encodeURIComponent(id) + "/summary/", {
         headers: { "X-Requested-With": "XMLHttpRequest" },
