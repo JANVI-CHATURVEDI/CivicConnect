@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500;1,600&display=swap");
 
 * {
     box-sizing: border-box;
@@ -6,7 +6,7 @@
 
 body {
     margin: 0;
-    font-family: "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: "Playfair Display", Georgia, serif;
     background: #f5f8fc;
     color: #092b55;
 }
@@ -327,7 +327,7 @@ body {
 
     outline: none;
 
-    font-family: "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: "Playfair Display", Georgia, serif;
 
     font-size: 10px;
 
@@ -447,7 +447,7 @@ body {
 
     color: white;
 
-    font-family: "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    font-family: "Playfair Display", Georgia, serif;
 
     font-size: 10px;
 

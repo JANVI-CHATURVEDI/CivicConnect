@@ -38,7 +38,7 @@
 html, body {
     background-color: var(--bg) !important;
     color: var(--text) !important;
-    font-family: "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif !important;
+    font-family: "Playfair Display", Georgia, serif !important;
     margin: 0;
     padding: 0;
 }
@@ -92,7 +92,7 @@ html, body {
     color: #0b1f3a !important;
     letter-spacing: -1.5px !important;
     margin-bottom: 16px !important;
-    font-family: "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif !important;
+    font-family: "Playfair Display", Georgia, serif !important;
 }
 
 .exec-sub {

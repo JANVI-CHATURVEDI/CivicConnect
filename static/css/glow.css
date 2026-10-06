@@ -18,7 +18,7 @@
 }
 
 body {
-  font-family: "Sora", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  font-family: "Playfair Display", Georgia, serif !important;
   background: var(--formal-ivory);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
