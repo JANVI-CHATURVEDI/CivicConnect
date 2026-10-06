@@ -1,0 +1,83 @@
+/* Per-report quick-view overlay. Versioned (?v=) so fixes reach browsers. */
+.cc-overlay-backdrop {
+  position: fixed; inset: 0; z-index: 400;
+  background: rgba(7, 13, 24, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: none;
+  padding: 20px;
+  overscroll-behavior: contain;
+}
+.cc-overlay-backdrop.open { display: block; }
+.cc-overlay-card {
+  position: fixed; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(540px, calc(100vw - 40px)); max-height: calc(100vh - 40px);
+  display: flex; flex-direction: column;
+  background: #ffffff; border-radius: 20px;
+  box-shadow: 0 32px 80px -16px rgba(0, 0, 0, 0.5);
+  font-family: "Playfair Display", Georgia, serif;
+  animation: cc-overlay-in 0.22s ease-out both;
+}
+@keyframes cc-overlay-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.cc-overlay-band {
+  display: flex; align-items: center; gap: 10px;
+  background: linear-gradient(135deg, #0a1f3a, #14305c);
+  color: #ffffff; padding: 16px 20px;
+  border-radius: 20px 20px 0 0;
+  flex-shrink: 0;
+}
+.cc-overlay-band .cc-id { font-weight: 700; font-size: 15px; }
+.cc-overlay-pill {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 4px 12px; border-radius: 999px; white-space: nowrap;
+}
+.cc-overlay-pill.reported { background: rgba(37, 99, 235, 0.25); color: #bfdbfe; border: 1px solid rgba(147, 197, 253, 0.5); }
+.cc-overlay-pill.progress { background: rgba(124, 58, 237, 0.25); color: #ddd6fe; border: 1px solid rgba(196, 181, 253, 0.5); }
+.cc-overlay-pill.resolved, .cc-overlay-pill.confirmed { background: rgba(20, 184, 166, 0.22); color: #99f6e4; border: 1px solid rgba(45, 212, 191, 0.5); }
+.cc-overlay-close {
+  margin-left: auto; border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent; color: #ffffff; border-radius: 8px;
+  width: 32px; height: 32px; font-size: 16px; cursor: pointer; line-height: 1;
+}
+.cc-overlay-close:hover { background: rgba(255, 255, 255, 0.12); }
+.cc-overlay-img { width: 100%; max-height: 190px; object-fit: cover; display: block; flex-shrink: 0; }
+.cc-overlay-scroll { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: #c7d9fb transparent; }
+.cc-overlay-scroll::-webkit-scrollbar { width: 6px; }
+.cc-overlay-scroll::-webkit-scrollbar-thumb { background: #c7d9fb; border-radius: 6px; }
+.cc-overlay-scroll::-webkit-scrollbar-track { background: transparent; }
+.cc-overlay-body { padding: 18px 22px 20px; }
+.cc-overlay-body h3 { margin: 0 0 8px; font-size: 1.2rem; color: #0a1f3a; letter-spacing: -0.01em; }
+.cc-overlay-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.cc-overlay-chips span {
+  font-size: 12px; font-weight: 700; color: #1d4ed8;
+  background: #e3edff; border: 1px solid #c7d9fb;
+  padding: 4px 11px; border-radius: 999px;
+}
+.cc-overlay-addr { font-size: 0.85rem; color: #5b6b82; margin: 0 0 10px; }
+.cc-overlay-desc { font-size: 0.95rem; color: #334155; line-height: 1.65; margin: 0 0 16px; }
+.cc-overlay-meta { font-size: 0.8rem; color: #64748b; margin: 0 0 18px; }
+.cc-overlay-actions { display: flex; gap: 10px; align-items: center; }
+.cc-overlay-close-btn {
+  border: 1px solid #dbe2ec; background: #ffffff; color: #0a1f3a;
+  font-weight: 700; font-size: 0.88rem; font-family: inherit;
+  padding: 11px 18px; border-radius: 10px; cursor: pointer;
+}
+.cc-overlay-close-btn:hover { background: #f1f5f9; border-color: #93c5fd; }
+.cc-overlay-open {
+  display: inline-block; text-decoration: none; font-weight: 700; font-size: 0.9rem;
+  color: #ffffff; background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  padding: 11px 20px; border-radius: 10px;
+  box-shadow: 0 10px 26px -8px rgba(37, 99, 235, 0.55);
+}
+.cc-overlay-open:hover { transform: translateY(-1px); }
+.cc-overlay-error { padding: 30px 24px; text-align: center; color: #0a1f3a; }
+.cc-overlay-error a { color: #1d4ed8; font-weight: 700; }
+.cc-popbtn {
+  margin-top: 6px; border: 1px solid #c7d9fb; background: #e3edff; color: #1d4ed8;
+  font-weight: 700; font-size: 12px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+}
+.cc-popbtn:hover { background: #2563eb; border-color: #2563eb; color: #ffffff; }
