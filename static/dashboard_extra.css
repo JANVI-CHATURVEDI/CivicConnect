@@ -141,10 +141,30 @@
   border: 1px solid var(--ink-100, #e6e9f0);
   box-shadow: var(--shadow-sm);
 }
+/* Dashboard fits a wide data table */
+.dashboard-page { max-width: 1400px !important; }
 .dashboard-table {
-  min-width: 1060px;
+  min-width: 0;
   width: 100%;
+  table-layout: fixed;
 }
+.dashboard-table th, .dashboard-table td { padding: 12px 10px !important; }
+.dashboard-table th:nth-child(1), .dashboard-table td:nth-child(1) { width: 38px; }
+.dashboard-table th:nth-child(2), .dashboard-table td:nth-child(2) { width: 60px; }
+.dashboard-table th:nth-child(4), .dashboard-table td:nth-child(4) { width: 104px; }
+.dashboard-table th:nth-child(5), .dashboard-table td:nth-child(5) { width: 100px; }
+.dashboard-table th:nth-child(6), .dashboard-table td:nth-child(6) { width: 140px; }
+.dashboard-table th:nth-child(7), .dashboard-table td:nth-child(7) { width: 92px; }
+.dashboard-table th:nth-child(8), .dashboard-table td:nth-child(8) { width: 124px; }
+.dashboard-table th:nth-child(9), .dashboard-table td:nth-child(9) { width: 104px; white-space: nowrap; }
+.dashboard-table th:nth-child(10), .dashboard-table td:nth-child(10) { width: 120px; }
+.dashboard-table th:nth-child(11), .dashboard-table td:nth-child(11) { width: 66px; }
+.dept-tag {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  font-size: 10px !important; padding: 4px 9px !important;
+}
+.status-select { max-width: 100%; font-size: 12.5px !important; }
+.dashboard-report-link { overflow-wrap: anywhere; }
 .dashboard-table th {
   background: #f4f5f9 !important;
   font-size: 10.5px !important;
