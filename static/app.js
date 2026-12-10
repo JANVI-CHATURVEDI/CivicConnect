@@ -1,0 +1,1029 @@
+/* CivicConnect interface behaviour. No frameworks, no hidden state. */
+(function () {
+  "use strict";
+
+  function $(selector, root) {
+    return (root || document).querySelector(selector);
+  }
+
+  function $all(selector, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+  }
+
+  function escapeText(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function debounce(fn, wait) {
+    var timer = null;
+    return function () {
+      var args = arguments;
+      var context = this;
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        fn.apply(context, args);
+      }, wait);
+    };
+  }
+
+  function csrfToken() {
+    var input = $('input[name="csrfmiddlewaretoken"]');
+    return input ? input.value : "";
+  }
+
+  function animateValue(element, start, end, duration) {
+    var startTime = null;
+    var range = end - start;
+    var finished = false;
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      element.textContent = end.toLocaleString();
+    }
+
+    /* Safety net: requestAnimationFrame does not run in background
+       tabs, so guarantee the real value is written even if frames stall. */
+    var safety = setTimeout(finish, duration + 500);
+
+    function step(currentTime) {
+      if (finished) return;
+      if (!startTime) startTime = currentTime;
+      var progress = Math.min((currentTime - startTime) / duration, 1);
+      var easeProgress = progress < 0.5 
+        ? 2 * progress * progress 
+        : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+      var current = Math.floor(start + range * easeProgress);
+      element.textContent = current.toLocaleString();
+      if (progress < 1) {
+        requestAnimationFrame(step);
+      } else {
+        finished = true;
+        clearTimeout(safety);
+      }
+    }
+    
+    requestAnimationFrame(step);
+  }
+
+  /* ---------- header ---------- */
+  var menuToggle = $("#menuToggle");
+  var mainNav = $("#mainNav");
+  var siteHeader = $(".site-header");
+  
+  if (siteHeader && document.body.classList.contains("home-page")) {
+    var syncHomeHeader = function () {
+      siteHeader.classList.toggle("is-scrolled", window.scrollY > 24);
+    };
+    window.addEventListener("scroll", syncHomeHeader, { passive: true });
+    syncHomeHeader();
+  }
+
+  if (menuToggle && mainNav) {
+    var setMenu = function (open) {
+      mainNav.classList.toggle("is-open", open);
+      menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      menuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
+    };
+
+    menuToggle.addEventListener("click", function () {
+      var open = !mainNav.classList.contains("is-open");
+      setMenu(open);
+
+      if (open) {
+        var firstLink = $("a", mainNav);
+        if (firstLink) {
+          setTimeout(function() {
+            firstLink.focus();
+          }, 100);
+        }
+      }
+    });
+
+    document.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && mainNav.classList.contains("is-open")) {
+        setMenu(false);
+        menuToggle.focus();
+      }
+    });
+
+    document.addEventListener("click", function (event) {
+      if (mainNav.classList.contains("is-open") && 
+          !mainNav.contains(event.target) && 
+          !menuToggle.contains(event.target)) {
+        setMenu(false);
+      }
+    });
+  }
+
+  /* Messages with improved animation and auto-dismiss. */
+  $all(".messages .message").forEach(function (message, index) {
+    message.style.setProperty("--index", index);
+    
+    var closeButton = document.createElement("button");
+    closeButton.textContent = "×";
+    closeButton.className = "btn-ghost btn-sm";
+    closeButton.style.cssText = "min-height: 24px; padding: 2px 8px; margin-left: auto;";
+    closeButton.setAttribute("aria-label", "Dismiss message");
+    
+    closeButton.addEventListener("click", function() {
+      dismissMessage(message);
+    });
+    
+    message.appendChild(closeButton);
+    
+    setTimeout(function () {
+      dismissMessage(message);
+    }, 5200 + index * 400);
+  });
+  
+  function dismissMessage(message) {
+    message.style.opacity = "0";
+    message.style.transform = "translateX(100%) scale(0.9)";
+    setTimeout(function () {
+      if (message.parentNode) message.parentNode.removeChild(message);
+    }, 320);
+  }
+
+  /* ---------- animate numbers on scroll ---------- */
+  if ('IntersectionObserver' in window) {
+    var numberObserver = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (entry.isIntersecting && !entry.target.dataset.animated) {
+          entry.target.dataset.animated = "true";
+          var text = entry.target.textContent.replace(/,/g, "").trim();
+          /* Only count plain integers — never "91.5h", "—" or labels. */
+          if (/^\d+$/.test(text)) {
+            var value = parseInt(text, 10);
+            if (value > 0) {
+              animateValue(entry.target, 0, value, 1200);
+            }
+          }
+        }
+      });
+    }, { threshold: 0.5 });
+    
+    $all(".stat-value, .hero-stat strong, .impact-metric strong").forEach(function(el) {
+      numberObserver.observe(el);
+    });
+  }
+
+  /* ---------- animate timeline items ---------- */
+  $all(".timeline li").forEach(function(item, index) {
+    item.style.setProperty("--index", index);
+  });
+  
+  $all(".live-list li").forEach(function(item, index) {
+    item.style.setProperty("--index", index);
+  });
+  
+  $all(".auth-points li").forEach(function(item, index) {
+    item.style.setProperty("--index", index);
+  });
+
+  /* ---------- animate bars ---------- */
+  $all(".trend-bar").forEach(function(bar, index) {
+    bar.style.setProperty("--index", index);
+  });
+  
+  $all(".breakdown-bar span").forEach(function(fill, index) {
+    fill.style.setProperty("--index", index);
+  });
+  
+  $all(".bar-fill").forEach(function(fill, index) {
+    fill.style.setProperty("--index", index);
+  });
+
+  /* ---------- copy link ---------- */
+  $all("[data-copy-url]").forEach(function (button) {
+    button.addEventListener("click", async function (event) {
+      event.preventDefault();
+      var text = window.location.href;
+      var originalText = button.textContent;
+      
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "✓ Copied";
+        button.style.color = "var(--success)";
+        setTimeout(function () {
+          button.textContent = originalText;
+          button.style.color = "";
+        }, 2000);
+      } catch (error) {
+        var input = document.createElement("input");
+        input.value = text;
+        input.style.position = "fixed";
+        input.style.top = "-1000px";
+        document.body.appendChild(input);
+        input.select();
+        try {
+          document.execCommand("copy");
+          button.textContent = "✓ Copied";
+          button.style.color = "var(--success)";
+          setTimeout(function () {
+            button.textContent = originalText;
+            button.style.color = "";
+          }, 2000);
+        } catch (e) {
+          window.prompt("Copy this link:", text);
+        }
+        document.body.removeChild(input);
+      }
+    });
+  });
+
+  /* ---------- before / after with keyboard support ---------- */
+  $all("[data-compare]").forEach(function (comparison) {
+    var range = $("input[type=range]", comparison);
+    var after = $(".after", comparison);
+    if (!range || !after) return;
+    
+    function update() {
+      comparison.style.setProperty("--split", range.value + "%");
+      range.setAttribute("aria-valuenow", range.value);
+    }
+    
+    range.addEventListener("input", update);
+    range.addEventListener("change", update);
+    
+    range.setAttribute("aria-valuemin", "0");
+    range.setAttribute("aria-valuemax", "100");
+    
+    update();
+  });
+
+  /* ---------- photo preview with better feedback ---------- */
+  var photoInput = $("#id_image");
+  var photoPreview = $("#photoPreview");
+  
+  if (photoInput && photoPreview) {
+    var previewImage = $("img", photoPreview);
+    var previewUrl = null;
+    var uploadZone = photoInput.closest(".upload-zone");
+    
+    photoInput.addEventListener("change", function () {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      var file = photoInput.files && photoInput.files[0];
+      
+      if (!file) {
+        photoPreview.hidden = true;
+        if (uploadZone) uploadZone.classList.remove("has-file");
+        return;
+      }
+      
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+        photoPreview.hidden = true;
+        if (uploadZone) uploadZone.classList.remove("has-file");
+        alert("Please select a JPEG, PNG, or WebP image.");
+        photoInput.value = "";
+        return;
+      }
+      
+      if (file.size > 10 * 1024 * 1024) {
+        photoPreview.hidden = true;
+        if (uploadZone) uploadZone.classList.remove("has-file");
+        alert("Image must be smaller than 10MB.");
+        photoInput.value = "";
+        return;
+      }
+      
+      previewUrl = URL.createObjectURL(file);
+      previewImage.src = previewUrl;
+      photoPreview.hidden = false;
+      if (uploadZone) uploadZone.classList.add("has-file");
+    });
+    
+    var clearPreview = $("[data-clear-preview]", photoPreview);
+    if (clearPreview) {
+      clearPreview.addEventListener("click", function () {
+        photoInput.value = "";
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = null;
+        previewImage.removeAttribute("src");
+        photoPreview.hidden = true;
+        if (uploadZone) uploadZone.classList.remove("has-file");
+      });
+    }
+    
+    if (uploadZone) {
+      uploadZone.addEventListener("dragover", function(e) {
+        e.preventDefault();
+        uploadZone.style.borderColor = "var(--accent)";
+        uploadZone.style.background = "var(--accent-soft)";
+      });
+      
+      uploadZone.addEventListener("dragleave", function() {
+        uploadZone.style.borderColor = "";
+        uploadZone.style.background = "";
+      });
+      
+      uploadZone.addEventListener("drop", function(e) {
+        e.preventDefault();
+        uploadZone.style.borderColor = "";
+        uploadZone.style.background = "";
+        
+        if (e.dataTransfer.files.length > 0) {
+          photoInput.files = e.dataTransfer.files;
+          photoInput.dispatchEvent(new Event("change"));
+        }
+      });
+    }
+  }
+
+  /* ---------- report form ---------- */
+  var reportForm = $("#reportForm");
+  
+  if (reportForm) {
+    var categoryInputs = $all('input[name="category"]', reportForm);
+    var otherIssueRow = $("#otherIssueRow");
+
+    function syncOtherIssue() {
+      if (!otherIssueRow) return;
+      var selected = categoryInputs.filter(function (input) {
+        return input.checked;
+      })[0];
+      otherIssueRow.hidden = !selected || selected.value !== "other";
+    }
+    
+    categoryInputs.forEach(function (input) {
+      input.addEventListener("change", syncOtherIssue);
+    });
+    syncOtherIssue();
+
+    initReportMap(reportForm);
+    initTriagePanel(reportForm);
+    
+    reportForm.addEventListener("submit", function(event) {
+      var submitButton = $('button[type="submit"]', reportForm);
+      if (submitButton && !submitButton.disabled) {
+        submitButton.disabled = true;
+        submitButton.dataset.originalText = submitButton.textContent;
+        submitButton.innerHTML = '<span class="loading-spinner"></span> Submitting…';
+        
+        setTimeout(function() {
+          if (submitButton.disabled) {
+            submitButton.disabled = false;
+            submitButton.textContent = submitButton.dataset.originalText;
+          }
+        }, 10000);
+      }
+    });
+  }
+
+  function initReportMap(form) {
+    var mapElement = $("#locationMap");
+    if (!mapElement || typeof L === "undefined") return;
+
+    var latInput = $('input[name="latitude"]', form);
+    var lonInput = $('input[name="longitude"]', form);
+    var addressInput = $("#id_address");
+    var stateInput = $("#id_state");
+    var status = $("#locationStatus");
+    var detectButton = $("#detectLocation");
+
+    var start = [22.9734, 78.6569];
+    var existingLat = parseFloat(latInput && latInput.value);
+    var existingLon = parseFloat(lonInput && lonInput.value);
+    if (isFinite(existingLat) && isFinite(existingLon)) start = [existingLat, existingLon];
+
+    var map = L.map(mapElement, { scrollWheelZoom: false }).setView(start, existingLat ? 15 : 5);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+    }).addTo(map);
+
+    var marker = null;
+    var geocodeAbortController = null;
+    
+    function applyPoint(lat, lng, zoom) {
+      if (latInput) latInput.value = Number(lat).toFixed(6);
+      if (lonInput) lonInput.value = Number(lng).toFixed(6);
+      
+      if (marker) {
+        marker.setLatLng([lat, lng]);
+      } else {
+        marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+        marker.on("dragend", function () {
+          var position = marker.getLatLng();
+          applyPoint(position.lat, position.lng, false);
+          reverseGeocode(position.lat, position.lng);
+        });
+      }
+      
+      if (zoom !== false) map.setView([lat, lng], Math.max(map.getZoom(), 15));
+      if (status) status.textContent = "Location selected: " + Number(lat).toFixed(5) + ", " + Number(lng).toFixed(5);
+    }
+
+    if (isFinite(existingLat) && isFinite(existingLon)) {
+      applyPoint(existingLat, existingLon, false);
+    }
+
+    map.on("click", function (event) {
+      applyPoint(event.latlng.lat, event.latlng.lng, false);
+      reverseGeocode(event.latlng.lat, event.latlng.lng);
+    });
+
+    function reverseGeocode(lat, lng) {
+      var url = form.getAttribute("data-geocode-url");
+      if (!url) return;
+      
+      if (geocodeAbortController) {
+        geocodeAbortController.abort();
+      }
+      geocodeAbortController = new AbortController();
+      
+      if (status) {
+        status.innerHTML = '<span class="loading-spinner" style="vertical-align: middle;"></span> Finding address…';
+      }
+      
+      fetch(url + "?lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lng), {
+        headers: { Accept: "application/json" },
+        signal: geocodeAbortController.signal
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("geocode");
+          return response.json();
+        })
+        .then(function (data) {
+          if (data.address && addressInput && !addressInput.value.trim()) addressInput.value = data.address;
+          if (data.state && stateInput && !stateInput.value) stateInput.value = data.state;
+          if (status) {
+            status.textContent =
+              "✓ Location selected. " + (data.address || "Address lookup unavailable; enter a landmark manually.");
+          }
+        })
+        .catch(function (error) {
+          if (error.name === 'AbortError') return;
+          if (status) status.textContent = "Location selected. Address lookup is unavailable; enter a landmark manually.";
+        });
+    }
+
+    if (detectButton) {
+      detectButton.addEventListener("click", function () {
+        if (!navigator.geolocation) {
+          if (status) status.textContent = "This browser does not offer location access. Choose a point on the map.";
+          return;
+        }
+        
+        detectButton.disabled = true;
+        var originalText = detectButton.textContent;
+        detectButton.innerHTML = '<span class="loading-spinner"></span> Detecting…';
+        
+        if (status) status.innerHTML = '<span class="loading-spinner" style="vertical-align: middle;"></span> Requesting your location…';
+        
+        navigator.geolocation.getCurrentPosition(
+          function (position) {
+            detectButton.disabled = false;
+            detectButton.textContent = originalText;
+            applyPoint(position.coords.latitude, position.coords.longitude, true);
+            reverseGeocode(position.coords.latitude, position.coords.longitude);
+          },
+          function () {
+            detectButton.disabled = false;
+            detectButton.textContent = originalText;
+            if (status) status.textContent = "Location access was denied. Choose a point on the map instead.";
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+        );
+      });
+    }
+  }
+
+  function initTriagePanel(form) {
+    var panel = $("#aiPanel");
+    var content = $("#aiContent");
+    var url = form.getAttribute("data-ai-url");
+    if (!panel || !content || !url) return;
+
+    var titleInput = $("#id_title");
+    var descriptionInput = $("#id_description");
+    var categoryInputs = $all('input[name="category"]', form);
+    var requestNumber = 0;
+    var currentAbortController = null;
+
+    var requestSuggestion = debounce(function () {
+      var title = titleInput ? titleInput.value.trim() : "";
+      var description = descriptionInput ? descriptionInput.value.trim() : "";
+      var selected = categoryInputs.filter(function (input) {
+        return input.checked;
+      })[0];
+      
+      if (!title && !description) {
+        panel.classList.remove("is-visible");
+        return;
+      }
+      
+      var current = ++requestNumber;
+      
+      if (currentAbortController) {
+        currentAbortController.abort();
+      }
+      currentAbortController = new AbortController();
+      
+      content.innerHTML = '<p class="small muted"><span class="loading-spinner" style="vertical-align: middle;"></span> Analyzing your report…</p>';
+      panel.classList.add("is-visible");
+
+      var params = new URLSearchParams();
+      params.set("title", title);
+      params.set("description", description);
+      if (selected) params.set("category", selected.value);
+      var latInput = $('input[name="latitude"]', form);
+      var lonInput = $('input[name="longitude"]', form);
+      if (latInput && latInput.value) params.set("lat", latInput.value);
+      if (lonInput && lonInput.value) params.set("lon", lonInput.value);
+
+      fetch(url + "?" + params.toString(), { 
+        headers: { Accept: "application/json" },
+        signal: currentAbortController.signal
+      })
+        .then(function (response) {
+          if (!response.ok) throw new Error("suggestion unavailable");
+          return response.json();
+        })
+        .then(function (data) {
+          if (current !== requestNumber) return;
+          if (data.empty) {
+            panel.classList.remove("is-visible");
+            return;
+          }
+          renderSuggestion(data);
+        })
+        .catch(function (error) {
+          if (error.name === 'AbortError') return;
+          if (current !== requestNumber) return;
+          content.innerHTML = '<p class="small muted">Suggestions are unavailable right now. You can still submit the report.</p>';
+        });
+    }, 900);
+
+    function renderSuggestion(data) {
+      var rows = [];
+      if (data.suggested_category) rows.push(["Suggested category", data.suggested_category]);
+      if (data.suggested_priority) rows.push(["Suggested priority", data.suggested_priority]);
+      if (data.department) rows.push(["Suggested department", data.department]);
+      if (data.ai_source) rows.push(["Source", data.ai_source === "gemini" ? "AI + rules" : "Deterministic rules"]);
+      
+      var html = rows
+        .map(function (row) {
+          return '<div class="suggestion-row"><span>' + escapeText(row[0]) + "</span><strong>" + escapeText(row[1]) + "</strong></div>";
+        })
+        .join("");
+      
+      if (data.duplicates && data.duplicates.length) {
+        html +=
+          '<p class="duplicate">⚠ Possible nearby duplicate: #' +
+          escapeText(data.duplicates[0].id) +
+          ' &ldquo;' +
+          escapeText(data.duplicates[0].title) +
+          '&rdquo;. Staff will decide.</p>';
+      }
+      content.innerHTML = html;
+    }
+
+    if (titleInput) titleInput.addEventListener("input", requestSuggestion);
+    if (descriptionInput) descriptionInput.addEventListener("input", requestSuggestion);
+    categoryInputs.forEach(function (input) {
+      input.addEventListener("change", requestSuggestion);
+    });
+  }
+
+  /* ---------- detail: least-loaded officers ---------- */
+  var suggestAssignee = $("#suggestAssignee");
+  
+  if (suggestAssignee) {
+    suggestAssignee.addEventListener("click", function () {
+      var output = $("#suggestOut");
+      var url = suggestAssignee.getAttribute("data-url");
+      if (!output || !url) return;
+      
+      suggestAssignee.disabled = true;
+      var originalText = suggestAssignee.textContent;
+      suggestAssignee.innerHTML = '<span class="loading-spinner"></span> Loading…';
+      
+      output.innerHTML = '<p class="small muted"><span class="loading-spinner" style="vertical-align: middle;"></span> Finding available officers…</p>';
+      
+      fetch(url, { headers: { Accept: "application/json" } })
+        .then(function (response) {
+          if (!response.ok) throw new Error("unavailable");
+          return response.json();
+        })
+        .then(function (data) {
+          suggestAssignee.disabled = false;
+          suggestAssignee.textContent = originalText;
+          
+          if (!data.officers || !data.officers.length) {
+            output.textContent =
+              data.reason || "No eligible officers found for this state and department.";
+            return;
+          }
+          
+          output.innerHTML = data.officers
+            .map(function (officer) {
+              return (
+                '<div class="suggestion-row"><span>ID ' +
+                escapeText(officer.id) +
+                " · " +
+                escapeText(officer.username) +
+                "</span><strong>" +
+                escapeText(officer.load) +
+                " open</strong></div>"
+              );
+            })
+            .join("");
+        })
+        .catch(function () {
+          suggestAssignee.disabled = false;
+          suggestAssignee.textContent = originalText;
+          output.textContent = "Could not load suggestions.";
+        });
+    });
+  }
+
+  /* ---------- dashboard selection ---------- */
+  var checkAll = $("#checkAll");
+  
+  if (checkAll) {
+    var bulkBar = $("#bulkBar");
+    var bulkCount = $("#bulkCount");
+    
+    function refreshSelection() {
+      var checked = $all(".rowcheck:checked");
+      if (bulkBar) bulkBar.hidden = checked.length === 0;
+      if (bulkCount) bulkCount.textContent = checked.length + " selected";
+      if (checkAll) checkAll.checked = checked.length > 0 && checked.length === $all(".rowcheck").length;
+    }
+    
+    checkAll.addEventListener("change", function () {
+      $all(".rowcheck").forEach(function (checkbox) {
+        checkbox.checked = checkAll.checked;
+      });
+      refreshSelection();
+    });
+    
+    $all(".rowcheck").forEach(function (checkbox) {
+      checkbox.addEventListener("change", refreshSelection);
+    });
+    
+    refreshSelection();
+  }
+
+  var dashboardMap = $("#dashboardMap");
+  
+  if (dashboardMap && typeof L !== "undefined") {
+    var dashboard = L.map(dashboardMap, { scrollWheelZoom: false }).setView([22.9734, 78.6569], 5);
+    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+    }).addTo(dashboard);
+    
+    var dashboardUrl = dashboardMap.getAttribute("data-url");
+    var dashboardPoints = [];
+    
+    fetch(dashboardUrl + window.location.search, { headers: { Accept: "application/json" } })
+      .then(function (response) {
+        if (!response.ok) throw new Error("map unavailable");
+        return response.json();
+      })
+      .then(function (data) {
+        dashboardPoints = data.reports || [];
+        dashboardPoints.forEach(function (point) {
+          L.circleMarker([point.lat, point.lng], {
+            radius: 7,
+            weight: 2,
+            color: statusColor(point.status),
+            fillColor: statusColor(point.status),
+            fillOpacity: 0.72,
+          })
+            .addTo(dashboard)
+            .bindPopup(
+              "<strong>#" +
+                escapeText(point.id) +
+                " " +
+                escapeText(point.title) +
+                "</strong><br>" +
+                escapeText(point.category_label) +
+                " · " +
+                escapeText(point.status_label) +
+                '<br><a href="/reports/' +
+                encodeURIComponent(point.id) +
+                '/">Open report</a>'
+            );
+        });
+        
+        if (dashboardPoints.length) {
+          dashboard.fitBounds(
+            dashboardPoints.map(function (point) {
+              return [point.lat, point.lng];
+            }),
+            { padding: [24, 24], maxZoom: 11 }
+          );
+        }
+      })
+      .catch(function () {
+        dashboardMap.insertAdjacentHTML(
+          "afterend",
+          '<div class="map-status">The staff map could not load. The table remains fully usable.</div>'
+        );
+      });
+  }
+
+  /* ---------- civic pulse ---------- */
+  var pulseMap = $("#pulseMap");
+  
+  if (pulseMap) {
+    var pointsNode = $("#pulse-points");
+    var points = [];
+    
+    try {
+      points = pointsNode ? JSON.parse(pointsNode.textContent) : [];
+    } catch (error) {
+      points = [];
+    }
+    
+    var mapStatus = $("#mapStatus");
+    
+    if (typeof L === "undefined") {
+      if (mapStatus) mapStatus.textContent = "The map library did not load. Use the report list below.";
+    } else {
+      var pulse = L.map(pulseMap, { scrollWheelZoom: false }).setView([22.9734, 78.6569], 5);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+      }).addTo(pulse);
+
+      if (!points.length) {
+        if (mapStatus) mapStatus.textContent = "No public reports have map coordinates in this view.";
+      } else {
+        var cluster = typeof L.markerClusterGroup === "function" ? L.markerClusterGroup({ maxClusterRadius: 46 }) : null;
+        
+        points.forEach(function (point) {
+          var marker = L.circleMarker([point.lat, point.lng], {
+            radius: 7,
+            weight: 2,
+            color: statusColor(point.status),
+            fillColor: statusColor(point.status),
+            fillOpacity: 0.75,
+          });
+          
+          marker.bindPopup(
+            "<strong>" +
+              escapeText(point.title) +
+              "</strong><br>" +
+              escapeText(point.category_label) +
+              " · " +
+              escapeText(point.status_label) +
+              (point.state ? "<br>" + escapeText(point.state) : "") +
+              "<br><span>Coarse location · " +
+              escapeText(point.created) +
+              "</span>"
+          );
+          
+          if (cluster) cluster.addLayer(marker);
+          else marker.addTo(pulse);
+        });
+        
+        if (cluster) pulse.addLayer(cluster);
+        
+        pulse.fitBounds(
+          points.map(function (point) {
+            return [point.lat, point.lng];
+          }),
+          { padding: [25, 25], maxZoom: 11 }
+        );
+        
+        if (mapStatus) {
+          mapStatus.textContent =
+            points.length +
+            " public report" +
+            (points.length === 1 ? "" : "s") +
+            " shown. Markers group as you zoom out.";
+        }
+      }
+    }
+  }
+
+  function statusColor(status) {
+    return (
+      {
+        reported: "#215a7a",
+        acknowledged: "#a55b12",
+        assigned: "#a55b12",
+        progress: "#6b3d78",
+        resolved: "#226047",
+        confirmed: "#074236",
+        reopened: "#9d352e",
+      }[status] || "#66727f"
+    );
+  }
+
+  /* ---------- public preview dialog ---------- */
+  var previewDialog = $("#reportPreview");
+  
+  if (previewDialog) {
+    function closePreview() {
+      if (typeof previewDialog.close === "function") previewDialog.close();
+    }
+    
+    $all("[data-close-preview]", previewDialog).forEach(function (button) {
+      button.addEventListener("click", closePreview);
+    });
+    
+    previewDialog.addEventListener("click", function (event) {
+      if (event.target === previewDialog) closePreview();
+    });
+    
+    document.addEventListener("keydown", function(event) {
+      if (event.key === "Escape" && previewDialog.open) {
+        closePreview();
+      }
+    });
+
+    document.addEventListener("click", function (event) {
+      var trigger = event.target.closest("[data-preview-id]");
+      if (!trigger) return;
+      event.preventDefault();
+      
+      var url = trigger.getAttribute("data-preview-url");
+      if (!url) return;
+      
+      var title = $("#previewTitle");
+      var meta = $("#previewMeta");
+      var body = $("#previewText");
+      
+      if (title) title.innerHTML = '<span class="loading-spinner" style="vertical-align: middle;"></span> Loading…';
+      if (meta) meta.textContent = "";
+      if (body) body.textContent = "";
+      
+      if (typeof previewDialog.showModal === "function") previewDialog.showModal();
+      else previewDialog.setAttribute("open", "");
+
+      fetch(url, { headers: { Accept: "application/json" } })
+        .then(function (response) {
+          if (!response.ok) throw new Error("not public");
+          return response.json();
+        })
+        .then(function (data) {
+          if (title) title.textContent = data.title || "Report";
+          if (meta) {
+            meta.textContent =
+              (data.category_label || "Uncategorised") +
+              " · " +
+              (data.status_label || "") +
+              (data.state ? " · " + data.state : "");
+          }
+          if (body) {
+            body.textContent =
+              "Filed " +
+              (data.created || "unknown") +
+              ". " +
+              (data.has_resolution ? "A resolution has been recorded." : "No resolution has been recorded yet.") +
+              " Reporter identity and exact coordinates are not part of this preview.";
+          }
+        })
+        .catch(function () {
+          if (title) title.textContent = "Preview unavailable";
+          if (body) body.textContent = "This report is not available as a public preview.";
+        });
+    });
+  }
+
+  /* ---------- smooth scroll for skip links ---------- */
+  $all('a[href^="#"]').forEach(function(link) {
+    link.addEventListener("click", function(event) {
+      var targetId = link.getAttribute("href");
+      if (targetId === "#") return;
+      
+      var target = $(targetId);
+      if (target) {
+        event.preventDefault();
+        target.scrollIntoView({ behavior: "smooth", block: "start" });
+        target.focus();
+      }
+    });
+  });
+
+  /* ---------- form validation feedback ---------- */
+  $all("input[required], textarea[required], select[required]").forEach(function(field) {
+    field.addEventListener("invalid", function(event) {
+      event.preventDefault();
+      field.setAttribute("aria-invalid", "true");
+      
+      var existingError = field.parentNode.querySelector(".field-error");
+      if (!existingError) {
+        var error = document.createElement("p");
+        error.className = "field-error errorlist";
+        error.style.marginTop = "6px";
+        error.textContent = field.validationMessage;
+        field.parentNode.appendChild(error);
+      }
+    });
+    
+    field.addEventListener("input", function() {
+      if (field.validity.valid) {
+        field.removeAttribute("aria-invalid");
+        var error = field.parentNode.querySelector(".field-error");
+        if (error) error.remove();
+      }
+    });
+  });
+
+  /* ---------- keyboard navigation improvements ---------- */
+  $all(".data-table tbody tr").forEach(function(row) {
+    var link = $("a", row);
+    if (link) {
+      row.setAttribute("tabindex", "0");
+      row.style.cursor = "pointer";
+      
+      row.addEventListener("click", function(event) {
+        if (event.target.tagName !== "A" && event.target.tagName !== "BUTTON" && event.target.tagName !== "INPUT") {
+          link.click();
+        }
+      });
+      
+      row.addEventListener("keydown", function(event) {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          link.click();
+        }
+      });
+    }
+  });
+
+  /* ---------- improved focus management ---------- */
+  document.addEventListener("keydown", function(event) {
+    if (event.key === "Tab") {
+      document.body.classList.add("user-is-tabbing");
+    }
+  });
+  
+  document.addEventListener("mousedown", function() {
+    document.body.classList.remove("user-is-tabbing");
+  });
+
+  /* ---------- auto-save draft (session storage) ---------- */
+  if (reportForm) {
+    var draftKey = "civicconnect-draft";
+    
+    function saveDraft() {
+      var draft = {
+        title: titleInput ? titleInput.value : "",
+        description: descriptionInput ? descriptionInput.value : "",
+        address: addressInput ? addressInput.value : "",
+        timestamp: Date.now()
+      };
+      
+      try {
+        sessionStorage.setItem(draftKey, JSON.stringify(draft));
+      } catch (e) {
+      }
+    }
+    
+    function loadDraft() {
+      try {
+        var saved = sessionStorage.getItem(draftKey);
+        if (saved) {
+          var draft = JSON.parse(saved);
+          var age = Date.now() - (draft.timestamp || 0);
+          
+          if (age < 3600000 && (!titleInput.value && !descriptionInput.value)) {
+            if (confirm("You have an unsaved draft from earlier. Would you like to restore it?")) {
+              if (titleInput && draft.title) titleInput.value = draft.title;
+              if (descriptionInput && draft.description) descriptionInput.value = draft.description;
+              if (addressInput && draft.address) addressInput.value = draft.address;
+            }
+            sessionStorage.removeItem(draftKey);
+          }
+        }
+      } catch (e) {
+      }
+    }
+    
+    var titleInput = $("#id_title");
+    var descriptionInput = $("#id_description");
+    var addressInput = $("#id_address");
+    
+    if (titleInput && descriptionInput) {
+      loadDraft();
+      
+      var saveDraftDebounced = debounce(saveDraft, 2000);
+      titleInput.addEventListener("input", saveDraftDebounced);
+      descriptionInput.addEventListener("input", saveDraftDebounced);
+      if (addressInput) addressInput.addEventListener("input", saveDraftDebounced);
+      
+      reportForm.addEventListener("submit", function() {
+        sessionStorage.removeItem(draftKey);
+      });
+    }
+  }
+
+  /* ---------- print optimization ---------- */
+  window.addEventListener("beforeprint", function() {
+    $all("details").forEach(function(detail) {
+      detail.setAttribute("open", "");
+    });
+  });
+})();

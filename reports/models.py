@@ -77,6 +77,30 @@ class Report(models.Model):
             models.Index(fields=["category"]),
             models.Index(fields=["latitude", "longitude"]),
             models.Index(fields=["assigned_to", "status"]),
+            models.Index(fields=["state", "status", "created_at"]),
+            models.Index(fields=["category", "status", "created_at"]),
+            models.Index(fields=["status", "sla_due"]),
+            models.Index(fields=["needs_review"]),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(priority_score__gte=0, priority_score__lte=100),
+                name="report_priority_score_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(rating__isnull=True) | models.Q(rating__gte=1, rating__lte=5),
+                name="report_rating_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(latitude__isnull=True)
+                | models.Q(latitude__gte=-90, latitude__lte=90),
+                name="report_latitude_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(longitude__isnull=True)
+                | models.Q(longitude__gte=-180, longitude__lte=180),
+                name="report_longitude_range",
+            ),
         ]
 
     def __str__(self):
@@ -140,6 +164,14 @@ class StatusEvent(models.Model):
     def __str__(self):
         return f"#{self.report_id} {self.old_status}->{self.new_status}"
 
+    def get_new_status_display(self):
+        return dict(Report.STATUS).get(self.new_status, self.new_status.replace("_", " ").title())
+
+    def get_old_status_display(self):
+        if not self.old_status:
+            return ""
+        return dict(Report.STATUS).get(self.old_status, self.old_status.replace("_", " ").title())
+
 
 class AIAnalysis(models.Model):
     report = models.ForeignKey(
@@ -152,6 +184,9 @@ class AIAnalysis(models.Model):
     confidence = models.FloatField(default=0.0)
     payload = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["report", "created_at"])]
 
     def __str__(self):
         return f"AIAnalysis {self.id} ({self.source})"
@@ -166,6 +201,9 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "read"]),
+        ]
 
     def __str__(self):
         return f"Notif for {self.user.username}: {self.message[:40]}"

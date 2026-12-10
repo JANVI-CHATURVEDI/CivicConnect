@@ -1,0 +1,212 @@
+"""Public-safe report data and Civic Pulse metrics.
+
+Rules:
+* reporter identity, contact details, private notes and exact coordinates never leave this module;
+* flagged/spam reports are excluded entirely;
+* coordinates are rounded to three decimal places (roughly a city block) before release;
+* all measures are counts over the filtered report set and are labelled as operational,
+  not as proof of service quality.
+"""
+
+from datetime import timedelta
+from statistics import median
+
+from django.core.cache import cache
+from django.db.models import Count, DurationField, ExpressionWrapper, F
+from django.db.models.functions import TruncMonth
+from django.utils import timezone
+
+from .constants import STATES
+from .models import Report
+
+PUBLIC_PERIODS = {
+    "30d": ("Last 30 days", 30),
+    "90d": ("Last 90 days", 90),
+    "365d": ("Last 12 months", 365),
+    "all": ("All time", None),
+}
+PUBLIC_PAGE_SIZE = 60
+
+
+def public_reports():
+    return Report.objects.exclude(needs_review=True).exclude(flag_reason="spam")
+
+
+def period_start(period):
+    if period not in PUBLIC_PERIODS or PUBLIC_PERIODS[period][1] is None:
+        return None
+    return timezone.now() - timedelta(days=PUBLIC_PERIODS[period][1])
+
+
+def apply_public_filters(qs, state="", category="", status="", period="90d"):
+    since = period_start(period)
+    if since:
+        qs = qs.filter(created_at__gte=since)
+    if state:
+        qs = qs.filter(state=state)
+    if category:
+        qs = qs.filter(category=category)
+    if status:
+        qs = qs.filter(status=status)
+    return qs
+
+
+def _duration_expression():
+    return ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField())
+
+
+def summary_metrics(qs):
+    total = qs.count()
+    resolved = qs.filter(status__in=("resolved", "confirmed")).count()
+    now = timezone.now()
+    open_qs = qs.exclude(status__in=("resolved", "confirmed"))
+    open_count = open_qs.count()
+    overdue = open_qs.filter(sla_due__lt=now).count()
+
+    # Median is a Python calculation because SQLite has no percentile function.
+    # The resolver list is bounded; the page is a transparency overview, not an export.
+    resolution_seconds = []
+    for created, resolved_at in qs.filter(
+        status__in=("resolved", "confirmed"), resolved_at__isnull=False
+    ).values_list("created_at", "resolved_at")[:5000]:
+        resolution_seconds.append(max(0, (resolved_at - created).total_seconds()))
+
+    avg_hours = None
+    if resolution_seconds:
+        avg_hours = round(sum(resolution_seconds) / len(resolution_seconds) / 3600, 1)
+    median_hours = round(median(resolution_seconds) / 3600, 1) if resolution_seconds else None
+
+    return {
+        "total": total,
+        "resolved": resolved,
+        "resolved_share": round(100 * resolved / total) if total else None,
+        "open": open_count,
+        "overdue": overdue,
+        "overdue_share": round(100 * overdue / open_count) if open_count else None,
+        "median_resolution_hours": median_hours,
+        "avg_resolution_hours": avg_hours,
+        "sample": total,
+    }
+
+
+def trend_series(qs, period="90d"):
+    """Monthly counts for the last 12 months (or fewer for short periods)."""
+    months = 6 if period in ("30d", "90d") else 12
+    now = timezone.now()
+    start = (now.replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1)
+    rows = (
+        qs.filter(created_at__gte=start)
+        .annotate(month=TruncMonth("created_at"))
+        .values("month")
+        .annotate(count=Count("id"))
+        .order_by("month")
+    )
+    counts = {row["month"].strftime("%Y-%m"): row["count"] for row in rows if row["month"]}
+    out = []
+    cursor = start
+    for _ in range(months):
+        key = cursor.strftime("%Y-%m")
+        out.append({"label": cursor.strftime("%b"), "key": key, "count": counts.get(key, 0)})
+        cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+    peak = max((row["count"] for row in out), default=0)
+    for row in out:
+        row["share"] = round(100 * row["count"] / peak) if peak else 0
+    return out
+
+
+def category_breakdown(qs):
+    rows = qs.values("category").annotate(count=Count("id")).order_by("-count")
+    labels = dict(Report.CATEGORIES)
+    total = sum(row["count"] for row in rows)
+    return [
+        {
+            "key": row["category"],
+            "label": labels.get(row["category"], row["category"]),
+            "count": row["count"],
+            "share": round(100 * row["count"] / total) if total else 0,
+        }
+        for row in rows
+    ]
+
+
+def status_breakdown(qs):
+    rows = qs.values("status").annotate(count=Count("id")).order_by("status")
+    labels = dict(Report.STATUS)
+    total = sum(row["count"] for row in rows)
+    return [
+        {
+            "key": row["status"],
+            "label": labels.get(row["status"], row["status"]),
+            "count": row["count"],
+            "share": round(100 * row["count"] / total) if total else 0,
+        }
+        for row in rows
+    ]
+
+
+def map_points(qs, limit=1500):
+    """Coarse, reporter-free points for the public map."""
+    reports = (
+        qs.filter(latitude__isnull=False, longitude__isnull=False)
+        .only("id", "title", "category", "status", "state", "latitude", "longitude", "created_at")
+        .order_by("-created_at")[:limit]
+    )
+    points = []
+    for report in reports:
+        points.append(
+            {
+                "id": report.id,
+                "title": report.title[:120],
+                "category": report.category,
+                "category_label": report.get_category_display(),
+                "status": report.status,
+                "status_label": report.get_status_display(),
+                "state": report.get_state_display(),
+                "lat": round(float(report.latitude), 3),
+                "lng": round(float(report.longitude), 3),
+                "created": report.created_at.strftime("%d %b %Y"),
+            }
+        )
+    return points
+
+
+def public_report_preview(report):
+    """Only fields that are safe to show on an anonymous page."""
+    return {
+        "id": report.id,
+        "title": report.title,
+        "category": report.category,
+        "category_label": report.get_category_display(),
+        "status": report.status,
+        "status_label": report.get_status_display(),
+        "state": report.get_state_display() if report.state else "",
+        "created": report.created_at.strftime("%d %b %Y"),
+        "updated": report.updated_at.strftime("%d %b %Y"),
+        "has_resolution": bool(report.resolved_at),
+    }
+
+
+def public_dashboard_payload(state="", category="", status="", period="90d"):
+    cache_key = f"civic-pulse:v1:{state}:{category}:{status}:{period}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
+    qs = apply_public_filters(public_reports(), state, category, status, period)
+    payload = {
+        "summary": summary_metrics(qs),
+        "trend": trend_series(qs, period),
+        "categories": category_breakdown(qs),
+        "statuses": status_breakdown(qs),
+        "points": map_points(qs),
+        "filters": {"state": state, "category": category, "status": status, "period": period},
+    }
+    cache.set(cache_key, payload, 90)
+    return payload
+
+
+def public_state_options():
+    return [{"code": code, "label": label} for code, label in STATES]
+
+
+def public_status_options():
+    return [{"code": code, "label": label} for code, label in Report.STATUS if code not in ("reported",)]

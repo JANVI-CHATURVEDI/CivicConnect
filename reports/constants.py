@@ -10,6 +10,18 @@ ROLES = [
     ("superadmin", "Super Admin"),
 ]
 
+DEPARTMENTS = [
+    ("", "Select a department"),
+    ("Roads & Infrastructure Dept.", "Roads & Infrastructure Dept."),
+    ("Water Supply Dept.", "Water Supply Dept."),
+    ("Sanitation Dept.", "Sanitation Dept."),
+    ("Electrical Dept.", "Electrical Dept."),
+    ("Parks & Horticulture Dept.", "Parks & Horticulture Dept."),
+    ("Public Works Dept.", "Public Works Dept."),
+    ("Traffic Police Dept.", "Traffic Police Dept."),
+    ("General Grievance Cell", "General Grievance Cell"),
+]
+
 SLA_HOURS = {
     "critical": 24,
     "high": 48,

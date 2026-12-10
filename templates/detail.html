@@ -1,185 +1,285 @@
 {% extends 'base.html' %}
 {% load static %}
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'dashboard_extra.css' %}">
-{% endblock %}
+{% block title %}Report #{{ report.id }} — CivicConnect{% endblock %}
 
 {% block content %}
-
-<div class="detail-page">
-
-  <div class="detail-header anim-fade-up">
-    <div>
-      <p class="detail-label">CIVIC REPORT</p>
-      <h1>Report #{{ report.id }}</h1>
-      <p class="detail-date">Submitted on {{ report.created_at|date:'d M Y, H:i' }}</p>
-    </div>
-    <a href="{% url 'mine' %}" class="back-btn">← Back to My Reports</a>
-  </div>
-
-  <div class="report-detail-card anim-fade-up">
-    <div class="report-title-section">
-      <div>
-        <h2>{{ report.title }}</h2>
-        <p class="category-text">{{ report.get_category_display }}</p>
-        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-          <span class="chip {{ report.priority }}">{{ report.get_priority_display }} · {{ report.priority_score }}/100</span>
-          {% if report.needs_review %}<span class="chip">Review: {{ report.flag_reason|default:"needs review" }}</span>{% endif %}
-          {% if report.is_overdue %}<span class="chip critical">OVERDUE</span>{% elif report.sla_due %}<span class="chip">SLA {{ report.sla_due|date:"d M H:i" }}</span>{% endif %}
-          {% if analysis %}<span class="chip">via {{ analysis.source }}</span>{% endif %}
+<div class="shell page">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">Civic report #{{ report.id }}</span>
+            <h1>{{ report.title }}</h1>
+            <p>{{ report.get_category_display }} · filed {{ report.created_at|date:"d M Y, H:i" }}{% if report.get_state_display %} · {{ report.get_state_display }}{% endif %}</p>
         </div>
-      </div>
-      <span class="detail-status {{ report.status }}">{{ report.get_status_display }}</span>
+        <a class="btn-secondary" href="{% if user_profile.role == 'citizen' %}{% url 'mine' %}{% else %}{% url 'dashboard' %}{% endif %}">Back</a>
     </div>
 
-    {% if report.citizen == request.user and report.status == "reported" %}
-    <div class="owner-actions">
-        <a href="{% url 'edit_report' report.id %}" class="detect-btn btn-press">Edit Report</a>
-        <a href="{% url 'delete_report' report.id %}" class="detect-btn btn-press" style="color:#dc2626;border-color:#f5c2c2;">Delete Report</a>
-    </div>
-    {% endif %}
+    <div class="detail-layout">
+        <div class="detail-main">
+            <article class="panel">
+                <header class="detail-title">
+                    <div>
+                        <div class="cluster">
+                            <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
+                            <span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }} priority</span>
+                            {% if report.is_overdue %}<span class="tag" style="color:var(--danger);border-color:#dcb2ad">Past SLA target</span>{% endif %}
+                            {% if report.needs_review %}<span class="tag">Needs staff review</span>{% endif %}
+                        </div>
+                        <p class="meta" style="margin-top:12px">
+                            Last updated {{ report.updated_at|date:"d M Y, H:i" }}
+                            {% if report.sla_due %} · target {{ report.sla_due|date:"d M, H:i" }}{% endif %}
+                        </p>
+                    </div>
+                </header>
 
-    {% if report.duplicate_of %}
-    <div class="detail-section" style="background:#fff7ed;border:1px solid #fcd9a8;border-radius:10px;padding:14px 16px;">
-      <strong style="color:#9a5b12;">AI Note:</strong>
-      <span style="color:#9a5b12;">Similar to report #{{ report.duplicate_of.id }} ("{{ report.duplicate_of.title }}") nearby — linked to avoid duplicate work.</span>
-    </div>
-    {% endif %}
+                {% if report.duplicate_of %}
+                    <div class="detail-section">
+                        <div class="private-note">
+                            Possible duplicate of <a href="{% url 'detail' report.duplicate_of.id %}">#{{ report.duplicate_of.id }} “{{ report.duplicate_of.title|truncatechars:70 }}”</a>.
+                            This is a triage suggestion, not a finding. Staff will decide whether to merge the work.
+                        </div>
+                    </div>
+                {% endif %}
 
-    {% if report.image %}
-    <div class="detail-section">
-      <h3>Photo {% if report.resolution_image %}— before / after{% endif %}</h3>
-      {% if report.resolution_image %}
-      <div class="ba" id="baSlider">
-        <img src="{{ report.image.url }}" alt="Before" loading="lazy" decoding="async">
-        <div class="after"><img src="{{ report.resolution_image.url }}" alt="After" loading="lazy" decoding="async"></div>
-        <input type="range" min="0" max="100" value="50" aria-label="Before after slider">
-      </div>
-      {% else %}
-      <div class="report-image-container"><img src="{{ report.image.url }}" alt="Report image" class="report-detail-image" loading="lazy" decoding="async"></div>
-      {% endif %}
-      {% if analysis and analysis.payload.caption %}<p><em>AI sees: {{ analysis.payload.caption }}</em></p>{% endif %}
-      {% if analysis and analysis.payload.hazards %}<p>Hazards: {% for h in analysis.payload.hazards %}<span class="chip high">{{ h }}</span> {% endfor %}</p>{% endif %}
-    </div>
-    {% endif %}
+                {% if report.image %}
+                    <div class="detail-section">
+                        <h2>Photo evidence</h2>
+                        {% if report.resolution_image %}
+                            <div class="before-after" data-compare>
+                                <img src="{{ report.image.url }}" alt="Before: {{ report.title }}">
+                                <div class="after"><img src="{{ report.resolution_image.url }}" alt="After: {{ report.title }}"></div>
+                                <span class="compare-label compare-label--before">Before</span>
+                                <span class="compare-label compare-label--after">After</span>
+                                <span class="compare-handle" aria-hidden="true">
+                                    <svg class="icon icon-sm"><use href="{% static 'icons/keyline.svg' %}#chevron-left"></use></svg>
+                                    <svg class="icon icon-sm"><use href="{% static 'icons/keyline.svg' %}#chevron-right"></use></svg>
+                                </span>
+                                <input type="range" min="0" max="100" value="52" aria-label="Compare before and after photos for report {{ report.id }}">
+                            </div>
+                            <p class="field-help">Drag to compare the submitted photo with the resolution photo.</p>
+                        {% else %}
+                            <img class="detail-photo" src="{{ report.image.url }}" alt="Photo submitted with report #{{ report.id }}" loading="lazy">
+                        {% endif %}
+                    </div>
+                {% endif %}
 
-    <div class="detail-section">
-      <h3>Why this priority?</h3>
-      <div class="gauge-wrap"><div class="gauge" style="flex:1;"><span style="width:{{ report.priority_score }}%;"></span></div><span class="gauge-num">{{ report.priority_score }}</span></div>
-      <ul>{% for r in report.priority_reasons %}<li>{{ r }}</li>{% empty %}<li>Standard triage.</li>{% endfor %}</ul>
-      {% if report.action_brief %}<p><strong>Officer brief:</strong> {{ report.action_brief }}</p>{% endif %}
-    </div>
+                <div class="detail-section">
+                    <h2>Reported issue</h2>
+                    <p class="description">{{ report.description|default:"No description supplied." }}</p>
+                    {% if report.address %}
+                        <dl class="info-list">
+                            <div><dt>Location</dt><dd>{{ report.address }}</dd></div>
+                            {% if report.state %}<div><dt>State</dt><dd>{{ report.get_state_display }}</dd></div>{% endif %}
+                        </dl>
+                    {% endif %}
+                </div>
 
-    <div class="detail-section">
-      <h3>Status timeline</h3>
-      <ul class="tl">
-        {% for e in report.timeline.all %}
-        <li><strong>{{ e.get_new_status_display|default:e.new_status }}</strong> <small>{{ e.created_at|date:"d M H:i" }}{% if e.actor %} · {{ e.actor.username }}{% endif %}{% if e.note %} — {{ e.note }}{% endif %}</small></li>
-        {% empty %}<li>Reported {{ report.created_at|date:"d M H:i" }}</li>{% endfor %}
-      </ul>
-    </div>
+                <div class="detail-section">
+                    <h2>Triage and routing</h2>
+                    <div class="score-line" role="img" aria-label="Priority score {{ report.priority_score }} out of 100"><span style="width:{{ report.priority_score }}%"></span></div>
+                    <dl class="info-list">
+                        <div><dt>Priority score</dt><dd>{{ report.priority_score }}/100</dd></div>
+                        <div><dt>Suggested department</dt><dd>{{ report.department|default:"Not routed" }}</dd></div>
+                        <div><dt>Suggestion source</dt><dd>{% if report.ai_source == "gemini" %}Language model + rules{% elif report.ai_source == "rules" %}Deterministic rules{% else %}Not recorded{% endif %}</dd></div>
+                    </dl>
+                    {% if report.priority_reasons %}
+                        <ul class="reasons" style="margin-top:14px">
+                            {% for reason in report.priority_reasons %}<li>{{ reason }}</li>{% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if report.action_brief %}<p class="field-help" style="margin-top:14px"><strong>Crew brief:</strong> {{ report.action_brief }}</p>{% endif %}
+                    <p class="field-help">Departments and priority are triage suggestions. A staff member confirms ownership and the actual response.</p>
+                </div>
 
-    {% if user_profile.role == "admin" or user_profile.role == "superadmin" %}
-    <div class="detail-section card" style="padding:14px;">
-      <h3>Staff actions</h3>
-      <form method="post" action="{% url 'update_status' report.id %}" style="display:flex;gap:8px;flex-wrap:wrap;">
-        {% csrf_token %}
-        <select name="status" class="form-control" style="max-width:220px;">
-          {% for v,l in report.STATUS %}<option value="{{ v }}" {% if report.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
-        </select>
-        <input name="note" placeholder="Note (optional)" class="form-control" style="max-width:260px;">
-        <button class="btn btn-primary">Update status</button>
-      </form>
-      <form method="post" action="{% url 'assign_report' report.id %}" style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-        {% csrf_token %}
-        <input name="officer" placeholder="Officer user ID" class="form-control" style="max-width:220px;">
-        <button class="btn">Assign</button>
-        <button type="button" class="btn" id="suggestBtn">AI suggest assignee</button>
-      </form>
-      <div id="suggestOut"></div>
-    </div>
-    {% endif %}
+                {% if analysis %}
+                    <div class="detail-section">
+                        <h2>Automated analysis <span class="tag">Suggestion only</span></h2>
+                        <dl class="info-list">
+                            <div><dt>Source</dt><dd>{% if analysis.source == "gemini" %}Language model + rules{% else %}Deterministic rules (fallback){% endif %}</dd></div>
+                            <div><dt>Model</dt><dd>{{ analysis.model|default:"Not recorded" }}</dd></div>
+                            <div><dt>Confidence</dt><dd>{{ analysis.confidence|floatformat:2 }}</dd></div>
+                            {% if analysis.payload.failure_reason %}
+                                <div><dt>Fallback reason</dt><dd>{{ analysis.payload.failure_reason }}</dd></div>
+                            {% endif %}
+                        </dl>
+                        {% if analysis.payload.caption %}
+                            <p class="small muted" style="margin-top:12px"><strong>Generated description:</strong> {{ analysis.payload.caption }}</p>
+                        {% endif %}
+                        {% if analysis.payload.hazards %}
+                            <div class="cluster" style="margin-top:10px">
+                                {% for hazard in analysis.payload.hazards %}<span class="tag">{{ hazard }}</span>{% endfor %}
+                            </div>
+                        {% endif %}
+                        <p class="field-help">Generated text may be wrong. Treat it as an unverified note, not as evidence.</p>
+                    </div>
+                {% endif %}
 
-    {% if report.citizen == request.user and report.status == "resolved" %}
-    <div class="detail-section card" style="padding:14px;">
-      <h3>Resolved — confirm?</h3>
-      <form method="post" action="{% url 'confirm_report' report.id %}">{% csrf_token %}
-        <select name="rating" class="form-control" style="max-width:160px;"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select>
-        <input name="feedback" placeholder="Feedback (optional)" class="form-control" style="margin-top:8px;">
-        <button class="btn btn-primary" style="margin-top:8px;">Confirm resolution</button>
-      </form>
-      <form method="post" action="{% url 'reopen_report' report.id %}" style="margin-top:8px;">{% csrf_token %}<button class="btn">Reopen instead</button></form>
-    </div>
-    {% endif %}
-    {% if report.rating %}<p>Rating: {{ report.rating }}/5 — {{ report.rating_feedback }}</p>{% endif %}
+                <div class="detail-section">
+                    <h2>Status history</h2>
+                    <ol class="timeline">
+                        {% for event in report.timeline.all %}
+                            <li>
+                                <strong>{{ event.get_new_status_display|default:event.new_status }}</strong>
+                                <small>{{ event.created_at|date:"d M Y, H:i" }}{% if event.actor %} · {{ event.actor.username }}{% endif %}{% if event.note %} · {{ event.note }}{% endif %}</small>
+                            </li>
+                        {% empty %}
+                            <li><strong>Reported</strong><small>{{ report.created_at|date:"d M Y, H:i" }}</small></li>
+                        {% endfor %}
+                    </ol>
+                </div>
 
-    <div class="vote-section">
-      <form method="post" action="{% url 'vote_report' report.id %}" id="voteForm">{% csrf_token %}
-        <button type="submit" class="vote-btn" id="voteBtn">Upvote Report</button>
-      </form>
-      <span class="vote-count">{{ report.votes.count }} Upvotes</span>
-      <button class="btn" id="shareBtn">Share + QR</button>
-    </div>
-    <div id="qrBox" style="display:none;"><img id="qrImg" alt="QR code"><p><small id="shareLink"></small></p></div>
+                {% if report.rating %}
+                    <div class="detail-section">
+                        <h2>Resident feedback</h2>
+                        <p><strong>{{ report.rating }}/5</strong>{% if report.rating_feedback %} — {{ report.rating_feedback }}{% endif %}</p>
+                    </div>
+                {% endif %}
 
-    <div class="comments-section" id="comments">
-      <h3>Comments</h3>
-      <form method="post" action="{% url 'add_comment' report.id %}" class="comment-form">{% csrf_token %}
-        <textarea name="text" placeholder="Write a comment..." required></textarea>
-        {% if user_profile.role == "admin" or user_profile.role == "superadmin" or user_profile.role == "officer" %}
-        <label><input type="checkbox" name="internal_only" value="1"> Staff-only note</label>
-        {% endif %}
-        <button type="submit" class="comment-btn">Post Comment</button>
-      </form>
-      <div class="comments-list" id="commentList">
-        {% for comment in comments %}
-        <div class="comment">{% if comment.internal_only %}<span class="chip">staff-only</span> {% endif %}
-          <div class="comment-header"><strong>{{ comment.user.username }}</strong><span>{{ comment.created_at|date:"d M Y, H:i" }}</span></div>
-          <p>{{ comment.text }}</p>
+                <div class="detail-section">
+                    <div class="cluster" style="justify-content:space-between">
+                        <div class="cluster">
+                            <form method="post" action="{% url 'vote_report' report.id %}">
+                                {% csrf_token %}
+                                <button class="btn-secondary btn-sm" type="submit">{% if has_voted %}Remove upvote{% else %}Upvote this report{% endif %}</button>
+                            </form>
+                            <span class="small muted">{{ report.votes.count }} upvote{{ report.votes.count|pluralize }}</span>
+                        </div>
+                        <button class="btn-ghost btn-sm" type="button" data-copy-url>Copy link</button>
+                    </div>
+                </div>
+
+                <div class="detail-section" id="comments">
+                    <h2>Discussion</h2>
+                    <form method="post" action="{% url 'add_comment' report.id %}" class="stack" style="margin-bottom:18px">
+                        {% csrf_token %}
+                        <label class="form-label" for="commentText">Add a comment</label>
+                        <textarea class="form-control" id="commentText" name="text" rows="3" maxlength="2000" required placeholder="Add useful context. Do not post personal contact details."></textarea>
+                        {% if user_profile.role != 'citizen' %}
+                            <label class="checkbox-row"><input type="checkbox" name="internal_only" value="1"> Staff-only note (hidden from the resident)</label>
+                        {% endif %}
+                        <div><button class="btn-primary btn-sm" type="submit">Post comment</button></div>
+                    </form>
+                    {% for comment in comments %}
+                        <div class="comment{% if comment.internal_only %} internal{% endif %}">
+                            <div class="comment-head">
+                                <strong>{{ comment.user.username }}</strong>
+                                <span>{{ comment.created_at|date:"d M Y, H:i" }}{% if comment.internal_only %} · staff only{% endif %}</span>
+                            </div>
+                            <p>{{ comment.text }}</p>
+                        </div>
+                    {% empty %}
+                        <p class="muted small">No comments yet.</p>
+                    {% endfor %}
+                </div>
+            </article>
         </div>
-        {% empty %}<p class="no-comments">No comments yet.</p>{% endfor %}
-      </div>
-    </div>
 
-    <div class="detail-section">
-      <h3>Description</h3>
-      <p>{{ report.description }}</p>
-    </div>
+        <aside class="side-panel">
+            <section class="panel">
+                <div class="panel-head"><h2>Report details</h2></div>
+                <div class="panel-body">
+                    <dl class="info-list">
+                        <div><dt>Status</dt><dd>{{ report.get_status_display }}</dd></div>
+                        <div><dt>Category</dt><dd>{{ report.get_category_display }}</dd></div>
+                        <div><dt>Priority</dt><dd>{{ report.get_priority_display }}</dd></div>
+                        <div><dt>Assigned officer</dt><dd>{{ report.assigned_to.username|default:"Not assigned" }}</dd></div>
+                        <div><dt>State</dt><dd>{{ report.get_state_display|default:"Not recorded" }}</dd></div>
+                    </dl>
+                </div>
+            </section>
 
-    <div class="detail-info-grid">
-      <div class="info-box"><span class="info-label">Category</span><strong>{{ report.get_category_display }}</strong></div>
-      <div class="info-box"><span class="info-label">Priority</span><strong>{{ report.get_priority_display }}</strong></div>
-      <div class="info-box"><span class="info-label">Status</span><strong>{{ report.get_status_display }}</strong></div>
-      <div class="info-box"><span class="info-label">AI-Routed Department</span><strong>{{ report.department|default:"Not assigned" }}</strong></div>
-      {% if report.get_state_display %}<div class="info-box"><span class="info-label">State</span><strong>{{ report.get_state_display }}</strong></div>{% endif %}
-      {% if report.address %}<div class="info-box"><span class="info-label">Location</span><strong>{{ report.address }}</strong></div>{% endif %}
-    </div>
+            {% if report.citizen == request.user and report.status == "reported" %}
+                <section class="panel">
+                    <div class="panel-head"><h2>Your actions</h2></div>
+                    <div class="panel-body stack">
+                        <a class="btn-secondary btn-sm" href="{% url 'edit_report' report.id %}">Edit report</a>
+                        <a class="btn-ghost btn-sm" style="color:var(--danger)" href="{% url 'delete_report' report.id %}">Delete report</a>
+                    </div>
+                </section>
+            {% endif %}
 
-    <div class="report-detail-footer"><span>Report ID: #{{ report.id }}</span><span>{{ report.created_at|date:'d M Y' }}</span></div>
-  </div>
+            {% if report.citizen == request.user and report.status == "resolved" %}
+                <section class="panel">
+                    <div class="panel-head"><h2>Was this fixed?</h2></div>
+                    <div class="panel-body">
+                        <p class="small muted">Confirming closes the loop. If the problem remains, reopen it and add a note.</p>
+                        <form method="post" action="{% url 'confirm_report' report.id %}" class="action-form">
+                            {% csrf_token %}
+                            <label class="form-label" for="rating">Rating</label>
+                            <select class="form-control" name="rating" id="rating">
+                                <option value="5">5 — Fixed well</option>
+                                <option value="4">4 — Fixed</option>
+                                <option value="3">3 — Partly fixed</option>
+                                <option value="2">2 — Barely addressed</option>
+                                <option value="1">1 — Not fixed</option>
+                            </select>
+                            <label class="form-label" for="feedback">Feedback (optional)</label>
+                            <input class="form-control" name="feedback" id="feedback" maxlength="1000" placeholder="What should staff know?">
+                            <button class="btn-primary btn-sm" type="submit">Confirm resolution</button>
+                        </form>
+                        <form method="post" action="{% url 'reopen_report' report.id %}" style="margin-top:8px">
+                            {% csrf_token %}
+                            <button class="btn-secondary btn-sm" type="submit">Reopen instead</button>
+                        </form>
+                    </div>
+                </section>
+            {% endif %}
+
+            {% if allowed_statuses or can_assign %}
+                <section class="panel">
+                    <div class="panel-head"><h2>Staff actions</h2></div>
+                    <div class="panel-body stack">
+                        {% if allowed_statuses %}
+                            <form method="post" action="{% url 'update_status' report.id %}" class="action-form">
+                                {% csrf_token %}
+                                <label class="form-label" for="statusSelect">Next status</label>
+                                <select class="form-control" name="status" id="statusSelect" required>
+                                    <option value="">Choose a valid transition…</option>
+                                    {% for option in allowed_statuses %}
+                                        <option value="{{ option.code }}">{{ option.label }}</option>
+                                    {% endfor %}
+                                </select>
+                                <label class="form-label" for="statusNote">Audit note</label>
+                                <input class="form-control" name="note" id="statusNote" maxlength="255" placeholder="What changed?">
+                                <button class="btn-primary btn-sm" type="submit">Update status</button>
+                            </form>
+                        {% else %}
+                            <p class="small muted">Your role cannot change this report's status yet.</p>
+                        {% endif %}
+
+                        {% if can_assign %}
+                            <form method="post" action="{% url 'assign_report' report.id %}" class="action-form">
+                                {% csrf_token %}
+                                <label class="form-label" for="officerSelect">Assign an officer</label>
+                                <select class="form-control" name="officer" id="officerSelect" required>
+                                    <option value="">Select an eligible officer…</option>
+                                    {% for officer in officers %}
+                                        <option value="{{ officer.id }}" {% if report.assigned_to_id == officer.id %}selected{% endif %}>
+                                            {{ officer.username }}{% if officer.profile.department %} · {{ officer.profile.department }}{% endif %}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                                {% if assign_note %}
+                                    <p class="assign-note">{{ assign_note }}</p>
+                                {% else %}
+                                    <p class="field-help">Only officers in this report's state and department are listed.</p>
+                                {% endif %}
+                                <button class="btn-secondary btn-sm" type="submit">Assign</button>
+                            </form>
+                            {% if not assign_note %}
+                                <button class="btn-ghost btn-sm" type="button" id="suggestAssignee" data-url="{% url 'suggest_assignee' report.id %}">Show least-loaded officers</button>
+                            {% endif %}
+                            <div id="suggestOut" class="small muted"></div>
+                        {% endif %}
+                    </div>
+                </section>
+            {% endif %}
+
+            <section class="panel">
+                <div class="panel-body">
+                    <p class="small muted" style="margin:0">Report #{{ report.id }} · exact coordinates and contact details are restricted to the reporter and authorised staff.</p>
+                </div>
+            </section>
+        </aside>
+    </div>
 </div>
-
-<script>
-(function () {
-  var ba = document.getElementById("baSlider");
-  if (ba) { var r = ba.querySelector("input"), a = ba.querySelector(".after"); r.addEventListener("input", function () { a.style.width = r.value + "%"; }); }
-  var sb = document.getElementById("suggestBtn");
-  if (sb) sb.addEventListener("click", async function () {
-    var o = document.getElementById("suggestOut"); o.innerHTML = "<p class='typing'>Finding least-loaded officer</p>";
-    try { var res = await fetch("{% url 'suggest_assignee' report.id %}"); var d = await res.json();
-      o.innerHTML = d.officers.length ? d.officers.map(function (x) { return "<span class='chip'>#" + x.id + " " + x.username + " (load " + x.load + ")</span>"; }).join(" ") : "No officers found.";
-    } catch (e) { o.textContent = "Could not load suggestions."; }
-  });
-  var share = document.getElementById("shareBtn");
-  if (share) share.addEventListener("click", function () {
-    var url = window.location.href; document.getElementById("shareLink").textContent = url;
-    document.getElementById("qrImg").src = "https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=" + encodeURIComponent(url);
-    var b = document.getElementById("qrBox"); b.style.display = b.style.display === "none" ? "block" : "none";
-    if (navigator.clipboard) navigator.clipboard.writeText(url);
-  });
-  var vb = document.getElementById("voteBtn");
-  if (vb) vb.addEventListener("click", function () { vb.style.transform = "scale(1.15)"; setTimeout(function () { vb.style.transform = ""; }, 200); });
-})();
-</script>
-
 {% endblock %}

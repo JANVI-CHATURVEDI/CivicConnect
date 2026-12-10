@@ -1,421 +1,180 @@
 {% extends 'base.html' %}
 {% load static %}
+{% block title %}Operations dashboard — CivicConnect{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'dashboard_extra.css' %}">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 {% endblock %}
 
 {% block content %}
-
-<div class="dashboard-page">
-
-
-    <div class="dashboard-header anim-fade-up">
-        <p class="eyebrow">
-            {% if profile.role == "superadmin" %}NATIONAL CONSOLE{% else %}STATE CONSOLE{% endif %}
-        </p>
-        <h1>Operations Dashboard</h1>
-        <p class="dashboard-scope">
-            {% if profile.role == "superadmin" %}
-                Viewing reports across all states.
-            {% else %}
-                Viewing reports for <strong>{{ profile.get_state_display }}</strong> only.
-            {% endif %}
-            <a href="{% url 'analytics' %}" class="detect-btn" style="margin-left:12px;">View Analytics →</a>
-        </p>
+<div class="shell page">
+    <div class="dash-head">
+        <div>
+            <span class="eyebrow">{% if profile.role == 'superadmin' %}National operations{% else %}State operations{% endif %}</span>
+            <h1>Work queue</h1>
+            <p>
+                {% if profile.role == 'superadmin' %}
+                    All states. Review, assign and resolve reports.
+                {% else %}
+                    Scoped to {{ profile.get_state_display|default:"your state" }}{% if profile.department %} · {{ profile.department }}{% endif %}.
+                {% endif %}
+            </p>
+        </div>
+        <div class="cluster">
+            <a class="btn-secondary btn-sm" href="{% url 'analytics' %}">Analytics</a>
+            <a class="btn-secondary btn-sm" href="{% url 'export_csv' %}?{{ request.GET.urlencode }}">Export CSV</a>
+        </div>
     </div>
 
-    {% if escalated_count > 0 or needs_review_count > 0 %}
-    <div class="dashboard-alert-row anim-fade-up">
-        {% if escalated_count > 0 %}
-        <div class="dashboard-alert escalated">
-            Escalated — {{ escalated_count }} high-priority report{{ escalated_count|pluralize }} unresolved for over {{ escalation_hours }}h
-        </div>
+    <div class="stat-grid">
+        <div class="stat"><span class="stat-label">In scope</span><strong class="stat-value">{{ stats.total }}</strong><span class="stat-detail">Reports visible to you</span></div>
+        <div class="stat"><span class="stat-label">Awaiting action</span><strong class="stat-value">{{ stats.reported }}</strong><span class="stat-detail">Status: reported</span></div>
+        <div class="stat"><span class="stat-label">In progress</span><strong class="stat-value">{{ stats.progress }}</strong><span class="stat-detail">Status: in progress</span></div>
+        <div class="stat"><span class="stat-label">Resolved</span><strong class="stat-value">{{ stats.resolved }}</strong><span class="stat-detail">Resolved or confirmed</span></div>
+    </div>
+
+    <div class="alert-strip">
+        {% if overdue_count %}<span class="alert-item danger">{{ overdue_count }} report{{ overdue_count|pluralize }} past the SLA target</span>{% endif %}
+        {% if needs_review_count %}<span class="alert-item">{{ needs_review_count }} report{{ needs_review_count|pluralize }} flagged for triage review</span>{% endif %}
+        {% if escalated_count %}<span class="alert-item danger">Escalated: {{ escalated_count }} high-priority report{{ escalated_count|pluralize }} unresolved for over {{ escalation_hours }}h</span>{% endif %}
+    </div>
+
+    <div class="briefing">
+        <strong>Last 24 hours</strong>
+        <span>{{ briefing.new_24h }} new</span>
+        <span>·</span>
+        <span>{{ briefing.critical_open }} critical open</span>
+        <span>·</span>
+        <span>{{ briefing.overdue }} overdue</span>
+        {% if briefing.hotspots %}
+            <span>· Most reported states this week:</span>
+            {% for spot in briefing.hotspots %}<span class="tag">{{ spot.state|upper }} · {{ spot.c }}</span>{% endfor %}
         {% endif %}
-        {% if needs_review_count > 0 %}
-        <div class="dashboard-alert review">
-            Review — {{ needs_review_count }} report{{ needs_review_count|pluralize }} flagged by AI for review
-        </div>
-        {% endif %}
-    </div>
-    {% endif %}
-
-    <!-- AI Daily Briefing -->
-    <div class="card briefing-card anim-fade-up reveal" style="padding:16px;margin:14px 0;">
-        <strong>AI Daily Briefing</strong>
-        <span style="color:var(--cc-muted);">· {{ briefing.new_24h }} new in 24h · {{ briefing.critical_open }} critical open · {{ briefing.overdue }} overdue</span>
-        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-            {% for h in briefing.hotspots %}<span class="chip high">{{ h.state }}: {{ h.c }} reports</span>{% empty %}<span class="chip">No hotspots this week</span>{% endfor %}
-        </div>
     </div>
 
-    <div class="dash-views anim-fade-up">
-        <div class="segmented" role="tablist" aria-label="Dashboard view">
-            <button class="btn seg-btn seg-active" id="viewTableBtn" type="button">Table view</button>
-            <button class="btn seg-btn" id="viewKanbanBtn" type="button">Kanban view</button>
-            <button class="btn seg-btn" id="heatBtn" type="button">Heat overlay</button>
-        </div>
-        <span class="dash-tip">Tip: press Ctrl+K for quick search · drag cards to change status</span>
-    </div>
-    <div class="dashboard-stats">
-
-        <div class="dashboard-stat-card card-hover anim-fade-up anim-delay-1">
-            <span class="dashboard-stat-value">{{ stats.0 }}</span>
-            <span class="dashboard-stat-label">Total Reports</span>
-        </div>
-
-        <div class="dashboard-stat-card card-hover stat-reported anim-fade-up anim-delay-2">
-            <span class="dashboard-stat-value">{{ stats.1 }}</span>
-            <span class="dashboard-stat-label">Reported</span>
-        </div>
-
-        <div class="dashboard-stat-card card-hover stat-progress anim-fade-up anim-delay-3">
-            <span class="dashboard-stat-value">{{ stats.2 }}</span>
-            <span class="dashboard-stat-label">In Progress</span>
-        </div>
-
-        <div class="dashboard-stat-card card-hover stat-resolved anim-fade-up anim-delay-4">
-            <span class="dashboard-stat-value">{{ stats.3 }}</span>
-            <span class="dashboard-stat-label">Resolved</span>
-        </div>
-
-    </div>
-
-    <div id="dashboardMap" class="dashboard-map anim-fade-up"></div>
-
-    <!-- Filters + actions in one command bar -->
-    <div class="dash-toolbar anim-fade-up">
-    <form class="filters" method="get">
-
-        <div class="filter-group">
-            <svg class="icon-svg filter-icon" viewBox="0 0 24 24" width="15" height="15"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search by title..."
-                class="dashboard-search-input" onchange="this.form.submit()">
-        </div>
-
-        {% if profile.role == "superadmin" %}
-        <div class="filter-group">
-            <select name="state" onchange="this.form.submit()">
+    <form class="filter-bar" method="get" aria-label="Filter reports">
+        <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search title, description or address" aria-label="Search reports">
+        {% if profile.role == 'superadmin' %}
+            <select name="state" aria-label="State">
                 <option value="">All states</option>
-                {% for k,v in states %}
-                <option value="{{ k }}" {% if request.GET.state == k %}selected{% endif %}>{{ v }}</option>
-                {% endfor %}
+                {% for code, label in states %}<option value="{{ code }}" {% if request.GET.state == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
-        </div>
         {% endif %}
-
-        <div class="filter-group">
-            <svg class="icon-svg filter-icon" viewBox="0 0 24 24" width="15" height="15"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-
-            <select name="category" onchange="this.form.submit()">
-                <option value="">All categories</option>
-                {% for k,v in categories %}
-                <option value="{{ k }}" {% if request.GET.category == k %}selected{% endif %}>{{ v }}</option>
-                {% endfor %}
-            </select>
+        <select name="category" aria-label="Category">
+            <option value="">All categories</option>
+            {% for code, label in categories %}<option value="{{ code }}" {% if request.GET.category == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            {% for code, label in statuses %}<option value="{{ code }}" {% if request.GET.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="priority" aria-label="Priority">
+            <option value="">All priorities</option>
+            <option value="low" {% if request.GET.priority == 'low' %}selected{% endif %}>Low</option>
+            <option value="medium" {% if request.GET.priority == 'medium' %}selected{% endif %}>Medium</option>
+            <option value="high" {% if request.GET.priority == 'high' %}selected{% endif %}>High</option>
+            <option value="critical" {% if request.GET.priority == 'critical' %}selected{% endif %}>Critical</option>
+        </select>
+        <div class="filter-actions">
+            <button class="btn-primary btn-sm" type="submit">Apply</button>
+            <a class="btn-ghost btn-sm" href="{% url 'dashboard' %}">Reset</a>
         </div>
-
-        <div class="filter-group">
-            <select name="status" onchange="this.form.submit()">
-                <option value="">All statuses</option>
-                <option value="reported" {% if request.GET.status == "reported" %}selected{% endif %}>Reported</option>
-                <option value="progress" {% if request.GET.status == "progress" %}selected{% endif %}>In Progress</option>
-                <option value="resolved" {% if request.GET.status == "resolved" %}selected{% endif %}>Resolved</option>
-            </select>
-        </div>
-
-        <div class="filter-group">
-            <select name="priority" onchange="this.form.submit()">
-                <option value="">All priorities</option>
-                <option value="low" {% if request.GET.priority == "low" %}selected{% endif %}>Low</option>
-                <option value="medium" {% if request.GET.priority == "medium" %}selected{% endif %}>Medium</option>
-                <option value="high" {% if request.GET.priority == "high" %}selected{% endif %}>High</option>
-            </select>
-        </div>
-
     </form>
 
-    <div class="dash-actions">
-        <a class="btn btn-secondary" href="{% url 'export_csv' %}?{{ request.GET.urlencode }}">Export CSV</a>
-        <button class="btn btn-secondary" id="saveFilterBtn" type="button">Save current filters</button>
-        <span id="savedFilters" style="display:flex;gap:6px;flex-wrap:wrap;"></span>
+    <div class="pulse-grid" style="margin-bottom:20px">
+        <div>
+            <div id="dashboardMap" class="pulse-map" style="height:340px" data-url="{% url 'dashboard_map_data' %}" aria-label="Map of reports in your scope"></div>
+            <div class="map-status">Map points use status colour. Exact coordinates are visible only to staff with access.</div>
+        </div>
+        <div class="panel">
+            <div class="panel-head"><h2>Queue snapshot</h2></div>
+            <div class="panel-body">
+                <dl class="info-list">
+                    <div><dt>Flagged for review</dt><dd>{{ stats.review }}</dd></div>
+                    <div><dt>Past SLA target</dt><dd>{{ stats.overdue }}</dd></div>
+                    <div><dt>Escalation threshold</dt><dd>{{ escalation_hours }} hours</dd></div>
+                </dl>
+                <p class="field-help" style="margin-top:14px">Open a report for the full audit trail and permitted status transitions. Bulk actions apply the same server-side rules as individual updates.</p>
+            </div>
+        </div>
     </div>
-    </div>
 
-
-    <!-- Reports Table -->
-    <div class="dashboard-table-wrap anim-fade-up">
-
-        <form method="post" action="{% url 'bulk_update' %}" id="bulkForm">
+    <form method="post" action="{% url 'bulk_update' %}" id="bulkForm">
         {% csrf_token %}
         <div class="bulk-bar" id="bulkBar" hidden>
             <strong id="bulkCount">0 selected</strong>
-            <span class="bulk-spacer"></span>
-            <select name="action" class="status-select" aria-label="Bulk action">
-                <option value="">Bulk action…</option>
+            <select name="action" aria-label="Bulk action" required>
+                <option value="">Choose an action…</option>
                 <option value="status:acknowledged">Mark acknowledged</option>
                 <option value="status:progress">Mark in progress</option>
                 <option value="status:resolved">Mark resolved</option>
-                <option value="priority:low">Priority: Low</option>
-                <option value="priority:medium">Priority: Medium</option>
-                <option value="priority:high">Priority: High</option>
-                <option value="priority:critical">Priority: Critical</option>
+                <option value="priority:medium">Priority: medium</option>
+                <option value="priority:high">Priority: high</option>
+                <option value="priority:critical">Priority: critical</option>
             </select>
-            <button class="btn btn-secondary" type="submit">Apply to selected</button>
+            <button class="btn-primary btn-sm" type="submit">Apply to selected</button>
         </div>
-        <table class="dashboard-table">
 
-            <tr>
-                <th><input type="checkbox" id="checkAll" aria-label="Select all"></th>
-                <th>ID</th>
-                <th>Issue</th>
-                <th>Category</th>
-                {% if profile.role == "superadmin" %}<th>State</th>{% endif %}
-                <th>AI Department</th>
-                <th>Priority</th>
-                <th>Status</th>
-                <th>Date</th>
-                <th>Location</th>
-                <th>Upvotes</th>
-            </tr>
-
-            {% for x in reports %}
-
-            <tr>
-
-                <td><input type="checkbox" name="ids" value="{{ x.id }}" class="rowcheck" aria-label="Select report {{ x.id }}"></td>
-                <td class="dashboard-id">#{{ x.id }}</td>
-
-                <td>
-                    <div class="issue-cell">
-                    {% if x.image_thumb %}<img src="{{ x.image_thumb.url }}" alt="" loading="lazy" class="row-thumb">{% elif x.image %}<img src="{{ x.image.url }}" alt="" loading="lazy" class="row-thumb">{% endif %}
-                    <div class="issue-text">
-                    <a href="{% url 'detail' x.id %}" class="dashboard-report-link" title="Open full details">
-                        {{ x.title }}
-                    </a>
-                    {% if x.duplicate_of %}
-                    <span class="dup-badge" title="AI flagged this as similar to report #{{ x.duplicate_of.id }}">
-                        Possible duplicate of #{{ x.duplicate_of.id }}
-                    </span>
-                    {% endif %}
-                    {% if x.needs_review %}
-                    <span class="review-badge" title="AI flagged this: {{ x.flag_reason }}">Needs Review</span>
-                    {% endif %}
-                    {% if x.status == "reported" and x.created_at < escalation_cutoff %}{% if x.priority == "high" or x.priority == "critical" %}
-                    <span class="escalated-badge">Escalated</span>
-                    {% endif %}{% endif %}
-                    </div>
-                    </div>
-                </td>
-
-                <td>{{ x.get_category_display }}</td>
-
-                {% if profile.role == "superadmin" %}<td>{{ x.get_state_display|default:"—" }}</td>{% endif %}
-
-                <td><span class="dept-tag" title="{{ x.department }}">{{ x.department|default:"—" }}</span></td>
-
-                <td>
-                    <span class="priority-tag priority-{{ x.priority }}">{{ x.get_priority_display }}</span>
-                    {% if x.ai_priority_suggested and x.ai_priority_suggested != x.priority %}
-                    <span class="ai-hint" title="AI originally suggested this priority">
-                        AI ({{ x.ai_source|default:"rules" }}): {{ x.get_ai_priority_suggested_display }}
-                    </span>
-                    {% endif %}
-                </td>
-
-                <td>
-
-                    <form method="post" action="{% url 'update_status' x.id %}" class="status-form">
-
-                        {% csrf_token %}
-
-                        <select name="status" onchange="this.form.submit()" class="status-select {{ x.status }}">
-                            <option value="reported" {% if x.status == "reported" %}selected{% endif %}>Reported</option>
-                            <option value="progress" {% if x.status == "progress" %}selected{% endif %}>In Progress</option>
-                            <option value="resolved" {% if x.status == "resolved" %}selected{% endif %}>Resolved</option>
-                        </select>
-
-                    </form>
-
-                </td>
-
-                <td>{{ x.created_at|date:"d M Y" }}</td>
-                <td>{{ x.address|truncatechars:28|default:"—" }}</td>
-                <td>{{ x.vote_count }}</td>
-
-            </tr>
-
-            {% empty %}
-
-            <tr>
-                <td colspan="11" class="no-results">
-                    <div class="no-results-content">
-                        <svg class="icon-svg" viewBox="0 0 24 24" width="32" height="32"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                        <strong>No issues found</strong>
-                        <span>There are no reports matching the selected filter.</span>
-                    </div>
-                </td>
-            </tr>
-
-            {% endfor %}
-
-        </table>
-
-        </form>
-
-    </div>
-
-    <!-- Kanban board -->
-    <div class="kanban" id="kanban" style="display:none;">
-        <div class="kcol" data-status="reported"><h4>Reported</h4>{% for x in reports %}{% if x.status == "reported" %}<div class="kcard {{ x.priority }}" draggable="true" data-id="{{ x.id }}"><strong>#{{ x.id }}</strong> {{ x.title|truncatechars:60 }}<br><small>{{ x.get_priority_display }} · {{ x.vote_count }} votes</small></div>{% endif %}{% endfor %}</div>
-        <div class="kcol" data-status="progress"><h4>In Progress</h4>{% for x in reports %}{% if x.status == "progress" %}<div class="kcard {{ x.priority }}" draggable="true" data-id="{{ x.id }}"><strong>#{{ x.id }}</strong> {{ x.title|truncatechars:60 }}<br><small>{{ x.get_priority_display }} · {{ x.vote_count }} votes</small></div>{% endif %}{% endfor %}</div>
-        <div class="kcol" data-status="resolved"><h4>Resolved</h4>{% for x in reports %}{% if x.status == "resolved" or x.status == "confirmed" %}<div class="kcard {{ x.priority }}" draggable="true" data-id="{{ x.id }}"><strong>#{{ x.id }}</strong> {{ x.title|truncatechars:60 }}<br><small>{{ x.get_priority_display }} · {{ x.vote_count }} votes</small></div>{% endif %}{% endfor %}</div>
-    </div>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th><input type="checkbox" id="checkAll" aria-label="Select all reports on this page"></th>
+                        <th>Report</th>
+                        <th>Priority</th>
+                        <th>Status</th>
+                        <th>Assigned</th>
+                        <th>State</th>
+                        <th>Filed</th>
+                        <th>Next step</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for report in reports %}
+                        <tr>
+                            <td><input type="checkbox" name="ids" value="{{ report.id }}" class="rowcheck" aria-label="Select report {{ report.id }}"></td>
+                            <td class="cell-issue">
+                                <div class="issue-cell">
+                                    {% if report.image_thumb %}<img class="row-thumb" src="{{ report.image_thumb.url }}" alt="" loading="lazy">{% elif report.image %}<img class="row-thumb" src="{{ report.image.url }}" alt="" loading="lazy">{% endif %}
+                                    <div class="issue-copy">
+                                        <a class="issue-link" href="{% url 'detail' report.id %}">#{{ report.id }} · {{ report.title|truncatechars:58 }}</a>
+                                        <span class="small muted">{{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:36 }}{% endif %}</span>
+                                        {% if report.needs_review or report.duplicate_of %}
+                                            <span class="issue-flags">
+                                                {% if report.needs_review %}<span class="tag">Review</span>{% endif %}
+                                                {% if report.duplicate_of %}<span class="tag">Possible duplicate</span>{% endif %}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            <td><span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }}</span>{% if report.is_overdue %}<br><span class="small" style="color:var(--danger)">SLA overdue</span>{% endif %}</td>
+                            <td><span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span></td>
+                            <td>{{ report.assigned_to.username|default:"—" }}</td>
+                            <td>{{ report.get_state_display|default:"—" }}</td>
+                            <td>{{ report.created_at|date:"d M" }}</td>
+                            <td>
+                                <a class="btn-ghost btn-sm" href="{% url 'detail' report.id %}">Open</a>
+                                {% if report.transition_choices %}<span class="small muted">{{ report.transition_choices.0.label }}</span>{% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr><td colspan="8"><div class="empty-state"><h3>No reports match these filters</h3><p>Clear the filters or widen the date/category scope.</p></div></td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </form>
 
     {% if page_obj.has_other_pages %}
-    <div style="margin:12px 0;">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">← Prev</a>{% endif %} {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Next →</a>{% endif %}</div>
+        <nav class="pagination" aria-label="Report pages">
+            {% if page_obj.has_previous %}<a href="{% querystring page=page_obj.previous_page_number %}">Previous</a>{% endif %}
+            <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}<a href="{% querystring page=page_obj.next_page_number %}">Next</a>{% endif %}
+        </nav>
     {% endif %}
-
 </div>
+{% endblock %}
 
+{% block extra_js %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-<script>
-(function () {
-    var ca = document.getElementById("checkAll");
-    var bulkBar = document.getElementById("bulkBar"), bulkCount = document.getElementById("bulkCount");
-    function refreshBulk() {
-        var n = document.querySelectorAll(".rowcheck:checked").length;
-        if (bulkBar) bulkBar.hidden = (n === 0);
-        if (bulkCount) bulkCount.textContent = n + (n === 1 ? " selected" : " selected");
-    }
-    if (ca) ca.addEventListener("change", function () {
-        document.querySelectorAll(".rowcheck").forEach(function (c) { c.checked = ca.checked; });
-        refreshBulk();
-    });
-    document.querySelectorAll(".rowcheck").forEach(function (c) { c.addEventListener("change", refreshBulk); });
-    /* saved filters in localStorage */
-    var KEY = "cc-saved-filters";
-    function get() { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } }
-    function render() {
-        var box = document.getElementById("savedFilters"); if (!box) return;
-        box.innerHTML = "";
-        get().forEach(function (f, i) {
-            var b = document.createElement("button");
-            b.className = "chip"; b.type = "button"; b.textContent = f.name;
-            b.addEventListener("click", function () { window.location.search = f.qs; });
-            b.title = "Apply · double-click to delete";
-            b.addEventListener("dblclick", function () { var a = get(); a.splice(i, 1); localStorage.setItem(KEY, JSON.stringify(a)); render(); });
-            box.appendChild(b);
-        });
-    }
-    var sv = document.getElementById("saveFilterBtn");
-    if (sv) sv.addEventListener("click", function () {
-        var qs = window.location.search.replace(/^\?/, "");
-        if (!qs) return;
-        var name = prompt("Name this filter:", qs.slice(0, 40));
-        if (!name) return;
-        var a = get(); a.push({ name: name, qs: qs });
-        localStorage.setItem(KEY, JSON.stringify(a)); render();
-    });
-    render();
-})();
-(function () {
-    var t = document.getElementById("viewTableBtn"), k = document.getElementById("viewKanbanBtn");
-    var table = document.querySelector(".dashboard-table-wrap"), board = document.getElementById("kanban");
-    if (t && k) {
-        t.addEventListener("click", function () { table.style.display = ""; board.style.display = "none"; t.classList.add("seg-active"); k.classList.remove("seg-active"); });
-        k.addEventListener("click", function () { table.style.display = "none"; board.style.display = ""; k.classList.add("seg-active"); t.classList.remove("seg-active"); });
-    }
-    function csrf() { var m = document.cookie.match(/csrftoken=([^;]+)/); return m ? m[1] : ""; }
-    document.querySelectorAll(".kcard").forEach(function (card) {
-        card.addEventListener("dragstart", function (e) { card.classList.add("dragging"); e.dataTransfer.setData("text/plain", card.dataset.id); });
-        card.addEventListener("dragend", function () { card.classList.remove("dragging"); });
-    });
-    document.querySelectorAll(".kcol").forEach(function (col) {
-        col.addEventListener("dragover", function (e) { e.preventDefault(); });
-        col.addEventListener("drop", async function (e) {
-            e.preventDefault();
-            var id = e.dataTransfer.getData("text/plain");
-            var fd = new FormData(); fd.append("status", col.dataset.status);
-            try {
-                await fetch("/reports/" + id + "/status/", { method: "POST", headers: { "X-CSRFToken": csrf() }, body: fd });
-                location.reload();
-            } catch (err) { alert("Status update failed"); }
-        });
-    });
-})();
-</script>
-<script>
-(async function () {
-    const mapEl = document.getElementById("dashboardMap");
-    const map = L.map(mapEl).setView([22.9734, 78.6569], 5);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-        attribution: "Esri, HERE, Garmin, OpenStreetMap contributors",
-        maxZoom: 19,
-    }).addTo(map);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 19,
-    }).addTo(map);
-
-    const priorityColors = { low: "#16c7b7", medium: "#f59e0b", high: "#dc2626" };
-    const priorityWeight = { low: 0.4, medium: 0.7, high: 1.0, critical: 1.0 };
-    let heat = null;
-
-    try {
-        const params = new URLSearchParams(window.location.search);
-        const response = await fetch(`/dashboard/map-data/?${params.toString()}`);
-        const data = await response.json();
-
-        heat = L.heatLayer(
-            data.reports.map(r => [r.lat, r.lng, priorityWeight[r.priority] || 0.5]),
-            { radius: 28, blur: 22, maxZoom: 12 }
-        );
-        const hb = document.getElementById("heatBtn");
-        if (hb) hb.addEventListener("click", function () {
-            if (map.hasLayer(heat)) { map.removeLayer(heat); hb.textContent = "Heat overlay"; }
-            else { heat.addTo(map); hb.textContent = "Hide heat"; }
-        });
-
-        data.reports.forEach(function (rep) {
-            const marker = L.circleMarker([rep.lat, rep.lng], {
-                radius: 8,
-                color: priorityColors[rep.priority] || "#2563eb",
-                fillColor: priorityColors[rep.priority] || "#2563eb",
-                fillOpacity: 0.75,
-                weight: 2,
-            }).addTo(map);
-            marker.bindPopup(
-                `<strong>#${rep.id} ${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}<br><a href="/reports/${rep.id}/">Open full details →</a>`
-            );
-        });
-
-        if (data.reports.length > 0) {
-            const bounds = data.reports.map(r => [r.lat, r.lng]);
-            map.fitBounds(bounds, { padding: [30, 30], maxZoom: 10 });
-        }
-    } catch (error) {
-        console.error("Map data error:", error);
-    }
-})();
-</script>
-<script>
-/* dashboard stat count-up on first load only */
-(function () {
-    function animate(el) {
-        var target = parseInt((el.textContent || "").replace(/[^0-9]/g, ""), 10);
-        if (isNaN(target)) return;
-        var t0 = null;
-        function step(t) {
-            if (!t0) t0 = t;
-            var p = Math.min(1, (t - t0) / 900);
-            el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
-            if (p < 1) requestAnimationFrame(step);
-        }
-        requestAnimationFrame(step);
-    }
-    document.querySelectorAll(".dashboard-stat-value").forEach(animate);
-})();
-</script>
-
 {% endblock %}

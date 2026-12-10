@@ -2,23 +2,25 @@ from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
-from .constants import STATES
+from .constants import DEPARTMENTS, STATES
 from .models import Report
 
 
 class ReportForm(forms.ModelForm):
     other_issue = forms.CharField(
         required=False,
+        max_length=1200,
         widget=forms.Textarea(attrs={"rows": 3}),
         label="Describe your issue",
     )
 
     description = forms.CharField(
         required=False,
-        widget=forms.Textarea(attrs={"rows": 4}),
+        max_length=4000,
+        widget=forms.Textarea(attrs={"rows": 5}),
     )
 
-    state = forms.ChoiceField(choices=[("", "— Select State —"), *list(STATES)])
+    state = forms.ChoiceField(choices=[("", "Select a state"), *list(STATES)])
 
     class Meta:
         model = Report
@@ -36,20 +38,38 @@ class ReportForm(forms.ModelForm):
         widgets = {
             "latitude": forms.HiddenInput(),
             "longitude": forms.HiddenInput(),
+            "title": forms.TextInput(
+                attrs={"placeholder": "e.g. Deep pothole outside the school gate", "maxlength": 160}
+            ),
+            "address": forms.TextInput(attrs={"placeholder": "Nearest landmark or street"}),
         }
+
+    def clean_title(self):
+        title = (self.cleaned_data.get("title") or "").strip()
+        if len(title) < 4:
+            raise forms.ValidationError("Give the issue a short, specific title.")
+        return title
 
     def clean(self):
         cleaned_data = super().clean()
         category = cleaned_data.get("category")
-        other_issue = cleaned_data.get("other_issue", "").strip()
-        description = cleaned_data.get("description", "").strip()
+        other_issue = (cleaned_data.get("other_issue") or "").strip()
+        description = (cleaned_data.get("description") or "").strip()
+        latitude = cleaned_data.get("latitude")
+        longitude = cleaned_data.get("longitude")
 
         if category == "other" and not description and not other_issue:
-            self.add_error(
-                "description",
-                "Please describe the issue, or use the box under 'Other Issue'.",
-            )
+            self.add_error("description", "Describe the issue so the right team can act on it.")
 
+        if (latitude is None) != (longitude is None):
+            self.add_error("latitude", "Choose a location on the map or leave both coordinates empty.")
+        if latitude is not None and not (-90 <= float(latitude) <= 90):
+            self.add_error("latitude", "Latitude is out of range.")
+        if longitude is not None and not (-180 <= float(longitude) <= 180):
+            self.add_error("longitude", "Longitude is out of range.")
+
+        cleaned_data["description"] = description
+        cleaned_data["other_issue"] = other_issue
         return cleaned_data
 
 
@@ -79,8 +99,8 @@ class CreateAdminForm(UserCreationForm):
     role = forms.ChoiceField(
         choices=[("officer", "Field Officer"), ("admin", "State Admin"), ("superadmin", "Super Admin")]
     )
-    state = forms.ChoiceField(choices=[("", "— Select State —"), *list(STATES)], required=False)
-    department = forms.CharField(required=False)
+    state = forms.ChoiceField(choices=[("", "Select a state"), *list(STATES)], required=False)
+    department = forms.ChoiceField(choices=DEPARTMENTS, required=False)
 
     class Meta:
         model = User
@@ -94,6 +114,40 @@ class CreateAdminForm(UserCreationForm):
 
     def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data.get("role") in ("admin", "officer") and not cleaned_data.get("state"):
-            self.add_error("state", "Select a state.")
+        role = cleaned_data.get("role")
+        state = cleaned_data.get("state")
+        department = (cleaned_data.get("department") or "").strip()
+        if role in ("admin", "officer") and not state:
+            self.add_error("state", "Select a state for this role.")
+        if role == "officer" and not department:
+            self.add_error("department", "Field officers need a department so assignments stay in scope.")
+        if role == "superadmin":
+            cleaned_data["state"] = ""
+            cleaned_data["department"] = ""
+        cleaned_data["department"] = department
+        return cleaned_data
+
+
+class EditAdminForm(forms.Form):
+    """Edit an existing staff member's role and scope, without passwords."""
+
+    role = forms.ChoiceField(
+        choices=[("officer", "Field Officer"), ("admin", "State Admin"), ("superadmin", "Super Admin")]
+    )
+    state = forms.ChoiceField(choices=[("", "Select a state"), *list(STATES)], required=False)
+    department = forms.ChoiceField(choices=DEPARTMENTS, required=False)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        role = cleaned_data.get("role")
+        state = cleaned_data.get("state")
+        department = (cleaned_data.get("department") or "").strip()
+        if role in ("admin", "officer") and not state:
+            self.add_error("state", "Select a state for this role.")
+        if role == "officer" and not department:
+            self.add_error("department", "Field officers need a department so assignments stay in scope.")
+        if role == "superadmin":
+            cleaned_data["state"] = ""
+            cleaned_data["department"] = ""
+        cleaned_data["department"] = department
         return cleaned_data

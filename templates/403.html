@@ -1,11 +1,12 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% block title %}Access denied — CivicConnect{% endblock %}
 {% block content %}
-<div class="error-page">
-  <div class="error-card anim-scale-in">
-    <p class="error-code">403</p>
-    <h1>Access restricted</h1>
-    <p class="error-msg">You do not have permission to view this page. If you believe this is an error, contact your administrator.</p>
-    <a class="btn-primary" href="/">Return home</a>
-  </div>
+<div class="shell error-page">
+    <div>
+        <span class="error-code">403 · Forbidden</span>
+        <h1>You don't have access to that.</h1>
+        <p class="muted">This page is limited to a role, state, department, or reporter. If you believe this is a mistake, contact a state administrator.</p>
+        <div class="cluster" style="justify-content:center"><a class="btn-primary" href="{% url 'home' %}">Go home</a><a class="btn-secondary" href="{% url 'mine' %}">My reports</a></div>
+    </div>
 </div>
 {% endblock %}

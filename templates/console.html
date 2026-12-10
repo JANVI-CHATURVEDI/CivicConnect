@@ -1,36 +1,82 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% block title %}National console — CivicConnect{% endblock %}
 {% block content %}
-<div class="dashboard-page">
-  <div class="dashboard-header anim-fade-up">
-    <p class="eyebrow">NATIONAL CONSOLE</p>
-    <h1>Super Admin Console</h1>
-    <p class="dashboard-scope">Per-state performance, AI system health, work queue and audit trail.</p>
-  </div>
+<div class="shell page">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">Super admin</span>
+            <h1>National console</h1>
+            <p>System-wide queue health, state-level service counts, automated-analysis provenance, and the latest audit events.</p>
+        </div>
+        <a class="btn-secondary" href="{% url 'manage_admins' %}">Manage staff</a>
+    </div>
 
-  <div class="dashboard-stats">
-    <div class="dashboard-stat-card"><span class="dashboard-stat-value">{{ queue.reported }}</span><span class="dashboard-stat-label">Awaiting triage</span></div>
-    <div class="dashboard-stat-card"><span class="dashboard-stat-value">{{ queue.active }}</span><span class="dashboard-stat-label">In active work</span></div>
-    <div class="dashboard-stat-card"><span class="dashboard-stat-value">{{ queue.reopened }}</span><span class="dashboard-stat-label">Reopened</span></div>
-    <div class="dashboard-stat-card"><span class="dashboard-stat-value">{{ queue.needs_review }}</span><span class="dashboard-stat-label">Needs AI review</span></div>
-    <div class="dashboard-stat-card"><span class="dashboard-stat-value">{{ ai.gemini|default:0 }}/{{ ai.total|default:0 }}</span><span class="dashboard-stat-label">Via Gemini / total AI</span></div>
-    <div class="dashboard-stat-card"><span class="dashboard-stat-value">{{ ai.avg_ms|default:0 }}ms</span><span class="dashboard-stat-label">Avg AI latency</span></div>
-  </div>
+    <div class="stat-grid">
+        <div class="stat"><span class="stat-label">Awaiting triage</span><strong class="stat-value">{{ queue.reported }}</strong><span class="stat-detail">Status: reported</span></div>
+        <div class="stat"><span class="stat-label">Active work</span><strong class="stat-value">{{ queue.active }}</strong><span class="stat-detail">Acknowledged, assigned, in progress</span></div>
+        <div class="stat"><span class="stat-label">Reopened</span><strong class="stat-value">{{ queue.reopened }}</strong><span class="stat-detail">Resident disputed a resolution</span></div>
+        <div class="stat"><span class="stat-label">Needs review</span><strong class="stat-value">{{ queue.needs_review }}</strong><span class="stat-detail">Flagged by automated triage</span></div>
+    </div>
 
-  <h2 style="margin-top:24px;">State leaderboard</h2>
-  <div class="dashboard-table-wrap"><table class="dashboard-table">
-    <tr><th>State</th><th>Total</th><th>Resolved</th><th>Avg resolve (h)</th><th>SLA compliance</th><th>Avg rating</th><th>Open</th></tr>
-    {% for x in rows %}
-    <tr><td><strong>{{ x.state }}</strong></td><td>{{ x.total }}</td><td>{{ x.resolved }}</td>
-      <td>{{ x.avg_h|default:"—" }}</td><td>{{ x.sla_ok }}%</td><td>{{ x.avg_rating|default:"—" }}</td><td>{{ x.open }}</td></tr>
-    {% empty %}<tr><td colspan="7">No state data yet.</td></tr>{% endfor %}
-  </table></div>
+    <div class="split" style="margin-top:20px">
+        <div class="stack">
+            <section class="panel">
+                <div class="panel-head"><h2>State leaderboard</h2><span class="small muted">Ordered by SLA compliance, then resolutions</span></div>
+                <div class="table-wrap" style="border:0">
+                    <table class="data-table">
+                        <thead><tr><th>State</th><th>Total</th><th>Resolved</th><th>SLA compliance</th><th>Avg rating</th><th>Open</th></tr></thead>
+                        <tbody>
+                            {% for row in rows %}
+                                <tr>
+                                    <td><strong>{{ row.state|upper }}</strong></td>
+                                    <td>{{ row.total }}</td>
+                                    <td>{{ row.resolved }}</td>
+                                    <td>{{ row.sla_ok }}%</td>
+                                    <td>{{ row.avg_rating|default:"—" }}</td>
+                                    <td>{{ row.open }}</td>
+                                </tr>
+                            {% empty %}
+                                <tr><td colspan="6">No state data recorded.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
 
-  <h2 style="margin-top:24px;">Recent audit trail</h2>
-  <ul class="tl">
-    {% for e in audit %}
-    <li><strong>#{{ e.report_id }} → {{ e.get_new_status_display|default:e.new_status }}</strong>
-      <small>{{ e.created_at|date:"d M H:i" }}{% if e.actor %} · {{ e.actor.username }}{% endif %}{% if e.note %} — {{ e.note }}{% endif %}</small></li>
-    {% empty %}<li>No transitions yet.</li>{% endfor %}
-  </ul>
+            <section class="panel">
+                <div class="panel-head"><h2>Recent audit trail</h2></div>
+                <div class="panel-body">
+                    <ol class="timeline">
+                        {% for event in audit %}
+                            <li>
+                                <strong>#{{ event.report_id }} · {{ event.get_new_status_display|default:event.new_status }}</strong>
+                                <small>{{ event.created_at|date:"d M Y, H:i" }}{% if event.actor %} · {{ event.actor.username }}{% endif %}{% if event.note %} · {{ event.note }}{% endif %}</small>
+                            </li>
+                        {% empty %}<li>No status transitions recorded.</li>{% endfor %}
+                    </ol>
+                </div>
+            </section>
+        </div>
+
+        <aside class="stack">
+            <section class="panel">
+                <div class="panel-head"><h2>Automated analysis</h2></div>
+                <div class="panel-body">
+                    <dl class="info-list">
+                        <div><dt>Total analyses stored</dt><dd>{{ ai.total|default:0 }}</dd></div>
+                        <div><dt>Language-model analyses</dt><dd>{{ ai.gemini|default:0 }}</dd></div>
+                        <div><dt>Average latency</dt><dd>{{ ai.avg_ms|default:0 }} ms</dd></div>
+                        <div><dt>Low-confidence results</dt><dd>{{ ai.low_conf|default:0 }}</dd></div>
+                    </dl>
+                    <p class="field-help">Model output is stored with provenance and a confidence value. It is a suggestion, never a verified fact, and the deterministic rules remain the fallback.</p>
+                </div>
+            </section>
+            <section class="panel">
+                <div class="panel-body">
+                    <p class="small muted" style="margin:0">SLA compliance here counts open reports whose target has passed. It is an operational indicator, not a public claim of service quality.</p>
+                </div>
+            </section>
+        </aside>
+    </div>
 </div>
 {% endblock %}

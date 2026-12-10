@@ -1,81 +1,25 @@
 {% extends 'base.html' %}
-{% load static %}
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'dashboard_extra.css' %}">
-<style>
-  .short-page { max-width: 620px; margin: 0 auto; padding: 40px 5% 80px; }
-  .short-card {
-    background: #ffffff; border: 1px solid #e6e9f0; border-radius: 20px;
-    overflow: hidden; box-shadow: 0 24px 60px -20px rgba(10, 31, 58, 0.3);
-  }
-  .short-band {
-    display: flex; align-items: center; gap: 10px;
-    background: linear-gradient(135deg, #0a1f3a, #14305c);
-    color: #ffffff; padding: 16px 22px;
-    font-family: "Playfair Display", Georgia, serif;
-  }
-  .short-band strong { font-size: 1rem; }
-  .short-pill {
-    font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-    padding: 4px 12px; border-radius: 999px; white-space: nowrap;
-    background: rgba(37, 99, 235, 0.25); color: #bfdbfe;
-    border: 1px solid rgba(147, 197, 253, 0.5);
-  }
-  .short-img { width: 100%; max-height: 300px; object-fit: cover; display: block; }
-  .short-body { padding: 24px 26px 28px; font-family: "Playfair Display", Georgia, serif; }
-  .short-body h1 { margin: 0 0 12px; font-size: 1.6rem; color: #0a1f3a; letter-spacing: -0.01em; }
-  .short-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-  .short-chips span {
-    font-size: 12px; font-weight: 700; color: #1d4ed8;
-    background: #e3edff; border: 1px solid #c7d9fb;
-    padding: 4px 11px; border-radius: 999px;
-  }
-  .short-addr { font-size: 0.9rem; color: #5b6b82; margin: 0 0 10px; }
-  .short-desc { font-size: 1rem; color: #334155; line-height: 1.65; margin: 0 0 16px; }
-  .short-meta { font-size: 0.82rem; color: #64748b; margin: 0 0 22px; }
-  .short-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-  .short-back {
-    display: inline-block; text-decoration: none; font-weight: 700; font-size: 0.92rem;
-    color: #0a1f3a; background: #ffffff; border: 1px solid #dbe2ec;
-    padding: 11px 20px; border-radius: 10px;
-  }
-  .short-back:hover { background: #f1f5f9; border-color: #93c5fd; }
-  .short-open {
-    display: inline-block; text-decoration: none; font-weight: 700; font-size: 0.92rem;
-    color: #ffffff; background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    padding: 11px 20px; border-radius: 10px;
-    box-shadow: 0 10px 26px -8px rgba(37, 99, 235, 0.55);
-  }
-  .short-open:hover { transform: translateY(-1px); }
-</style>
-{% endblock %}
-
+{% block title %}Report #{{ report.id }} — CivicConnect{% endblock %}
 {% block content %}
-<div class="short-page">
-  <div class="short-card anim-fade-up">
-    <div class="short-band">
-      <strong>Report #{{ report.id }}</strong>
-      <span class="short-pill">{{ report.get_status_display }}</span>
-    </div>
-    {% if report.image %}<img class="short-img" src="{{ report.image.url }}" alt="">{% endif %}
-    <div class="short-body">
-      <h1>{{ report.title }}</h1>
-      <div class="short-chips">
-        <span>{{ report.get_category_display }}</span>
-        <span>{{ report.get_priority_display }}{% if report.priority_score %} · {{ report.priority_score }}/100{% endif %}</span>
-        {% if report.department %}<span>{{ report.department }}</span>{% endif %}
-        {% if report.get_state_display %}<span>{{ report.get_state_display }}</span>{% endif %}
-      </div>
-      {% if report.address %}<p class="short-addr">{{ report.address }}</p>{% endif %}
-      {% if report.description %}<p class="short-desc">{{ report.description }}</p>{% endif %}
-      <p class="short-meta">
-        Filed {{ report.created_at|date:"d M Y" }} · {{ report.votes.count }} upvote{{ report.votes.count|pluralize }}{% if report.rating %} · Rated {{ report.rating }}/5{% endif %}
-      </p>
-      <div class="short-actions">
-        <a class="short-back" href="{{ back_url }}" onclick="if(window.history.length>1){window.history.back();return false;}">← Back</a>
-        <a class="short-open" href="{% url 'detail' report.id %}">Open full details →</a>
-      </div>
-    </div>
-  </div>
+<div class="shell-narrow page">
+    <article class="panel">
+        <header class="detail-title">
+            <div>
+                <span class="eyebrow">Report #{{ report.id }}</span>
+                <h1>{{ report.title }}</h1>
+                <div class="cluster">
+                    <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
+                    <span class="tag">{{ report.get_category_display }}</span>
+                    <span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }}</span>
+                </div>
+            </div>
+        </header>
+        {% if report.image %}<img class="detail-photo" src="{{ report.image.url }}" alt="Photo submitted with report #{{ report.id }}">{% endif %}
+        <div class="detail-section">
+            <p class="description">{{ report.description }}</p>
+            <p class="small muted">Filed {{ report.created_at|date:"d M Y" }}{% if report.address %} · {{ report.address }}{% endif %}</p>
+            <div class="cluster"><a class="btn-primary" href="{% url 'detail' report.id %}">Open full report</a><a class="btn-secondary" href="{{ back_url|default:request.META.HTTP_REFERER|default:'/' }}">Back</a></div>
+        </div>
+    </article>
 </div>
 {% endblock %}

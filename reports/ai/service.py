@@ -5,7 +5,7 @@ import time
 
 from . import rule_engine
 from .duplicates import find_possible_duplicates
-from .gemini_client import gemini_analyze
+from .gemini_client import gemini_analyze, last_failure_reason
 
 
 def content_hash(title="", description="", category="", lat=None, lon=None):
@@ -28,6 +28,7 @@ def analyze_report_full(
 ):
     t0 = time.monotonic()
     g = gemini_analyze(title, description, image_bytes, image_mime_type)
+    failure_reason = ""
     if g:
         detected = g["category"]
         priority = g["priority"]
@@ -40,12 +41,12 @@ def analyze_report_full(
         photo_match = g.get("photo_match", "unclear")
         matched = []
         source = "gemini"
+        model_name = g.get("_model", "")
         language = rule_engine.detect_language(f"{title} {description}")
         urgency, hits, sensitive = rule_engine.text_urgency(title, description)
     else:
         detected = rule_engine.suggest_category(f"{title} {description}")
         urgency, hits, sensitive = rule_engine.text_urgency(title, description)
-        # rule severity heuristic
         severity = (
             75
             if hits and any(k in rule_engine.HIGH_PRIORITY_KEYWORDS for k in hits)
@@ -57,8 +58,10 @@ def analyze_report_full(
         caption, hazards, photo_match = "", [], "unclear"
         matched = hits
         source = "rules"
+        model_name = "rule-engine"
+        failure_reason = last_failure_reason() or "model_unavailable"
         language = rule_engine.detect_language(f"{title} {description}")
-        priority = None  # computed below from score
+        priority = None
 
     eff_category = category or detected or "other"
     dups = find_possible_duplicates(eff_category, latitude, longitude, title, description, exclude_pk)
@@ -94,6 +97,9 @@ def analyze_report_full(
         "matched_keywords": matched if source == "rules" else hits,
         "department": department,
         "ai_source": source,
+        "model": model_name,
+        "failure_reason": failure_reason,
+        "analysis_version": "triage-v2",
         "flag": flag,
         "confidence": confidence,
         "caption": caption,

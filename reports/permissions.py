@@ -1,4 +1,6 @@
-"""Central permission helpers — single place enforcing role x action rules."""
+"""Central permission helpers — the server-side source of truth for role scope."""
+
+from django.db.models import Q
 
 from .roles import get_profile
 
@@ -16,12 +18,9 @@ def can_view_report(user, report):
     if profile.role == "officer":
         if report.assigned_to_id == user.id:
             return True
-        # officers can see reports in their state+department for triage
-        return (
-            bool(report.state)
-            and report.state == profile.state
-            and (not profile.department or report.department == profile.department)
-        )
+        if not report.state or report.state != profile.state:
+            return False
+        return not profile.department or report.department == profile.department
     return False
 
 
@@ -55,6 +54,47 @@ def can_assign(user, report):
     if profile.role == "admin":
         return bool(report.state) and report.state == profile.state
     return False
+
+
+def is_eligible_officer(report, officer):
+    """Assignment requires the same state, plus department when both exist."""
+    from .roles import get_profile as profile_for
+
+    if officer is None:
+        return False
+    profile = profile_for(officer)
+    if profile.role != "officer":
+        return False
+    if not report.state or profile.state != report.state:
+        return False
+    if report.department and profile.department:
+        return report.department == profile.department
+    return True
+
+
+def can_manage_assignments(user, report):
+    return can_assign(user, report)
+
+
+def staff_scope(profile):
+    """Base queryset for every staff surface: dashboard, maps, CSV, analytics."""
+    from .models import Report
+
+    qs = Report.objects.all()
+    if profile.role == "admin":
+        qs = qs.filter(state=profile.state)
+    elif profile.role == "officer":
+        # Assigned work stays visible even if the routing changed later.
+        if profile.department:
+            qs = qs.filter(
+                Q(state=profile.state, department=profile.department)
+                | Q(assigned_to__profile__user=profile.user)
+            )
+        else:
+            qs = qs.filter(
+                Q(state=profile.state) | Q(assigned_to__profile__user=profile.user)
+            )
+    return qs
 
 
 def is_staff_role(user):

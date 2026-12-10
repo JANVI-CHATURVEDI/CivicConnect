@@ -1,8 +1,33 @@
+PYTHON ?= python
+MANAGE = $(PYTHON) manage.py
+
+.PHONY: install migrate run seed test lint check migrations-check collectstatic
+
+install:
+	$(PYTHON) -m pip install -r requirements.txt
+
+migrate:
+	$(MANAGE) migrate --noinput
+
 run:
-	python manage.py migrate && python manage.py runserver
+	$(MANAGE) runserver
+
 seed:
-	python manage.py seed_demo_data --count 250
+	$(MANAGE) seed_demo_data --count 250
+
 test:
-	DATABASE_URL=sqlite:///db_test.sqlite3 python manage.py test reports --noinput -v 1
+	$(MANAGE) test reports --noinput -v 1
+
 lint:
-	ruff check . || true
+	$(PYTHON) -m ruff check .
+
+check:
+	$(MANAGE) check
+
+migrations-check:
+	$(MANAGE) makemigrations --check --dry-run
+
+collectstatic:
+	$(MANAGE) collectstatic --noinput
+
+ci: lint check migrations-check test

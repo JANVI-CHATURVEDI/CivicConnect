@@ -1,11 +1,12 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% block title %}Page not found — CivicConnect{% endblock %}
 {% block content %}
-<div class="error-page">
-  <div class="error-card anim-scale-in">
-    <p class="error-code">404</p>
-    <h1>Page not found</h1>
-    <p class="error-msg">This page does not exist or has been moved. Return to the home page to continue.</p>
-    <a class="btn-primary" href="/">Return home</a>
-  </div>
+<div class="shell error-page">
+    <div>
+        <span class="error-code">404 · Not found</span>
+        <h1>That page is not here.</h1>
+        <p class="muted">The link may be old, or the report may not be public.</p>
+        <div class="cluster" style="justify-content:center"><a class="btn-primary" href="{% url 'home' %}">Go home</a><a class="btn-secondary" href="{% url 'public_reports' %}">Civic Pulse</a></div>
+    </div>
 </div>
 {% endblock %}

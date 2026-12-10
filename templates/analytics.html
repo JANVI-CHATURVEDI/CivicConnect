@@ -1,126 +1,96 @@
 {% extends 'base.html' %}
-{% load static %}
-{% block extra_css %}
-<link rel="stylesheet" href="{% static 'dashboard_extra.css' %}">
-{% endblock %}
-
+{% block title %}Analytics — CivicConnect{% endblock %}
 {% block content %}
-
-<div class="dashboard-page">
-
-    <div class="dashboard-header anim-fade-up">
-        <p class="eyebrow">{% if profile.role == "superadmin" %}NATIONAL{% else %}STATE{% endif %} ANALYTICS</p>
-        <h1>Insights</h1>
-        <p class="dashboard-scope"><a href="{% url 'dashboard' %}" class="detect-btn">← Back to Dashboard</a></p>
+<div class="shell page">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">{% if profile.role == 'superadmin' %}National{% else %}State{% endif %} analytics</span>
+            <h1>Service overview</h1>
+            <p>Operational counts for the reports in your scope. These measures describe recorded activity, not independently audited service quality.</p>
+        </div>
+        <a class="btn-secondary" href="{% url 'dashboard' %}">Back to work queue</a>
     </div>
 
-    <div class="dashboard-stats">
-        <div class="dashboard-stat-card anim-fade-up anim-delay-1">
-            <span class="dashboard-stat-value">{{ avg_resolution_hours|default:"—" }}</span>
-            <span class="dashboard-stat-label">Avg. Hours to Resolve</span>
-        </div>
+    <div class="stat-grid" style="margin-bottom:20px">
+        <div class="stat"><span class="stat-label">Reports in scope</span><strong class="stat-value">{{ total }}</strong><span class="stat-detail">Visible to your role</span></div>
+        <div class="stat"><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved reports only</span></div>
+        <div class="stat"><span class="stat-label">Open statuses</span><strong class="stat-value">{{ by_status|length }}</strong><span class="stat-detail">Distinct recorded statuses</span></div>
+        <div class="stat"><span class="stat-label">Categories in use</span><strong class="stat-value">{{ by_category|length }}</strong><span class="stat-detail">Across this scope</span></div>
     </div>
 
-    <div class="analytics-grid">
-        <div class="analytics-card card-hover anim-fade-up anim-delay-1">
-            <h3>Reports by Category</h3>
-            <canvas id="categoryChart"></canvas>
+    <div class="split">
+        <div class="stack">
+            <section class="panel">
+                <div class="panel-head"><h2>Reports by category</h2></div>
+                <div class="panel-body">
+                    <div class="bar-chart">
+                        {% for row in by_category %}
+                            <div class="bar-row">
+                                <span>{{ row.label }}</span>
+                                <span class="bar-track"><span class="bar-fill" style="width:{{ row.share }}%"></span></span>
+                                <span class="bar-value">{{ row.count }}</span>
+                            </div>
+                        {% empty %}<p class="small muted">No reports in scope.</p>{% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-head"><h2>Reports by status</h2></div>
+                <div class="panel-body">
+                    <div class="bar-chart">
+                        {% for row in by_status %}
+                            <div class="bar-row">
+                                <span>{{ row.label }}</span>
+                                <span class="bar-track"><span class="bar-fill" style="width:{{ row.share }}%"></span></span>
+                                <span class="bar-value">{{ row.count }}</span>
+                            </div>
+                        {% empty %}<p class="small muted">No reports in scope.</p>{% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            {% if by_state %}
+                <section class="panel">
+                    <div class="panel-head"><h2>Reports by state</h2></div>
+                    <div class="panel-body">
+                        <div class="bar-chart">
+                            {% for row in by_state %}
+                                <div class="bar-row">
+                                    <span>{{ row.label }}</span>
+                                    <span class="bar-track"><span class="bar-fill" style="width:{% widthratio row.count total 100 %}%"></span></span>
+                                    <span class="bar-value">{{ row.count }}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </section>
+            {% endif %}
+
+            <section class="panel">
+                <div class="panel-head"><h2>New reports, last 30 days</h2></div>
+                <div class="panel-body">
+                    {% if trend %}
+                        <div class="trend" aria-hidden="true">
+                            {% for row in trend %}<div class="trend-bar" style="height:{% widthratio row.count trend_peak 100 %}%" title="{{ row.day }}: {{ row.count }}"></div>{% endfor %}
+                        </div>
+                        <p class="small muted" style="margin-top:10px">Last 30 days · {{ trend|length }} active day{{ trend|length|pluralize }} shown.</p>
+                    {% else %}
+                        <p class="small muted">No reports in the last 30 days.</p>
+                    {% endif %}
+                </div>
+            </section>
         </div>
 
-        <div class="analytics-card card-hover anim-fade-up anim-delay-2">
-            <h3>Reports by Status</h3>
-            <canvas id="statusChart"></canvas>
-        </div>
-
-        {% if by_state %}
-        <div class="analytics-card card-hover anim-fade-up anim-delay-3">
-            <h3>Reports by State</h3>
-            <canvas id="stateChart"></canvas>
-        </div>
-        {% endif %}
-
-        <div class="analytics-card card-hover anim-fade-up anim-delay-4" style="grid-column: 1 / -1;">
-            <h3>Reports Over the Last 30 Days</h3>
-            <canvas id="trendChart"></canvas>
-        </div>
+        <aside class="stack">
+            <section class="panel">
+                <div class="panel-head"><h2>How to read this</h2></div>
+                <div class="panel-body">
+                    <p class="small muted">Counts include all reports in your permission scope. Staff see state- or assignment-scoped data only. The resolution average uses the timestamp recorded when work was marked resolved, not an external verification.</p>
+                    <p class="small muted" style="margin:0">CSV export is available from the work queue and includes only reports your role can access.</p>
+                </div>
+            </section>
+        </aside>
     </div>
-
 </div>
-
-{{ by_category|json_script:"byCategoryData" }}
-{{ by_status|json_script:"byStatusData" }}
-{{ by_state|json_script:"byStateData" }}
-{{ trend|json_script:"trendData" }}
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
-<script>
-const byCategory = JSON.parse(document.getElementById("byCategoryData").textContent);
-const byStatus = JSON.parse(document.getElementById("byStatusData").textContent);
-const byState = JSON.parse(document.getElementById("byStateData").textContent);
-const trend = JSON.parse(document.getElementById("trendData").textContent);
-
-const palette = ["#35507a", "#2f6f4e", "#a66a1e", "#a3342f", "#47577d", "#c9a227", "#8793ad", "#1c2740"];
-
-new Chart(document.getElementById("categoryChart"), {
-    type: "bar",
-    data: {
-        labels: byCategory.map(d => d.category),
-        datasets: [{ label: "Reports", data: byCategory.map(d => d.count), backgroundColor: palette }],
-    },
-    options: { plugins: { legend: { display: false } } },
-});
-
-new Chart(document.getElementById("statusChart"), {
-    type: "doughnut",
-    data: {
-        labels: byStatus.map(d => d.status),
-        datasets: [{ data: byStatus.map(d => d.count), backgroundColor: palette }],
-    },
-});
-
-if (byState.length) {
-    new Chart(document.getElementById("stateChart"), {
-        type: "bar",
-        data: {
-            labels: byState.map(d => d.state),
-            datasets: [{ label: "Reports", data: byState.map(d => d.count), backgroundColor: "#35507a" }],
-        },
-        options: { indexAxis: "y", plugins: { legend: { display: false } } },
-    });
-}
-
-new Chart(document.getElementById("trendChart"), {
-    type: "line",
-    data: {
-        labels: trend.map(d => d.day),
-        datasets: [{ label: "New Reports", data: trend.map(d => d.count), borderColor: "#35507a", tension: 0.3, fill: false }],
-    },
-});
-</script>
-
-<script>
-/* analytics stat count-up on first load only */
-(function () {
-    document.querySelectorAll(".dashboard-stat-value").forEach(function (el) {
-        var target = parseInt((el.textContent || "").replace(/[^0-9]/g, ""), 10);
-        if (isNaN(target)) return;
-        var t0 = null;
-        function step(t) {
-            if (!t0) t0 = t;
-            var p = Math.min(1, (t - t0) / 900);
-            el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3)));
-            if (p < 1) requestAnimationFrame(step);
-        }
-        requestAnimationFrame(step);
-    });
-})();
-</script>
-
-<style>
-.analytics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
-.analytics-card { background: var(--paper, #fcfbf8); border: 1px solid var(--ink-100, #e7eaf2); border-radius: 12px; padding: 20px; box-shadow: var(--shadow-sm, 0 1px 2px rgba(11,18,32,.04)); }
-.analytics-card h3 { margin: 0 0 14px; color: #0f172a; font-size: 15px; }
-@media (max-width: 800px) { .analytics-grid { grid-template-columns: 1fr; } }
-</style>
-
 {% endblock %}

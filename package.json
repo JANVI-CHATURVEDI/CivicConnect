@@ -1,0 +1,14 @@
+{
+  "name": "civicconnect",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Design-system assets for the CivicConnect Django app.",
+  "scripts": {
+    "icons": "node scripts/build-icons.mjs"
+  },
+  "devDependencies": {
+    "@keyline-icons/react": "^3.4.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  }
+}

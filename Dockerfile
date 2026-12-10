@@ -1,9 +1,19 @@
-FROM python:3.12-slim AS base
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1
+
 WORKDIR /app
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+
 COPY . .
-RUN python manage.py collectstatic --noinput || true
+RUN python manage.py collectstatic --noinput
+
+RUN chmod +x /app/docker-entrypoint.sh
 EXPOSE 8000
-CMD ["gunicorn", "civicconnect.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
+
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["gunicorn", "civicconnect.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "60"]

@@ -1,99 +1,191 @@
 {% extends 'base.html' %}
 {% load static %}
+{% block title %}Civic Pulse — public infrastructure explorer{% endblock %}
+{% block description %}Explore privacy-safe public reports: counts by state, category and status, resolution times, and coarse map points.{% endblock %}
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'dashboard_extra.css' %}">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
 {% endblock %}
 
 {% block content %}
-
-<div class="dashboard-page">
-
-    <div class="dashboard-header anim-fade-up">
-        <p class="eyebrow">PUBLIC TRANSPARENCY</p>
-        <h1>Civic Issues Across India</h1>
-        <p class="dashboard-scope">A live, public view of reports citizens have filed — no login needed.</p>
+<div class="shell page" id="pulse">
+    <div class="pulse-head">
+        <span class="eyebrow">Public data explorer</span>
+        <h1>Civic Pulse</h1>
+        <p>A live, privacy-safe view of reports in the public record. Counts and map points update from the same database that residents and staff use. Aggregate measures describe this dataset only; they are not an audit of government performance.</p>
     </div>
 
-    <form class="filters" method="get">
-        <div class="filter-group">
-            <select name="state" onchange="this.form.submit()">
-                <option value="">All states</option>
-                {% for k,v in states %}
-                <option value="{{ k }}" {% if request.GET.state == k %}selected{% endif %}>{{ v }}</option>
-                {% endfor %}
-            </select>
-        </div>
-        <div class="filter-group">
-            <select name="category" onchange="this.form.submit()">
-                <option value="">All categories</option>
-                {% for k,v in categories %}
-                <option value="{{ k }}" {% if request.GET.category == k %}selected{% endif %}>{{ v }}</option>
-                {% endfor %}
-            </select>
+    <form class="pulse-filters" method="get" aria-label="Filter Civic Pulse">
+        <select name="state" aria-label="State">
+            <option value="">All states</option>
+            {% for code, label in states %}<option value="{{ code }}" {% if filters.state == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="category" aria-label="Category">
+            <option value="">All categories</option>
+            {% for code, label in categories %}<option value="{{ code }}" {% if filters.category == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="status" aria-label="Status">
+            <option value="">All statuses</option>
+            {% for code, label in statuses %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select>
+        <select name="period" aria-label="Time period">
+            {% for key, meta in periods %}<option value="{{ key }}" {% if filters.period == key %}selected{% endif %}>{{ meta.0 }}</option>{% endfor %}
+        </select>
+        <div class="filter-actions">
+            <button class="btn-primary btn-sm" type="submit">Apply filters</button>
+            <a class="btn-ghost btn-sm" href="{% url 'public_reports' %}">Reset</a>
         </div>
     </form>
 
-    <div class="dashboard-stats" style="display:flex;gap:12px;margin:14px 0;flex-wrap:wrap;">
-        <div class="card" style="padding:12px 18px;"><strong class="stat-number" data-target="{{ total }}">{{ total }}</strong><br><small>Total reports</small></div>
-        <div class="card" style="padding:12px 18px;"><strong class="stat-number" data-target="{{ resolved }}">{{ resolved }}</strong><br><small>Resolved</small></div>
-        <div class="card" style="padding:12px 18px;"><strong>Trending:</strong> {% for t in trending %}<span class="chip">{{ t.category }} ({{ t.count }})</span> {% endfor %}</div>
-        <div class="card" style="padding:12px 18px;"><strong>Most improved:</strong> {% for h in improved %}<span class="chip">{{ h.state }} ({{ h.count }})</span> {% endfor %}</div>
+    <div class="stat-grid" style="margin-bottom:20px">
+        <div class="stat">
+            <span class="stat-label">Public reports</span>
+            <strong class="stat-value">{{ summary.total }}</strong>
+            <span class="stat-detail">{{ summary.sample }} in this filtered set</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Marked resolved</span>
+            <strong class="stat-value">{% if summary.resolved_share is not None %}{{ summary.resolved_share }}%{% else %}—{% endif %}</strong>
+            <span class="stat-detail">{{ summary.resolved }} reports resolved or confirmed</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Median resolution</span>
+            <strong class="stat-value">{% if summary.median_resolution_hours is not None %}{{ summary.median_resolution_hours }}h{% else %}—{% endif %}</strong>
+            <span class="stat-detail">Between filing and resolution timestamp</span>
+        </div>
+        <div class="stat">
+            <span class="stat-label">Open past target</span>
+            <strong class="stat-value">{{ summary.overdue }}</strong>
+            <span class="stat-detail">{% if summary.overdue_share is not None %}{{ summary.overdue_share }}% of open reports{% else %}No open reports{% endif %}</span>
+        </div>
     </div>
 
-    <div style="display:flex;gap:8px;margin:10px 0;">
-        <button class="btn btn-secondary" id="heatBtnT" type="button">Heat overlay</button>
-    </div>
-    <div id="publicMap" class="dashboard-map anim-fade-up" style="height:480px;"></div>
+    <div class="pulse-grid">
+        <div>
+            <div class="panel">
+                <div class="panel-head">
+                    <h2>Report map</h2>
+                    <span class="small muted">Rounded to ~100 m · {{ points|length }} mapped point{{ points|length|pluralize }}</span>
+                </div>
+                <div id="pulseMap" class="pulse-map" aria-label="Map of public reports"></div>
+                <div class="map-status">
+                    <span id="mapStatus">Loading map…</span>
+                    <div class="map-legend" aria-label="Map legend">
+                        <span><i class="legend-dot" style="background:#215a7a"></i>Reported</span>
+                        <span><i class="legend-dot" style="background:#a55b12"></i>Assigned / acknowledged</span>
+                        <span><i class="legend-dot" style="background:#6b3d78"></i>In progress</span>
+                        <span><i class="legend-dot" style="background:#226047"></i>Resolved</span>
+                        <span><i class="legend-dot" style="background:#9d352e"></i>Reopened</span>
+                    </div>
+                </div>
+            </div>
 
+            <section class="panel" style="margin-top:16px">
+                <div class="panel-head">
+                    <h2>Latest public reports</h2>
+                    <span class="small muted">Text is user-submitted and unverified</span>
+                </div>
+                <div class="panel-body">
+                    <div class="pulse-list" id="pulseList">
+                        {% for point in points|slice:":12" %}
+                            <button class="pulse-report-row" type="button" data-preview-id="{{ point.id }}"
+                                    data-preview-url="{% url 'public_report_preview' point.id %}">
+                                <span class="tag">{{ point.category_label|truncatechars:16 }}</span>
+                                <span>
+                                    <strong>{{ point.title|truncatechars:70 }}</strong>
+                                    <small>{{ point.state|default:"State not recorded" }} · {{ point.created }} · {{ point.status_label }}</small>
+                                </span>
+                                <span aria-hidden="true">Open</span>
+                            </button>
+                        {% empty %}
+                            <div class="empty-state"><h3>No public reports in this view</h3><p>Try a wider period or clear the filters.</p></div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <aside class="pulse-side">
+            <section class="panel">
+                <div class="panel-head"><h2>Monthly volume</h2></div>
+                <div class="panel-body">
+                    <div class="trend" aria-hidden="true">
+                        {% for point in trend %}
+                            <div class="trend-bar" style="height:{% if point.share %}{{ point.share }}%{% else %}2%{% endif %}" title="{{ point.label }}: {{ point.count }} reports"></div>
+                        {% endfor %}
+                    </div>
+                    <div class="trend-labels" aria-hidden="true">
+                        {% for point in trend %}<span>{{ point.label }}</span>{% endfor %}
+                    </div>
+                    <table class="data-table data-table--compact" style="margin-top:12px">
+                        <caption class="small muted" style="text-align:left;padding:6px 0">Monthly counts</caption>
+                        <tbody>
+                            {% for point in trend %}
+                                <tr><td>{{ point.label }}</td><td style="text-align:right">{{ point.count }}</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-head"><h2>By category</h2></div>
+                <div class="panel-body">
+                    <div class="breakdown">
+                        {% for row in categories_breakdown %}
+                            <div>
+                                <div class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
+                                <div class="breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
+                            </div>
+                        {% empty %}
+                            <p class="small muted">No category data in this view.</p>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="panel">
+                <div class="panel-head"><h2>By status</h2></div>
+                <div class="panel-body">
+                    <div class="breakdown">
+                        {% for row in statuses_breakdown %}
+                            <div>
+                                <div class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
+                                <div class="breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
+                            </div>
+                        {% empty %}
+                            <p class="small muted">No status data in this view.</p>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+        </aside>
+    </div>
+
+    <section class="public-note" id="method">
+        <h2 style="font-size:1.1rem;font-family:var(--font-sans);letter-spacing:0">What this data is — and is not</h2>
+        <p><strong>Public-safe by design.</strong> Civic Pulse excludes reports flagged for triage review or spam. It never returns reporter names, contact details, private staff notes, or exact coordinates. Locations are rounded to three decimal places before publication.</p>
+        <p><strong>Operational, not audited.</strong> “Resolved” means a staff member recorded a resolution. It is not an independent inspection, and residents may reopen a report. Small samples can make percentages noisy, so the report count is shown beside each view.</p>
+        <p><strong>Cached for stability.</strong> Aggregate views are cached briefly to keep the public explorer responsive. A filter change may take a short moment to appear. Report text is user-submitted and may contain mistakes.</p>
+    </section>
 </div>
 
+<dialog class="public-preview" id="reportPreview" aria-labelledby="previewTitle">
+    <div class="preview-body">
+        <button class="btn-secondary btn-sm preview-close" type="button" data-close-preview>Close</button>
+        <span class="eyebrow">Public preview</span>
+        <h2 id="previewTitle">Report</h2>
+        <div id="previewMeta" class="small muted"></div>
+        <p id="previewText" class="small" style="margin-top:14px"></p>
+        <p class="field-help">Only public-safe fields are shown. Reporter identity, contact details, private notes and exact coordinates are never exposed.</p>
+    </div>
+</dialog>
+
+{{ points|json_script:"pulse-points" }}
+{% endblock %}
+
+{% block extra_js %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
-<script>
-(async function () {
-    const map = L.map("publicMap").setView([22.9734, 78.6569], 5);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-        attribution: "Esri, HERE, Garmin, OpenStreetMap contributors",
-        maxZoom: 19,
-    }).addTo(map);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}", {
-        maxZoom: 19,
-    }).addTo(map);
-
-    const statusColors = { reported: "#2563eb", progress: "#7c3aed", resolved: "#16c7b7" };
-    let heatT = null;
-
-    try {
-        const params = new URLSearchParams(window.location.search);
-        const response = await fetch(`/api/public-map-data/?${params.toString()}`);
-        const data = await response.json();
-
-        heatT = L.heatLayer(data.reports.map(r => [r.lat, r.lng, 0.7]), { radius: 28, blur: 22, maxZoom: 12 });
-        const hb = document.getElementById("heatBtnT");
-        if (hb) hb.addEventListener("click", function () {
-            if (map.hasLayer(heatT)) { map.removeLayer(heatT); hb.textContent = "Heat overlay"; }
-            else { heatT.addTo(map); hb.textContent = "Hide heat"; }
-        });
-
-        data.reports.forEach(function (rep) {
-            const marker = L.circleMarker([rep.lat, rep.lng], {
-                radius: 7,
-                color: statusColors[rep.status] || "#2563eb",
-                fillColor: statusColors[rep.status] || "#2563eb",
-                fillOpacity: 0.7,
-                weight: 2,
-            }).addTo(map);
-            marker.bindPopup(`<strong>${rep.title}</strong><br>${rep.category} · ${rep.status_display}${rep.state ? " · " + rep.state : ""}<br><a href="/reports/${rep.id}/">Open full details →</a>`);
-        });
-
-        if (data.reports.length > 0) {
-            map.fitBounds(data.reports.map(r => [r.lat, r.lng]), { padding: [30, 30], maxZoom: 10 });
-        }
-    } catch (error) {
-        console.error("Public map error:", error);
-    }
-})();
-</script>
-
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 {% endblock %}

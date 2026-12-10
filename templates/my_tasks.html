@@ -1,14 +1,38 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% block title %}My tasks — CivicConnect{% endblock %}
 {% block content %}
-<div class="card" style="padding:24px;max-width:1000px;margin:24px auto;">
-<h1>My Tasks</h1>
-<p>Field-officer queue ordered by SLA deadline.</p>
-{% for r in reports %}
-<div class="card" style="padding:12px;margin:10px 0;">
-<strong>#{{ r.id }} {{ r.title }}</strong> — {{ r.get_status_display }} · {{ r.priority|upper }} · SLA {% if r.sla_due %}{{ r.sla_due|date:"d M H:i" }}{% else %}—{% endif %}
-{% if r.is_overdue %}<span class="badge" style="color:red;">OVERDUE</span>{% endif %}
-<a href="{% url 'detail' r.id %}">Open</a>
-</div>
-{% empty %}<p>No tasks assigned.</p>{% endfor %}
+<div class="shell page">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">Field officer</span>
+            <h1>My assigned work</h1>
+            <p>Ordered by SLA target, then priority. Only reports assigned to you can be updated from this queue.</p>
+        </div>
+        <a class="btn-secondary" href="{% url 'dashboard' %}">All operations</a>
+    </div>
+
+    <div class="stack">
+        {% for report in reports %}
+            <a class="report-row" href="{% url 'detail' report.id %}">
+                <span class="report-row-main">
+                    <span class="report-row-title">#{{ report.id }} · {{ report.title }}</span>
+                    <span class="report-row-meta">
+                        {{ report.get_category_display }} · {{ report.get_priority_display }} priority
+                        {% if report.sla_due %} · Target {{ report.sla_due|date:"d M, H:i" }}{% endif %}
+                        {% if report.address %} · {{ report.address|truncatechars:44 }}{% endif %}
+                    </span>
+                </span>
+                <span class="cluster">
+                    {% if report.is_overdue %}<span class="tag" style="color:var(--danger);border-color:#dcb2ad">Overdue</span>{% endif %}
+                    <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
+                </span>
+            </a>
+        {% empty %}
+            <div class="empty-state">
+                <h2>No assigned reports</h2>
+                <p>New assignments will appear here. If you think this is wrong, ask your state administrator to check your department scope.</p>
+            </div>
+        {% endfor %}
+    </div>
 </div>
 {% endblock %}

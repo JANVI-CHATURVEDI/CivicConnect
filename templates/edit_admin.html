@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}Edit Staff Account — CivicConnect{% endblock %}
+{% block content %}
+<div class="shell page">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">Super admin</span>
+            <h1>Edit staff account</h1>
+            <p>Update role and scope for <strong>{{ target.username }}</strong>.</p>
+        </div>
+        <a class="btn-secondary" href="{% url 'manage_admins' %}">Back to staff accounts</a>
+    </div>
+
+    <div class="report-layout">
+        <section class="panel">
+            <div class="panel-head">
+                <h2>Edit staff details</h2>
+            </div>
+            <div class="panel-body">
+                {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+                <form method="post" class="stack" id="staffEditForm">
+                    {% csrf_token %}
+                    <input type="hidden" name="user_id" value="{{ target.id }}">
+
+                    <div class="form-section" style="padding:0 0 var(--sp-5); border-bottom:1px solid var(--line);">
+                        <div class="form-section-head"><h2>Account</h2><span>Read only</span></div>
+                        <div class="account-grid">
+                            <div>
+                                <span class="form-label">Username</span>
+                                <div class="account-value">{{ target.username }}</div>
+                            </div>
+                            <div>
+                                <span class="form-label">Email</span>
+                                <div class="account-value">{{ target.email }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-section" style="padding:0;">
+                        <div class="form-section-head"><h2>Role &amp; scope</h2><span>Editable</span></div>
+                        <div class="form-row" style="margin:0">
+                            <label class="form-label" for="{{ form.role.id_for_label }}">Role</label>
+                            <select class="form-control" name="{{ form.role.html_name }}" id="{{ form.role.id_for_label }}">
+                                {% for value, label in form.fields.role.choices %}<option value="{{ value }}" {% if form.role.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                            </select>
+                        </div>
+                        <div id="scopeFields" class="form-grid">
+                            <div class="form-row" style="margin:0">
+                                <label class="form-label" for="{{ form.state.id_for_label }}">State</label>
+                                <select class="form-control" name="{{ form.state.html_name }}" id="{{ form.state.id_for_label }}">
+                                    {% for value, label in form.fields.state.choices %}<option value="{{ value }}" {% if form.state.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                </select>
+                                {% if form.state.errors %}<div class="errorlist">{{ form.state.errors }}</div>{% endif %}
+                            </div>
+                            <div class="form-row" style="margin:0">
+                                <label class="form-label" for="{{ form.department.id_for_label }}">Department</label>
+                                <select class="form-control" name="{{ form.department.html_name }}" id="{{ form.department.id_for_label }}">
+                                    {% for value, label in form.fields.department.choices %}<option value="{{ value }}" {% if form.department.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                                </select>
+                                <p class="field-help">Required for field officers only.</p>
+                                {% if form.department.errors %}<div class="errorlist">{{ form.department.errors }}</div>{% endif %}
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="cluster" style="padding-top:var(--sp-3); border-top:1px solid var(--line);">
+                        <button class="btn-primary" type="submit">Update account</button>
+                        <a class="btn-secondary" href="{% url 'manage_admins' %}">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <div class="sticky-note">
+            <div class="note-panel">
+                <h3>About role changes</h3>
+                <ul>
+                    <li><strong>State admins</strong> see reports only in their state.</li>
+                    <li><strong>Field officers</strong> are limited to their state and department.</li>
+                    <li><strong>Super admins</strong> can access everything across all states.</li>
+                </ul>
+            </div>
+            <div class="note-panel">
+                <h3>Current access</h3>
+                <div class="suggestion-row"><span>Role</span><strong>{{ target_profile.get_role_display }}</strong></div>
+                <div class="suggestion-row"><span>State</span><strong>{{ target_profile.get_state_display|default:"All states" }}</strong></div>
+                <div class="suggestion-row"><span>Department</span><strong>{{ target_profile.department|default:"—" }}</strong></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  var role = document.getElementById("id_role");
+  var scope = document.getElementById("scopeFields");
+  function sync() {
+    if (!role || !scope) return;
+    if (role.value === "superadmin") {
+      scope.style.display = "none";
+    } else {
+      scope.style.display = "grid";
+    }
+  }
+  if (role) { role.addEventListener("change", sync); sync(); }
+})();
+</script>
+{% endblock %}

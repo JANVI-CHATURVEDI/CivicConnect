@@ -1,153 +1,42 @@
-{% load static %}
-
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>CivicConnect AI | Login</title>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&display=swap" rel="stylesheet">
-
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-
-    <link rel="stylesheet" href="{% static 'tokens.css' %}">
-    <link rel="stylesheet" href="{% static 'login.css' %}?v=2">
-    <link rel="stylesheet" href="{% static 'css/auth.css' %}?v=2">
-    <link rel="stylesheet" href="{% static 'animations.css' %}">
-    <link rel="stylesheet" href="{% static 'theme.css' %}">
-</head>
-
-<body>
-
-<div class="login-page">
-
-    <div class="login-container anim-scale-in">
-
-        <!-- ================= LEFT SIDE ================= -->
-
-        <div class="login-left">
-
-            <div class="logo-box">
-                <img src="{% static 'images/civicconnect-mark.png' %}" alt="CivicConnect AI Logo">
+{% extends 'base.html' %}
+{% block title %}Sign in — CivicConnect{% endblock %}
+{% block content %}
+<div class="shell auth-page">
+    <div class="auth-aside">
+        <span class="eyebrow">Residents and staff</span>
+        <h1>Sign in to follow the work.</h1>
+        <p>Residents can track their own reports. State administrators and field officers can review, assign, and update the reports in their scope.</p>
+        <ul class="auth-points">
+            <li>Every status change is recorded with a timestamp and actor.</li>
+            <li>Staff-only notes never appear on resident or public pages.</li>
+            <li>Public data never includes identities or exact coordinates.</li>
+        </ul>
+    </div>
+    <div class="auth-card">
+        <h2>Sign in</h2>
+        <p class="small muted">Use your CivicConnect account.</p>
+        {% if form.errors %}
+            <div class="form-errors" role="alert">The username or password did not match. Try again.</div>
+        {% endif %}
+        <form method="post" class="stack">
+            {% csrf_token %}
+            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+            <div class="form-row" style="margin:0">
+                <label class="form-label" for="id_username">Username</label>
+                <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" required autofocus>
             </div>
-
-            <h1>CivicConnect<span>AI</span></h1>
-
-            <p class="tagline">Report. Track. Improve Your City with AI.</p>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-location-dot"></i></div>
-                <div>
-                    <h3>AI Issue Detection</h3>
-                    <p>Automatically suggest the issue category from your description.</p>
-                </div>
+            <div class="form-row" style="margin:0">
+                <label class="form-label" for="id_password">Password</label>
+                <input class="form-control" type="password" name="password" id="id_password" autocomplete="current-password" required>
             </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-map-location-dot"></i></div>
-                <div>
-                    <h3>Automatic GPS Location</h3>
-                    <p>Detect and capture the exact issue location.</p>
-                </div>
-            </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-bell"></i></div>
-                <div>
-                    <h3>Real-Time Tracking</h3>
-                    <p>Track your complaint from submission to resolution.</p>
-                </div>
-            </div>
-
-            <div class="feature-card">
-                <div class="feature-icon"><i class="fa-solid fa-shield-halved"></i></div>
-                <div>
-                    <h3>Secure Platform</h3>
-                    <p>Your complaints and information stay protected.</p>
-                </div>
-            </div>
-
-            <div class="left-footer">
-                <span><i class="fa-solid fa-city"></i> Smart City</span>
-                <span><i class="fa-solid fa-microchip"></i> AI Powered</span>
-            </div>
-
-        </div>
-
-
-        <!-- ================= RIGHT SIDE ================= -->
-
-        <div class="login-right">
-
-            <div class="login-form-container">
-
-                <h2>Welcome Back</h2>
-                <p class="login-subtitle">Login to continue to CivicConnect AI</p>
-
-                <form method="post" id="loginForm">
-
-                    {% csrf_token %}
-
-                    <div class="form-group">
-                        <label for="id_username">Username</label>
-                        <div class="input-wrapper">
-                            <i class="fa-solid fa-envelope"></i>
-                            <input type="text" name="username" id="id_username"
-                                placeholder="Enter your username" autocomplete="username" required>
-                        </div>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="id_password">Password</label>
-                        <div class="input-wrapper">
-                            <i class="fa-solid fa-lock"></i>
-                            <input type="password" name="password" id="id_password"
-                                placeholder="Enter your password" autocomplete="current-password" required>
-                            <button type="button" class="password-toggle" id="togglePassword" aria-label="Show password">
-                                <i class="fa-solid fa-eye"></i>
-                            </button>
-                        </div>
-                    </div>
-
-                    <div class="login-options">
-                        <label class="remember">
-                            <input type="checkbox" name="remember">
-                            <span>Remember Me</span>
-                        </label>
-                        <a href="{% url 'password_reset' %}">Forgot Password?</a>
-                    </div>
-
-                    {% if form.errors %}
-                        <div class="django-error">Invalid username or password.</div>
-                    {% endif %}
-
-                    <button type="submit" class="login-button" id="loginBtn">
-                        <span>Secure Login</span>
-                        <i class="fa-solid fa-arrow-right"></i>
-                    </button>
-
-                    <p class="register-text">
-                        Don't have an account?
-                        <a href="{% url 'signup' %}">Register</a>
-                    </p>
-
-                    <p class="copyright">© 2026 CivicConnect AI</p>
-
-                </form>
-
-            </div>
-
+            <label class="checkbox-row"><input type="checkbox" name="remember"> Keep me signed in for two weeks</label>
+            <button class="btn-primary" type="submit">Sign in</button>
+        </form>
+        <div class="auth-links">
+            <a href="{% url 'password_reset' %}">Forgot password?</a>
+            <a href="{% url 'signup' %}">Create an account</a>
         </div>
 
     </div>
-
 </div>
-
-<script src="{% static 'login.js' %}"></script>
-
-</body>
-</html>
+{% endblock %}

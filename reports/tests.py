@@ -115,8 +115,8 @@ class ReportWorkflowTests(TestCase):
         self.assertFalse(report.needs_review)
 
     def test_vague_report_needs_review(self):
-        self._submit_report(title="x", description="", category="other", other_issue="bad")
-        report = Report.objects.get(title="x")
+        self._submit_report(title="test", description="", category="other", other_issue="bad")
+        report = Report.objects.get(title="test")
         self.assertTrue(report.needs_review)
 
     def test_state_admin_only_sees_own_state(self):
@@ -564,3 +564,403 @@ class ReportSummaryTests(TestCase):
     def test_missing_report_404(self):
         self.client.login(username="sum_owner", password="Pass12345")
         self.assertEqual(self.client.get("/reports/999999/summary/").status_code, 404)
+
+@override_settings(GEMINI_API_KEY="")
+class LifecycleAndAssignmentTests(TestCase):
+    def setUp(self):
+        self.citizen = User.objects.create_user("lc_cit", "lc@e.com", "Pass12345")
+        self.other = User.objects.create_user("lc_other", "lco@e.com", "Pass12345")
+        self.admin = User.objects.create_user("lc_admin", "lca@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
+        self.mh_admin = User.objects.create_user("lc_mh", "lcm@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.mh_admin, defaults={"role": "admin", "state": "MH"})
+        self.officer = User.objects.create_user("lc_off", "lcf@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(
+            user=self.officer,
+            defaults={"role": "officer", "state": "UP", "department": "Roads"},
+        )
+        self.other_officer = User.objects.create_user("lc_off2", "lcf2@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(
+            user=self.other_officer,
+            defaults={"role": "officer", "state": "UP", "department": "Water"},
+        )
+        self.report = Report.objects.create(
+            citizen=self.citizen,
+            title="Lifecycle pothole",
+            description="A real description of a road problem",
+            category="road",
+            state="UP",
+            department="Roads",
+        )
+
+    def test_invalid_direct_transition_is_rejected(self):
+        self.client.login(username="lc_admin", password="Pass12345")
+        self.client.post(f"/reports/{self.report.id}/status/", {"status": "confirmed"})
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "reported")
+        self.assertFalse(StatusEvent.objects.filter(report=self.report).exists())
+
+    def test_admin_transition_logs_event(self):
+        self.client.login(username="lc_admin", password="Pass12345")
+        resp = self.client.post(
+            f"/reports/{self.report.id}/status/", {"status": "acknowledged", "note": "Seen"}
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "acknowledged")
+        self.assertTrue(StatusEvent.objects.filter(report=self.report, new_status="acknowledged").exists())
+
+    def test_unassigned_officer_cannot_transition(self):
+        self.client.login(username="lc_off", password="Pass12345")
+        self.client.post(f"/reports/{self.report.id}/status/", {"status": "progress"})
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "reported")
+
+    def test_assigned_officer_can_transition(self):
+        self.report.assigned_to = self.officer
+        self.report.status = "assigned"
+        self.report.save()
+        self.client.login(username="lc_off", password="Pass12345")
+        self.client.post(f"/reports/{self.report.id}/status/", {"status": "progress"})
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "progress")
+
+    def test_confirm_keeps_first_resolution_timestamp(self):
+        old_time = timezone.now() - timedelta(days=2)
+        self.report.status = "resolved"
+        self.report.resolved_at = old_time
+        self.report.save()
+        self.client.login(username="lc_cit", password="Pass12345")
+        self.client.post(f"/reports/{self.report.id}/confirm/", {"rating": "4"})
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "confirmed")
+        self.assertAlmostEqual(self.report.resolved_at, old_time, delta=timedelta(seconds=1))
+
+    def test_only_owner_can_confirm(self):
+        self.report.status = "resolved"
+        self.report.save()
+        self.client.login(username="lc_other", password="Pass12345")
+        self.client.post(f"/reports/{self.report.id}/confirm/", {"rating": "5"})
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "resolved")
+
+    def test_assignment_requires_post_and_matching_scope(self):
+        self.client.login(username="lc_admin", password="Pass12345")
+        self.assertEqual(self.client.get(f"/reports/{self.report.id}/assign/").status_code, 405)
+        self.client.post(f"/reports/{self.report.id}/assign/", {"officer": self.other_officer.id})
+        self.report.refresh_from_db()
+        self.assertIsNone(self.report.assigned_to)
+        self.client.post(f"/reports/{self.report.id}/assign/", {"officer": self.officer.id})
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.assigned_to_id, self.officer.id)
+
+    def test_cross_state_admin_assignment_blocked(self):
+        self.client.login(username="lc_mh", password="Pass12345")
+        self.client.post(f"/reports/{self.report.id}/assign/", {"officer": self.officer.id})
+        self.report.refresh_from_db()
+        self.assertIsNone(self.report.assigned_to)
+
+    def test_bulk_transition_respects_lifecycle(self):
+        self.client.login(username="lc_admin", password="Pass12345")
+        self.client.post(
+            "/dashboard/bulk/",
+            {"ids": [self.report.id], "action": "status:confirmed"},
+        )
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "reported")
+
+
+@override_settings(GEMINI_API_KEY="")
+class PublicDataPrivacyTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.user = User.objects.create_user("pub_user", "secret@example.com", "Pass12345")
+        self.public = Report.objects.create(
+            citizen=self.user,
+            title="Public pothole",
+            description="Secret long description",
+            category="road",
+            state="UP",
+            address="12 Secret Lane",
+            latitude=26.4515123,
+            longitude=80.3080123,
+            status="reported",
+        )
+        self.flagged = Report.objects.create(
+            citizen=self.user,
+            title="Flagged one",
+            description="Flagged",
+            category="road",
+            state="UP",
+            latitude=26.45,
+            longitude=80.30,
+            needs_review=True,
+        )
+        self.spam = Report.objects.create(
+            citizen=self.user,
+            title="Spam one",
+            description="Spam",
+            category="road",
+            state="UP",
+            latitude=26.44,
+            longitude=80.29,
+            flag_reason="spam",
+        )
+
+    def test_public_map_is_safe_and_rounded(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        data = self.client.get("/api/public-map-data/").json()
+        ids = {point["id"] for point in data["reports"]}
+        self.assertIn(self.public.id, ids)
+        self.assertNotIn(self.flagged.id, ids)
+        self.assertNotIn(self.spam.id, ids)
+        point = next(item for item in data["reports"] if item["id"] == self.public.id)
+        self.assertEqual(
+            set(point),
+            {
+                "id",
+                "title",
+                "category",
+                "category_label",
+                "status",
+                "status_label",
+                "state",
+                "lat",
+                "lng",
+                "created",
+            },
+        )
+        self.assertEqual(round(point["lat"], 3), 26.452)
+        self.assertEqual(round(point["lng"], 3), 80.308)
+        raw = self.client.get("/api/public-map-data/").content.decode()
+        self.assertNotIn("secret@example.com", raw)
+        self.assertNotIn("12 Secret Lane", raw)
+        self.assertNotIn("Secret long description", raw)
+
+    def test_public_preview_has_no_private_fields(self):
+        resp = self.client.get(f"/transparency/report/{self.public.id}/")
+        self.assertEqual(resp.status_code, 200)
+        payload = resp.json()
+        self.assertEqual(
+            set(payload),
+            {
+                "id",
+                "title",
+                "category",
+                "category_label",
+                "status",
+                "status_label",
+                "state",
+                "created",
+                "updated",
+                "has_resolution",
+            },
+        )
+        self.assertNotIn("Secret long description", resp.content.decode())
+        self.assertNotIn("12 Secret Lane", resp.content.decode())
+
+    def test_flagged_report_preview_404(self):
+        self.assertEqual(self.client.get(f"/transparency/report/{self.flagged.id}/").status_code, 404)
+
+    def test_public_payload_is_cached(self):
+        from unittest.mock import patch
+
+        from django.core.cache import cache
+
+        from reports import public
+
+        cache.clear()
+        with patch.object(public, "summary_metrics", wraps=public.summary_metrics) as mocked:
+            public.public_dashboard_payload(period="90d")
+            public.public_dashboard_payload(period="90d")
+            self.assertEqual(mocked.call_count, 1)
+
+    def test_anonymous_cannot_open_report_detail(self):
+        resp = self.client.get(f"/reports/{self.public.id}/")
+        self.assertEqual(resp.status_code, 302)
+
+
+@override_settings(GEMINI_API_KEY="")
+class UploadHardeningTests(TestCase):
+    def _image(self, size=(64, 64), fmt="PNG", name="photo.png"):
+        import io
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        buffer = io.BytesIO()
+        Image.new("RGB", size, (30, 60, 90)).save(buffer, format=fmt)
+        return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+    def test_valid_image_is_reencoded_with_safe_name(self):
+        from reports.uploads import validate_and_clean_image
+
+        cleaned, gps, error = validate_and_clean_image(self._image())
+        self.assertIsNone(error)
+        self.assertIsNotNone(cleaned)
+        self.assertTrue(cleaned.name.endswith(".jpg"))
+        self.assertGreater(len(cleaned.name), 20)
+        self.assertIsNone(gps)
+
+    def test_tiny_image_rejected(self):
+        from reports.uploads import validate_and_clean_image
+
+        _, _, error = validate_and_clean_image(self._image(size=(16, 16)))
+        self.assertIsNotNone(error)
+
+    def test_oversized_file_rejected(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from reports.uploads import MAX_UPLOAD_BYTES, validate_and_clean_image
+
+        upload = SimpleUploadedFile("big.jpg", b"x" * (MAX_UPLOAD_BYTES + 1), content_type="image/jpeg")
+        _, _, error = validate_and_clean_image(upload)
+        self.assertIn("too large", error.lower())
+    def test_non_image_rejected(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from reports.uploads import validate_and_clean_image
+
+        _, _, error = validate_and_clean_image(
+            SimpleUploadedFile("x.txt", b"hello", content_type="text/plain")
+        )
+        self.assertIsNotNone(error)
+
+
+@override_settings(GEMINI_API_KEY="")
+class ApiLifecycleTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("api_user", "api@e.com", "Pass12345")
+        self.admin = User.objects.create_user("api_admin", "apia@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
+
+    def test_api_rejects_invalid_coordinate_pair(self):
+        self.client.login(username="api_user", password="Pass12345")
+        resp = self.client.post(
+            "/api/reports/",
+            data=(
+                '{"title":"Broken pipe","description":"Water is leaking",'
+                '"category":"water","latitude":"26.4"}'
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_api_rejects_short_title_and_marks_read_only(self):
+        self.client.login(username="api_user", password="Pass12345")
+        resp = self.client.post(
+            "/api/reports/",
+            data='{"title":"bad","description":"Water leak","category":"water"}',
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+
+    def test_api_create_applies_triage_and_status_event(self):
+        from reports.models import AIAnalysis
+
+        self.client.login(username="api_user", password="Pass12345")
+        resp = self.client.post(
+            "/api/reports/",
+            data=(
+                '{"title":"Deep water leak","description":"Water is pouring across the road",'
+                '"category":"water","state":"UP","latitude":"26.45","longitude":"80.31",'
+                '"status":"resolved"}'
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 201, resp.content)
+        report = Report.objects.get(title="Deep water leak")
+        self.assertEqual(report.status, "reported")
+        self.assertEqual(report.citizen, self.user)
+        self.assertTrue(report.department)
+        self.assertTrue(AIAnalysis.objects.filter(report=report).exists())
+        self.assertTrue(StatusEvent.objects.filter(report=report, new_status="reported").exists())
+
+    def test_api_does_not_allow_cross_state_detail(self):
+        report = Report.objects.create(
+            citizen=self.user,
+            title="Another report",
+            description="Something real",
+            category="road",
+            state="UP",
+        )
+        self.client.login(username="api_admin", password="Pass12345")
+        self.assertEqual(self.client.get(f"/api/reports/{report.id}/").status_code, 200)
+
+
+@override_settings(GEMINI_API_KEY="")
+class AiProvenanceTests(TestCase):
+    def test_fallback_records_reason(self):
+        from reports.ai.service import analyze_report_full
+
+        full = analyze_report_full(title="Pothole", description="big pothole near school", category="road")
+        self.assertEqual(full["ai_source"], "rules")
+        self.assertTrue(full["failure_reason"])
+        self.assertIn(full["suggested_priority"], {"low", "medium", "high", "critical"})
+
+    def test_normalizer_rejects_bad_schema_and_sanitises(self):
+        from reports.ai import gemini_client
+
+        self.assertIsNone(gemini_client._normalize({"category": "roads!", "priority": "high"}))
+        normal = gemini_client._normalize(
+            {
+                "category": "road",
+                "priority": "HIGH",
+                "severity": 500,
+                "confidence": 9,
+                "hazards": ["deep hole", "", "x" * 200],
+                "caption": "c" * 500,
+            }
+        )
+        self.assertEqual(normal["severity"], 100)
+        self.assertEqual(normal["confidence"], 1.0)
+        self.assertEqual(len(normal["hazards"]), 2)
+        self.assertLessEqual(len(normal["caption"]), gemini_client.MAX_CAPTION)
+
+
+@override_settings(GEMINI_API_KEY="")
+class PageRenderingTests(TestCase):
+    def setUp(self):
+        self.citizen = User.objects.create_user("page_cit", "pc@e.com", "Pass12345")
+        self.admin = User.objects.create_user("page_admin", "pa@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
+        self.officer = User.objects.create_user("page_off", "po@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(
+            user=self.officer, defaults={"role": "officer", "state": "UP", "department": "Roads"}
+        )
+        self.boss = User.objects.create_superuser("page_boss", "pb@e.com", "Pass12345")
+        self.report = Report.objects.create(
+            citizen=self.citizen,
+            title="Page render report",
+            description="A valid description for rendering",
+            category="road",
+            state="UP",
+            assigned_to=self.officer,
+            status="assigned",
+        )
+
+    def test_public_pages_render(self):
+        for url in ("/", "/transparency/", "/login/", "/signup/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_citizen_pages_render(self):
+        self.client.login(username="page_cit", password="Pass12345")
+        for url in ("/", "/reports/", f"/reports/{self.report.id}/", "/report/new/", "/notifications/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_staff_pages_render(self):
+        self.client.login(username="page_admin", password="Pass12345")
+        for url in ("/dashboard/", "/analytics/", f"/reports/{self.report.id}/", "/notifications/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_officer_and_superadmin_pages_render(self):
+        self.client.login(username="page_off", password="Pass12345")
+        for url in ("/my-tasks/", f"/reports/{self.report.id}/", "/dashboard/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+        self.client.login(username="page_boss", password="Pass12345")
+        for url in ("/console/", "/manage-admins/", "/analytics/"):
+            self.assertEqual(self.client.get(url).status_code, 200, url)

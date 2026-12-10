@@ -1,0 +1,87 @@
+"""Report lifecycle rules.
+
+Kept in one module so the web UI, bulk actions, and API cannot drift apart.
+The transition table describes *states*, while ``allowed_transitions`` layers
+the actor's role on top of it.
+"""
+
+from datetime import timedelta
+
+from django.db import transaction
+from django.utils import timezone
+
+from .constants import SLA_HOURS
+
+STAFF_ROLES = {"officer", "admin", "superadmin"}
+
+# Staff transitions. Citizens only confirm or reopen their own resolved report.
+STAFF_TRANSITIONS = {
+    "reported": {"acknowledged", "assigned", "progress", "resolved"},
+    "acknowledged": {"assigned", "progress", "resolved"},
+    "assigned": {"acknowledged", "progress", "resolved"},
+    "progress": {"resolved"},
+    "resolved": {"progress", "confirmed"},
+    "confirmed": {"progress"},
+    "reopened": {"acknowledged", "assigned", "progress", "resolved"},
+}
+
+CITIZEN_TRANSITIONS = {
+    "resolved": {"confirmed", "reopened"},
+    "confirmed": {"reopened"},
+}
+
+
+class InvalidTransition(ValueError):
+    """Raised when a requested status change is not allowed for this actor."""
+
+
+def sla_due_for(priority, base=None):
+    base = base or timezone.now()
+    return base + timedelta(hours=SLA_HOURS.get(priority, 120))
+
+
+def allowed_transitions(report, user, profile):
+    if not user or not user.is_authenticated:
+        return set()
+    if report.citizen_id == user.id:
+        return set(CITIZEN_TRANSITIONS.get(report.status, set()))
+    if profile.role in STAFF_ROLES:
+        if profile.role == "admin" and (not report.state or report.state != profile.state):
+            return set()
+        if profile.role == "officer" and report.assigned_to_id != user.id:
+            return set()
+        return set(STAFF_TRANSITIONS.get(report.status, set()))
+    return set()
+
+
+def transition_report(report, new_status, actor, profile, note=""):
+    """Apply a validated transition and write its audit event atomically."""
+    allowed = allowed_transitions(report, actor, profile)
+    if new_status not in allowed:
+        raise InvalidTransition(
+            f"Cannot change report #{report.id} from {report.get_status_display()} "
+            f"to {new_status.replace('_', ' ')}."
+        )
+
+    old_status = report.status
+    with transaction.atomic():
+        report.status = new_status
+        if new_status == "resolved":
+            # Keep the first resolution timestamp if a resolution was reopened
+            # and later resolved again only when it was cleared by the reopen.
+            report.resolved_at = report.resolved_at or timezone.now()
+        elif new_status != "confirmed":
+            report.resolved_at = None
+        if new_status in ("reopened", "reported"):
+            report.sla_due = sla_due_for(report.priority)
+        report.save(update_fields=["status", "resolved_at", "sla_due", "updated_at"])
+        from .models import StatusEvent
+
+        StatusEvent.objects.create(
+            report=report,
+            old_status=old_status,
+            new_status=new_status,
+            actor=actor,
+            note=(note or "")[:255],
+        )
+    return report

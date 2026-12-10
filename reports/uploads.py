@@ -1,80 +1,109 @@
-"""Upload validation: size, Pillow verify, EXIF GPS hint, strip, thumbnail."""
+"""Upload validation: size, decoded content, EXIF stripping, GPS hint, thumbnail."""
 
 import io
+import uuid
 
 from django.core.files.base import ContentFile
-from PIL import Image
-from PIL.ExifTags import TAGS
+from PIL import Image, ImageOps
 
 MAX_UPLOAD_MB = 5
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+MAX_PIXELS = 24_000_000
+ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
+
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
 
 def validate_and_clean_image(uploaded):
-    """Returns (cleaned_file, gps_hint(lat,lon)|None, error|None)."""
+    """Return ``(cleaned_file, gps_hint, error)`` for a user-provided upload.
+
+    ``gps_hint`` is intentionally removed from the stored image; the caller may
+    use it only when the resident did not choose a map location.
+    """
     if not uploaded:
         return None, None, None
     try:
         uploaded.seek(0)
-        data = uploaded.read()
-    except Exception:
-        return None, None, "Could not read upload."
+        data = uploaded.read(MAX_UPLOAD_BYTES + 1)
+    except (OSError, ValueError):
+        return None, None, "Could not read that file."
     if len(data) > MAX_UPLOAD_BYTES:
-        return None, None, f"Image too large (max {MAX_UPLOAD_MB}MB)."
+        return None, None, f"Image is too large. The limit is {MAX_UPLOAD_MB} MB."
+    if not data:
+        return None, None, "The selected file is empty."
+
     try:
+        with Image.open(io.BytesIO(data)) as probe:
+            if probe.format not in ALLOWED_FORMATS:
+                return None, None, "Use a JPEG, PNG, or WEBP image."
+            probe.verify()
         img = Image.open(io.BytesIO(data))
-        img.verify()
-    except Exception:
-        return None, None, "File is not a valid image."
-    img = Image.open(io.BytesIO(data))  # reopen after verify
-    if img.format not in ("JPEG", "PNG", "WEBP"):
-        # allow conversion instead of reject for common types
-        pass
+        img.load()
+    except (Image.DecompressionBombError, Image.UnidentifiedImageError, OSError, ValueError):
+        return None, None, "That file is not a valid image."
+    if img.width < 32 or img.height < 32:
+        return None, None, "The image is too small to be useful. Use at least 32 x 32 pixels."
+    if img.width * img.height > MAX_PIXELS:
+        return None, None, "That image has too many pixels to process safely. Use a smaller photo."
+
     gps = _extract_gps(img)
-    # strip EXIF by re-saving without exif
     try:
-        if img.mode in ("RGBA", "P"):
+        img = ImageOps.exif_transpose(img)
+        if img.mode not in ("RGB", "L"):
+            background = Image.new("RGB", img.size, (255, 255, 255))
+            if "A" in img.getbands():
+                background.paste(img, mask=img.getchannel("A"))
+            else:
+                background.paste(img)
+            img = background
+        elif img.mode == "L":
             img = img.convert("RGB")
         buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=85)
-        cleaned = ContentFile(buf.getvalue(), name=getattr(uploaded, "name", "upload.jpg"))
-    except Exception:
-        return None, None, "Could not process image."
+        img.save(buf, format="JPEG", quality=85, optimize=True)
+        cleaned = ContentFile(buf.getvalue(), name=f"{uuid.uuid4().hex}.jpg")
+    except (OSError, ValueError):
+        return None, None, "Could not process that image."
     return cleaned, gps, None
 
 
-def make_thumbnail(image_field_file, size=(400, 400)):
+def make_thumbnail(image_field_file, size=(480, 480)):
+    """Return a JPEG thumbnail, or ``None`` when the stored image is unreadable."""
     try:
-        img = Image.open(image_field_file.path)
-        img.thumbnail(size)
-        buf = io.BytesIO()
-        if img.mode in ("RGBA", "P"):
-            img = img.convert("RGB")
-        img.save(buf, format="JPEG", quality=70)
-        return ContentFile(buf.getvalue())
-    except Exception:
+        with image_field_file.open("rb") as source:
+            img = Image.open(source)
+            img.load()
+            img.thumbnail(size)
+            if img.mode not in ("RGB", "L"):
+                img = img.convert("RGB")
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=72, optimize=True)
+            return ContentFile(buf.getvalue())
+    except (Image.UnidentifiedImageError, OSError, ValueError):
         return None
 
 
 def _extract_gps(img):
+    """Read EXIF GPS before stripping it. Never log or persist raw EXIF."""
     try:
         exif = img.getexif()
         if not exif:
             return None
-        gps_info = None
-        for tag_id, val in exif.items():
-            if TAGS.get(tag_id) == "GPSInfo":
-                gps_info = val
-                break
+        gps_info = exif.get(34853)  # GPSInfo tag
         if not gps_info:
             return None
+        if isinstance(gps_info, dict) and 2 in gps_info and 4 in gps_info:
+            lat_parts, lon_parts = gps_info[2], gps_info[4]
+            lat_ref, lon_ref = gps_info.get(1, "N"), gps_info.get(3, "E")
+        else:
+            return None
 
-        def _d(v):
-            d = float(v[0]) + float(v[1]) / 60 + float(v[2]) / 3600
-            return d
+        def degrees(parts):
+            return float(parts[0]) + float(parts[1]) / 60 + float(parts[2]) / 3600
 
-        lat = _d(gps_info[2]) * (-1 if gps_info.get(1) == "S" else 1)
-        lon = _d(gps_info[4]) * (-1 if gps_info.get(3) == "W" else 1)
+        lat = degrees(lat_parts) * (-1 if str(lat_ref).upper() == "S" else 1)
+        lon = degrees(lon_parts) * (-1 if str(lon_ref).upper() == "W" else 1)
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            return None
         return (lat, lon)
-    except Exception:
+    except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None

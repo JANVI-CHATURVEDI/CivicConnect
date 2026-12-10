@@ -5,13 +5,49 @@ services:
       POSTGRES_DB: civicconnect
       POSTGRES_USER: civic
       POSTGRES_PASSWORD: civic
-    volumes: [pgdata:/var/lib/postgresql/data]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civic -d civicconnect"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   web:
     build: .
-    command: sh -c "python manage.py migrate && python manage.py seed_demo_data --count 50 && gunicorn civicconnect.wsgi:application --bind 0.0.0.0:8000 --workers 3"
-    ports: ["8000:8000"]
-    env_file: [.env]
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgres://civic:civic@db/civicconnect
-    depends_on: [db]
-volumes: { pgdata: {} }
+      DJANGO_DEBUG: "False"
+      DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
+      # Local HTTP demo only. Use HTTPS and secure cookies before real use.
+      SESSION_COOKIE_SECURE: "False"
+      CSRF_COOKIE_SECURE: "False"
+      SECURE_SSL_REDIRECT: "False"
+      # Set a strong unique value in .env for anything beyond a local demo.
+      DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:-local-compose-only-change-me}"
+      SEED_DEMO_DATA: "${SEED_DEMO_DATA:-0}"
+      SEED_DEMO_COUNT: "${SEED_DEMO_COUNT:-50}"
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  pgdata: {}

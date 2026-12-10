@@ -1,11 +1,12 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% block title %}Request problem — CivicConnect{% endblock %}
 {% block content %}
-<div class="error-page">
-  <div class="error-card anim-scale-in">
-    <p class="error-code">400</p>
-    <h1>Bad request</h1>
-    <p class="error-msg">The request could not be understood. Please check and try again.</p>
-    <a class="btn-primary" href="/">Return home</a>
-  </div>
+<div class="shell error-page">
+    <div>
+        <span class="error-code">400 · Bad request</span>
+        <h1>That request could not be processed.</h1>
+        <p class="muted">Refresh the page and try again. If you were submitting a report, your text has not been saved.</p>
+        <div class="cluster" style="justify-content:center"><a class="btn-primary" href="{% url 'home' %}">Go home</a></div>
+    </div>
 </div>
 {% endblock %}

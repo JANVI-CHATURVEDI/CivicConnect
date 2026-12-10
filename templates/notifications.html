@@ -1,13 +1,39 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% block title %}Notifications — CivicConnect{% endblock %}
 {% block content %}
-<div class="card" style="padding:24px;max-width:800px;margin:24px auto;">
-<h1>Notifications {% if unread %}({{ unread }} unread){% endif %}</h1>
-<p><a href="?mark=read">Mark all read</a></p>
-{% for n in notifications %}
-<div class="card" style="padding:10px;margin:8px 0;{% if not n.read %}border-left:4px solid var(--cc-accent);{% endif %}">
-{{ n.message }} <small>{{ n.created_at }}</small>
-{% if n.report_id %}<a href="{% url 'detail' n.report_id %}">View</a>{% endif %}
-</div>
-{% empty %}<p>No notifications.</p>{% endfor %}
+<div class="shell-narrow page">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">Updates</span>
+            <h1>Notifications</h1>
+            <p>{% if unread %}{{ unread }} unread notification{{ unread|pluralize }}{% else %}You're up to date.{% endif %}</p>
+        </div>
+        {% if unread %}
+            <form method="post" action="{% url 'mark_notifications_read' %}">
+                {% csrf_token %}
+                <button class="btn-secondary btn-sm" type="submit">Mark all read</button>
+            </form>
+        {% endif %}
+    </div>
+
+    <div class="stack">
+        {% for notification in notifications %}
+            <article class="panel">
+                <div class="panel-body" style="{% if not notification.read %}border-left:3px solid var(--accent){% endif %}">
+                    <div class="cluster" style="justify-content:space-between;align-items:flex-start">
+                        <p style="margin:0">{{ notification.message }}</p>
+                        <span class="small muted">{{ notification.created_at|date:"d M Y, H:i" }}</span>
+                    </div>
+                    {% if notification.report_id %}<p class="small" style="margin:8px 0 0"><a href="{% url 'detail' notification.report_id %}">Open report #{{ notification.report_id }}</a></p>{% endif %}
+                </div>
+            </article>
+        {% empty %}
+            <div class="empty-state">
+                <h2>No notifications yet</h2>
+                <p>Status changes on your reports will appear here.</p>
+                <a class="btn-secondary" href="{% url 'mine' %}">My reports</a>
+            </div>
+        {% endfor %}
+    </div>
 </div>
 {% endblock %}

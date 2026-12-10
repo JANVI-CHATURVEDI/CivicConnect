@@ -1,554 +1,250 @@
+{% extends 'base.html' %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
+{% block title %}CivicConnect — public infrastructure, in the open{% endblock %}
+{% block description %}Report potholes, leaks, streetlight outages and other civic issues. Follow each status change and inspect privacy-safe public service data.{% endblock %}
 
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+{% block content %}
+<section class="hero hero--image">
+    <div class="shell hero-grid">
+        <div>
+            <span class="eyebrow">Built for public accountability</span>
+            <h1>Report it. Follow it.<br>See it <em>fixed.</em></h1>
+            <p class="hero-lede">
+                A pothole, a leak, a broken streetlight. Report it with a photo and a location,
+                then follow every status change until the work is done — in public.
+            </p>
+            <div class="hero-actions">
+                <a class="btn-primary" href="{% url 'new' %}">Report an issue</a>
+                <a class="btn-secondary" href="{% url 'public_reports' %}">Explore Civic Pulse</a>
+            </div>
+        </div>
 
-    <title>CivicConnect AI | Smart Civic Reporting</title>
+        <aside class="live-board" aria-label="Recently reported issues">
+            <div class="live-board-head">
+                <strong>Latest reports</strong>
+                <span class="live-dot">Live</span>
+            </div>
+            <ul class="live-list">
+                {% for issue in live_issues %}
+                    <li>
+                        <strong>{{ issue.title }}</strong>
+                        <span class="live-meta">
+                            <span>{{ issue.get_category_display }}</span>
+                            <span>{{ issue.get_state_display|default:"Location pending" }} · {{ issue.created_at|date:"d M" }}</span>
+                        </span>
+                    </li>
+                {% empty %}
+                    <li>
+                        <strong>No reports yet.</strong>
+                        <span class="live-meta"><span>Be the first to report an issue in your area.</span></span>
+                    </li>
+                {% endfor %}
+            </ul>
+        </aside>
+    </div>
 
-    <link rel="icon" type="image/png" href="{% static 'images/civicconnect-mark.png' %}">
+    <div class="shell hero-stats" aria-label="Platform totals">
+        <div class="hero-stat">
+            <strong>{{ stats.total }}</strong>
+            <span>Issues reported</span>
+        </div>
+        <div class="hero-stat">
+            <strong>{{ stats.resolved }}</strong>
+            <span>Issues resolved</span>
+        </div>
+        <div class="hero-stat">
+            <strong>{{ stats.in_progress }}</strong>
+            <span>Being worked on</span>
+        </div>
+        <div class="hero-stat">
+            <strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong>
+            <span>Avg. resolution time</span>
+        </div>
+    </div>
+</section>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600&display=swap" rel="stylesheet">
+<section class="section">
+    <div class="shell">
+        <div class="section-head">
+            <span class="eyebrow">What happens next</span>
+            <h2>Three steps. No black box.</h2>
+            <p>The public record shows what was reported, what changed, and when. Automated triage may suggest a category or a priority — staff make the decisions.</p>
+        </div>
+        <div class="steps">
+            <article class="step">
+                <h3>Capture the details</h3>
+                <p>Add a clear photo, a short title, and the location. Photos are re-encoded and stripped of metadata before storage.</p>
+            </article>
+            <article class="step">
+                <h3>Route and act</h3>
+                <p>A state or municipal team reviews the report, assigns an officer, and records every status change in an audit trail.</p>
+            </article>
+            <article class="step">
+                <h3>Close the loop</h3>
+                <p>When work is marked resolved, the resident can confirm the fix or reopen the report with evidence.</p>
+            </article>
+        </div>
+    </div>
+</section>
 
-    <link rel="stylesheet" href="{% static 'tokens.css' %}">
-    <link rel="stylesheet" href="{% static 'css/design-system.css' %}">
-    <link rel="stylesheet" href="{% static 'css/motion.css' %}">
-    <link rel="stylesheet" href="{% static 'css/glow.css' %}">
-    <link rel="stylesheet" href="{% static 'style.css' %}">
-    <link rel="stylesheet" href="{% static 'animations.css' %}">
-    <link rel="stylesheet" href="{% static 'theme.css' %}">
-    <link rel="stylesheet" href="{% static 'css/enterprise.css' %}?v=8">
-    <style>
-    /* critical: transparent header — inline so it holds even if CSS cache is stale */
-    .navbar{position:fixed !important;top:0;left:0;right:0;background:transparent !important;border-bottom:1px solid transparent !important;border-top:none !important;}
-    .navbar.is-scrolled{background:rgba(7,13,24,.88) !important;border-bottom-color:rgba(255,255,255,.08) !important;}
-    </style>
-</head>
-
-<body>
-
-    <!-- ================= NAVBAR ================= -->
-
-    <header class="navbar">
-
-        <div class="logo-container">
-            <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect AI home">
-                <img src="{% static 'images/civicconnect-mark.png' %}" alt="CivicConnect AI logo" width="32" height="32">
-                <span>CivicConnect <em>AI</em></span>
+<section class="section section--tint" id="issues">
+    <div class="shell">
+        <div class="section-head">
+            <span class="eyebrow">Common reports</span>
+            <h2>Start with what you can see.</h2>
+            <p>Pick the closest category and add the detail. You can correct the category and add evidence before you submit.</p>
+        </div>
+        <div class="issue-grid">
+            <a class="issue-card" href="{% url 'new' %}?category=road">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#construction"></use></svg>
+                <strong>Road damage</strong>
+                <span>Potholes, broken surfaces, damaged kerbs.</span>
+            </a>
+            <a class="issue-card" href="{% url 'new' %}?category=water">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#droplets"></use></svg>
+                <strong>Water leakage</strong>
+                <span>Burst pipes, leaking mains, standing water.</span>
+            </a>
+            <a class="issue-card" href="{% url 'new' %}?category=garbage">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#recycle"></use></svg>
+                <strong>Garbage overflow</strong>
+                <span>Missed collections, overflowing bins, dumping.</span>
+            </a>
+            <a class="issue-card" href="{% url 'new' %}?category=light">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#lightbulb"></use></svg>
+                <strong>Streetlight outage</strong>
+                <span>Dark streets, damaged poles, exposed wiring.</span>
+            </a>
+            <a class="issue-card" href="{% url 'new' %}?category=tree">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#tree-deciduous"></use></svg>
+                <strong>Fallen tree</strong>
+                <span>Blocked roads, damaged branches, storm debris.</span>
+            </a>
+            <a class="issue-card" href="{% url 'new' %}?category=manhole">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-dot"></use></svg>
+                <strong>Open manhole</strong>
+                <span>Missing, broken or unsafe covers.</span>
+            </a>
+            <a class="issue-card" href="{% url 'new' %}?category=traffic">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#traffic-light"></use></svg>
+                <strong>Traffic signal</strong>
+                <span>Faulty lights, damaged signal heads, outages.</span>
+            </a>
+            <a class="issue-card" href="{% url 'new' %}?category=other">
+                <svg class="icon icon-lg" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-plus"></use></svg>
+                <strong>Something else</strong>
+                <span>Any public hazard that does not fit above.</span>
             </a>
         </div>
-
-        <button class="menu-toggle" aria-label="Open navigation" aria-expanded="false">
-            <svg class="icon-svg" viewBox="0 0 24 24" width="22" height="22"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-        </button>
-
-        <nav>
-            <a href="#" class="active">Home</a>
-            <a href="#how-it-works">How It Works</a>
-            <a href="#features">Features</a>
-            <a href="#issues">Issues</a>
-            <a href="{% url 'public_reports' %}">Transparency</a>
-            {% if user.is_authenticated %}
-            <a href="{% url 'mine' %}">My Reports</a>
-            {% if user.is_staff %}<a href="{% url 'dashboard' %}">Dashboard</a>{% endif %}
-            {% endif %}
-        </nav>
-
-        <div class="nav-buttons">
-            {% if user.is_authenticated %}
-                <form method="post" action="{% url 'logout' %}" style="display:inline;">
-                    {% csrf_token %}
-                    <button type="submit" class="login-btn">Logout</button>
-                </form>
-            {% else %}
-                <a href="{% url 'login' %}" class="login-btn">Login</a>
-            {% endif %}
-            <a href="{% url 'new' %}" class="report-btn">Report Issue</a>
-        </div>
-    </header>
-
-    {% if messages %}
-    <div class="toast-stack" id="toastStack">
-        {% for message in messages %}
-        <div class="alert alert-{{ message.tags }}"><span class="alert-icon"></span>{{ message }}</div>
-        {% endfor %}
     </div>
-    <script>
-        setTimeout(function () {
-            const stack = document.getElementById("toastStack");
-            if (!stack) return;
-            stack.style.transition = "opacity 0.4s ease";
-            stack.style.opacity = "0";
-            setTimeout(function () { stack.remove(); }, 400);
-        }, 4500);
-    </script>
-    {% endif %}
+</section>
 
-    <!-- ================= HERO SECTION ================= -->
-
-    <main>
-
-        <section class="str-hero" style="background-image:url('{% static 'images/hero-city.jpg' %}')">
-            <div class="str-hero-overlay"></div>
-            <div class="str-hero-inner">
-                <p class="str-eyebrow"><span class="pulse-dot"></span>AI-Powered Civic Infrastructure</p>
-                <h1>Report civic issues.<br>Get them <em>fixed.</em></h1>
-                <p class="str-sub">Photograph any problem, drop a pin, and let AI triage it to the right authority — then watch every step until it's resolved.</p>
-                <div class="str-cta">
-                    <a href="{% url 'new' %}" class="str-btn">Report an Issue</a>
-                    <a href="{% url 'public_reports' %}" class="str-ghost">Live Map →</a>
-                </div>
-                <div class="str-proof">
-                    <div><strong>{{ stats.resolved|default:"0" }}</strong><span>issues resolved</span></div>
-                    <div><strong>{{ stats.total|default:"0" }}</strong><span>reports filed</span></div>
-                    <div><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>avg. resolution</span></div>
-                </div>
-            </div>
-        </section>
-
-            </main>
-
-
-    <!-- ================= HOW IT WORKS ================= -->
-
-    <section class="how-it-works" id="how-it-works">
-
-        <div class="section-heading">
-            <span class="section-label">HOW IT WORKS</span>
-            <h2>From Problem to <span>Resolution.</span></h2>
-            <p>CivicConnect AI makes reporting civic issues simple, smart, and transparent.</p>
+{% if showcase %}
+<section class="section">
+    <div class="shell">
+        <div class="section-head">
+            <span class="eyebrow">Before and after</span>
+            <h2>Resolved work, with evidence.</h2>
+            <p>Drag each comparison to see the submitted photo against the resolution photo. These are user-submitted images, not independent inspections.</p>
         </div>
-
-        <div class="steps-container">
-
-            <div class="step-card reveal">
-                <div class="step-number">01</div>
-                <div class="step-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                </div>
-                <h3>Capture</h3>
-                <p>Take a photo of the civic issue you want to report.</p>
-            </div>
-
-            <div class="step-line"></div>
-
-            <div class="step-card reveal">
-                <div class="step-number">02</div>
-                <div class="step-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M21 10c0 7-9 12-9 12s-9-5-9-12a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                </div>
-                <h3>Locate</h3>
-                <p>Your location is automatically detected using GPS.</p>
-            </div>
-
-            <div class="step-line"></div>
-
-            <div class="step-card reveal">
-                <div class="step-number">03</div>
-                <div class="step-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>
-                </div>
-                <h3>AI Triage</h3>
-                <p>AI sets the category, a 0–100 priority score, and the responsible department.</p>
-            </div>
-
-            <div class="step-line"></div>
-
-            <div class="step-card reveal">
-                <div class="step-number">04</div>
-                <div class="step-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>
-                </div>
-                <h3>Resolve</h3>
-                <p>Track every step publicly, then confirm and rate the fix.</p>
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- ================= AI FEATURES ================= -->
-
-    <section class="ai-features" id="features">
-
-        <div class="section-heading">
-            <span class="section-label">POWERED BY AI</span>
-            <h2>Smarter Reporting. <span>Faster Resolution.</span></h2>
-            <p>CivicConnect AI uses rule-based text analysis and geolocation clustering to triage civic problems and help authorities respond more efficiently.</p>
-        </div>
-
-        <div class="features-grid">
-
-            <div class="feature-card reveal">
-                <div class="feature-icon blue-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="24" height="24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>
-                </div>
-                <div class="feature-content">
-                    <h3>AI Issue Detection</h3>
-                    <p>Keyword-based text analysis suggests the right category as you type your description.</p>
-                    <span class="feature-tag">Text Intelligence</span>
-                </div>
-            </div>
-
-            <div class="feature-card reveal">
-                <div class="feature-icon teal-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="24" height="24"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg>
-                </div>
-                <div class="feature-content">
-                    <h3>Severity Analysis</h3>
-                    <p>AI scans for urgency signals (danger, injury, blocked roads) to suggest low/medium/high priority.</p>
-                    <span class="feature-tag">Smart Priority</span>
-                </div>
-            </div>
-
-            <div class="feature-card reveal">
-                <div class="feature-icon purple-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="24" height="24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                </div>
-                <div class="feature-content">
-                    <h3>Duplicate Detection</h3>
-                    <p>Reports of the same category within 150m and 14 days of each other are automatically linked.</p>
-                    <span class="feature-tag">Less Duplication</span>
-                </div>
-            </div>
-
-            <div class="feature-card reveal">
-                <div class="feature-icon orange-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="24" height="24"><path d="M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6"/></svg>
-                </div>
-                <div class="feature-content">
-                    <h3>Smart Department Routing</h3>
-                    <p>Every complaint is automatically routed to the department responsible for that category.</p>
-                    <span class="feature-tag">Smart Routing</span>
-                </div>
-            </div>
-
-        </div>
-
-    </section>
-
-
-    <!-- ================= CIVIC ISSUES ================= -->
-
-    <section class="civic-issues" id="issues">
-
-        <div class="section-heading">
-            <span class="section-label">CIVIC ISSUES</span>
-            <h2>See a Problem? <span>Report It.</span></h2>
-            <p>From damaged roads to overflowing garbage, CivicConnect AI helps communities make local problems visible.</p>
-        </div>
-
-        <div class="issues-grid">
-
-            <div class="issue-item reveal" data-cat="road" role="link" tabindex="0" title="Report a road damage issue">
-                <div class="issue-icon road-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M12 9v4M12 17h.01M10.29 3.86l-8.18 14.18A2 2 0 0 0 3.82 21h16.36a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg>
-                </div>
-                <div>
-                    <h3>Road Damage</h3>
-                    <p>Potholes, cracks and damaged roads.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-            <div class="issue-item reveal" data-cat="water" role="link" tabindex="0" title="Report a water leakage issue">
-                <div class="issue-icon water-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M12 2s6 7.5 6 12a6 6 0 0 1-12 0c0-4.5 6-12 6-12z"/></svg>
-                </div>
-                <div>
-                    <h3>Water Leakage</h3>
-                    <p>Report leaking pipes and water wastage.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-            <div class="issue-item reveal" data-cat="garbage" role="link" tabindex="0" title="Report a garbage overflow issue">
-                <div class="issue-icon garbage-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m2 0-1 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 6"/></svg>
-                </div>
-                <div>
-                    <h3>Garbage Overflow</h3>
-                    <p>Overflowing bins and waste accumulation.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-            <div class="issue-item reveal" data-cat="light" role="link" tabindex="0" title="Report a broken streetlights issue">
-                <div class="issue-icon light-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7c.5.4.8 1 .8 1.7v.6h6.4v-.6c0-.7.3-1.3.8-1.7A7 7 0 0 0 12 2z"/></svg>
-                </div>
-                <div>
-                    <h3>Broken Streetlights</h3>
-                    <p>Help identify dark and unsafe streets.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-            <div class="issue-item reveal" data-cat="tree" role="link" tabindex="0" title="Report a fallen trees issue">
-                <div class="issue-icon tree-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M12 22v-7M9 15h6M7 12l5-9 5 9M5 15l7-12 7 12"/></svg>
-                </div>
-                <div>
-                    <h3>Fallen Trees</h3>
-                    <p>Report fallen or hazardous trees.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-            <div class="issue-item reveal" data-cat="manhole" role="link" tabindex="0" title="Report a open manholes issue">
-                <div class="issue-icon manhole-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>
-                </div>
-                <div>
-                    <h3>Open Manholes</h3>
-                    <p>Report dangerous open manholes.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-            <div class="issue-item reveal" data-cat="traffic" role="link" tabindex="0" title="Report a traffic signals issue">
-                <div class="issue-icon traffic-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><rect x="8" y="2" width="8" height="20" rx="3"/><circle cx="12" cy="7" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="17" r="1.4"/></svg>
-                </div>
-                <div>
-                    <h3>Traffic Signals</h3>
-                    <p>Report broken or malfunctioning signals.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-            <div class="issue-item reveal" data-cat="other" role="link" tabindex="0" title="Report a waterlogging issue">
-                <div class="issue-icon flood-icon">
-                    <svg class="icon-svg" viewBox="0 0 24 24" width="26" height="26"><path d="M2 12c1.5 1.5 3 1.5 4.5 0s3-1.5 4.5 0 3 1.5 4.5 0 3-1.5 4.5 0M2 18c1.5 1.5 3 1.5 4.5 0s3-1.5 4.5 0 3 1.5 4.5 0 3-1.5 4.5 0"/></svg>
-                </div>
-                <div>
-                    <h3>Waterlogging</h3>
-                    <p>Report flooded and waterlogged areas.</p>
-                </div>
-                <span class="issue-arrow"><svg class="icon-svg" viewBox="0 0 24 24"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg></span>
-            </div>
-
-        </div>
-
-        <div class="issues-cta">
-            <p>Don't see your issue listed? You can still report it — just choose "Other" in the form.</p>
-        </div>
-
-    </section>
-
-
-    <!-- ================= BEFORE / AFTER SHOWCASE ================= -->
-
-    <section class="showcase" id="showcase">
-
-        <div class="section-heading">
-            <span class="section-label">DRAG TO COMPARE</span>
-            <h2>Before. <span>After.</span></h2>
-            <p>Verified fixes from the live database — drag the slider on each photo.</p>
-        </div>
-
         <div class="showcase-grid">
-            {% for r in showcase %}
-            <article class="showcase-card reveal">
-                <div class="ba">
-                    <img src="{{ r.image.url }}" alt="Before fix" loading="lazy" decoding="async">
-                    <div class="after"><img src="{{ r.resolution_image.url }}" alt="After fix" loading="lazy" decoding="async"></div>
-                    <input type="range" min="0" max="100" value="50" aria-label="Compare before and after for report {{ r.id }}">
-                </div>
-                <div class="story-body">
-                    <span class="chip">{{ r.get_category_display }}</span>
-                    <h3>#{{ r.id }} · {{ r.title|truncatechars:56 }}</h3>
-                    <p>{{ r.address|default:r.get_state_display }}</p>
-                </div>
-            </article>
-            {% empty %}
-            <p class="str-proj-empty">No verified fixes yet — be the first to report and resolve.</p>
+            {% for report in showcase %}
+                <article class="showcase-card">
+                    <div class="before-after" data-compare>
+                        <img src="{{ report.image.url }}" alt="Before: {{ report.title }}">
+                        <div class="after"><img src="{{ report.resolution_image.url }}" alt="After: {{ report.title }}"></div>
+                        <span class="compare-label compare-label--before">Before</span>
+                        <span class="compare-label compare-label--after">After</span>
+                        <span class="compare-handle" aria-hidden="true">
+                            <svg class="icon icon-sm"><use href="{% static 'icons/keyline.svg' %}#chevron-left"></use></svg>
+                            <svg class="icon icon-sm"><use href="{% static 'icons/keyline.svg' %}#chevron-right"></use></svg>
+                        </span>
+                        <input type="range" min="0" max="100" value="52" aria-label="Compare before and after for report {{ report.id }}">
+                    </div>
+                    <div class="showcase-body">
+                        <span class="tag">{{ report.get_category_display }}</span>
+                        <h3>{{ report.title|truncatechars:60 }}</h3>
+                        <p>#{{ report.id }} · {{ report.get_state_display|default:"State not recorded" }} · {{ report.resolved_at|date:"M Y" }}</p>
+                    </div>
+                </article>
             {% endfor %}
         </div>
+    </div>
+</section>
+{% endif %}
 
-    </section>
-
-
-    <!-- ================= PLATFORM IMPACT & OVERVIEW ================= -->
-
-    <section class="exec-light" id="impact">
-
-        <div class="exec-light-inner">
-
-            <p class="exec-eyebrow-dark">Platform Impact &amp; Overview</p>
-            <h2 class="exec-h2">The numbers behind the promise.</h2>
-            <p class="exec-lead">CivicConnect AI is the national operating picture for civic infrastructure — every report triaged by AI, every resolution tracked in public. All figures below are live from the database.</p>
-
-            <div class="exec-ratebar" role="img" aria-label="{{ stats.resolution_rate }} percent of reports resolved">
-                <div class="exec-ratebar-fill" style="width:{{ stats.resolution_rate }}%;"></div>
-                <span>{{ stats.resolution_rate }}% of filed reports resolved</span>
+<section class="section section--dark">
+    <div class="shell impact">
+        <div>
+            <span class="eyebrow">Accountability, not marketing</span>
+            <h2>The record stays public.</h2>
+            <p>Every resolved report adds to a public dataset. The Civic Pulse explorer shows counts, status mix, categories, and coarse locations — and never publishes reporter names, contact details, private notes, or exact coordinates.</p>
+            <div class="rate">
+                <div class="rate-bar" role="img" aria-label="{{ stats.resolution_rate }} percent of public reports marked resolved">
+                    <span style="width:{{ stats.resolution_rate }}%"></span>
+                </div>
+                <div class="rate-label">
+                    <span>{{ stats.resolution_rate }}% marked resolved</span>
+                    <span>{{ stats.resolved }} of {{ stats.total }}</span>
+                </div>
             </div>
-
-            <div class="exec-metrics">
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.total }}" data-suffix="">{{ stats.total }}</strong><span>Reports Filed</span><small>from citizens nationwide</small></div>
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.resolved }}" data-suffix="">{{ stats.resolved }}</strong><span>Issues Resolved</span><small>verified &amp; confirmed</small></div>
-                <div class="exec-metric"><strong class="stat-number" data-target="{{ stats.states }}" data-suffix="">{{ stats.states }}</strong><span>States Covered</span><small>and growing weekly</small></div>
-                <div class="exec-metric"><strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong><span>Avg. Resolution Time</span><small>submission to fix</small></div>
+            <p class="small muted" style="margin-top:18px">Resolved means staff recorded a resolution. It is not an independent quality audit, and a resident may reopen the report.</p>
+        </div>
+        <div class="impact-metrics">
+            <div class="impact-metric">
+                <strong>{{ stats.states }}</strong>
+                <span>States represented</span>
+                <small>Public reports with a recorded state</small>
             </div>
-
+            <div class="impact-metric">
+                <strong>{{ stats.in_progress }}</strong>
+                <span>Open work</span>
+                <small>Acknowledged, assigned, or in progress</small>
+            </div>
+            <div class="impact-metric">
+                <strong>{{ stats.resolved }}</strong>
+                <span>Resolutions recorded</span>
+                <small>Resolved or resident-confirmed</small>
+            </div>
+            <div class="impact-metric">
+                <strong>{% if stats.avg_h %}{{ stats.avg_h }}h{% else %}—{% endif %}</strong>
+                <span>Average resolution time</span>
+                <small>Submission to resolution timestamp</small>
+            </div>
         </div>
+    </div>
+</section>
 
-    </section>
-
-
-    <!-- ================= CITIZEN VOICES ================= -->
-
-    <section class="voices" id="voices">
-
-        <div class="section-heading">
-            <span class="section-label">CITIZEN VOICES</span>
-            <h2>Rated by the people <span>who reported.</span></h2>
+{% if voices %}
+<section class="section section--tint">
+    <div class="shell">
+        <div class="section-head">
+            <span class="eyebrow">Resident feedback</span>
+            <h2>What reporters said afterwards.</h2>
+            <p>Feedback is optional, and it only appears once a report is resolved and the resident has confirmed it.</p>
         </div>
-
-        <div class="voices-grid">
-            {% for r in voices %}
-            <figure class="voice-card reveal">
-                <div class="voice-stars">Rated {{ r.rating }}/5</div>
-                <blockquote>“{{ r.rating_feedback }}”</blockquote>
-                <figcaption>On report #{{ r.id }} · {{ r.title|truncatechars:52 }}</figcaption>
-            </figure>
+        <div class="showcase-grid voices-grid">
+            {% for report in voices %}
+                <article class="showcase-card">
+                    <div class="showcase-body">
+                        <span class="tag">Rated {{ report.rating }}/5</span>
+                        <blockquote class="voice-quote">“{{ report.rating_feedback|truncatechars:220 }}”</blockquote>
+                        <p>{{ report.title|truncatechars:56 }} · #{{ report.id }}</p>
+                    </div>
+                </article>
             {% endfor %}
         </div>
+    </div>
+</section>
+{% endif %}
 
-    </section>
-
-
-    <!-- ================= FAQ ================= -->
-
-    <section class="faq" id="faq">
-
-        <div class="section-heading">
-            <span class="section-label">QUESTIONS</span>
-            <h2>Questions, <span>answered.</span></h2>
+<div class="shell">
+    <div class="cta-band">
+        <div>
+            <h2>Put a local problem on the record.</h2>
+            <p>Photo, location, description — then follow the response from your account, step by step.</p>
         </div>
-
-        <div class="faq-list">
-            <details class="reveal">
-                <summary>How fast will my issue be fixed?</summary>
-                <p>Every report gets an SLA deadline from its priority — Critical 24 hours, High 48 hours, Medium 5 days, Low 10 days. Overdue reports are escalated automatically.</p>
-            </details>
-            <details class="reveal">
-                <summary>What does the AI actually do?</summary>
-                <p>It reads your photo and description to set the category, a 0–100 priority score with reasons, the responsible department, and links possible duplicates nearby.</p>
-            </details>
-            <details class="reveal">
-                <summary>How do I track my report?</summary>
-                <p>Open My Reports for a live status timeline, email and in-app notifications on every change, and a confirm-or-reopen step with star rating once resolved.</p>
-            </details>
-            <details class="reveal">
-                <summary>Is my identity public?</summary>
-                <p>No. The transparency map shows issues only — never names, emails, or exact home locations.</p>
-            </details>
-        </div>
-
-    </section>
-
-
-    <!-- ================= CTA ================= -->
-
-    <section class="cta-band reveal">
-        <h2>See a problem? Make it visible in 60 seconds.</h2>
-        <p>Photo, location, done — AI routes it to the right authority.</p>
-        <a href="{% url 'new' %}" class="primary-btn report-btn">Report an Issue</a>
-    </section>
-
-
-    <!-- ================= FOOTER ================= -->
-
-    <footer class="footer">
-
-        <div class="footer-main">
-
-            <div class="footer-brand">
-                <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect AI home" style="margin-bottom: 14px;">
-                    <img src="{% static 'images/civicconnect-mark.png' %}" alt="CivicConnect AI logo" width="40" height="40">
-                    <span>CivicConnect <em>AI</em></span>
-                </a>
-                <p>AI-powered civic reporting for cleaner, safer, and smarter communities.</p>
-            </div>
-
-            <div class="footer-column">
-                <h4>Explore</h4>
-                <a href="#">Home</a>
-                <a href="#how-it-works">How It Works</a>
-                <a href="#features">AI Features</a>
-                <a href="#issues">Civic Issues</a>
-            </div>
-
-            <div class="footer-column">
-                <h4>Report</h4>
-                <a href="#issues">Road Damage</a>
-                <a href="#issues">Water Leakage</a>
-                <a href="#issues">Garbage Overflow</a>
-                <a href="#issues">Streetlight Issues</a>
-            </div>
-
-            <div class="footer-action">
-                <h4>Make a Difference</h4>
-                <p>See a civic problem? Help make it visible.</p>
-                <a href="{% url 'new' %}" class="footer-report-btn">Report an Issue →</a>
-            </div>
-
-        </div>
-
-        <div class="footer-bottom">
-            <p>© 2026 CivicConnect AI. All rights reserved.</p>
-            <span>Built for smarter communities.</span>
-        </div>
-
-    </footer>
-
-    <script src="{% static 'script.js' %}"></script>
-    <script>
-        document.querySelectorAll(".showcase-card .ba").forEach(function (ba) {
-            var r = ba.querySelector("input"), a = ba.querySelector(".after");
-            r.addEventListener("input", function () { a.style.width = r.value + "%"; });
-        });
-    </script>
-    <script>
-        (function () {
-            var nav = document.querySelector(".navbar");
-            // Scrollspy: live underline under the section in view + solid header off-hero.
-            var links = Array.prototype.slice.call(
-                document.querySelectorAll('.navbar nav a[href^="#"]')
-            );
-            if (!links.length) return;
-            var byId = {};
-            links.forEach(function (a) { byId[a.getAttribute("href").slice(1)] = a; });
-            links.forEach(function (a) {
-                a.addEventListener("click", function () { setActive(a.getAttribute("href").slice(1)); });
-            });
-            function setActive(id) {
-                links.forEach(function (a) { a.classList.remove("active"); });
-                var link = Object.prototype.hasOwnProperty.call(byId, id) ? byId[id] : byId[""];
-                if (link) link.classList.add("active");
-            }
-            var spy = new IntersectionObserver(function (entries) {
-                entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.id); });
-            }, { rootMargin: "-40% 0px -55% 0px" });
-            ["how-it-works", "features", "issues"].forEach(function (id) {
-                var s = document.getElementById(id);
-                if (s) spy.observe(s);
-            });
-            window.addEventListener("scroll", function () {
-                if (nav) nav.classList.toggle("is-scrolled", window.scrollY > 24);
-                if (window.scrollY < 140) setActive("");
-            }, { passive: true });
-            if (nav) nav.classList.toggle("is-scrolled", window.scrollY > 24);
-            setActive("");
-        })();
-    </script>
-
-</body>
-
-</html>
+        <a class="btn-primary" href="{% url 'new' %}">Start a report</a>
+    </div>
+</div>
+{% endblock %}

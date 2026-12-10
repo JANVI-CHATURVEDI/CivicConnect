@@ -1,11 +1,12 @@
-{% extends "base.html" %}
+{% extends 'base.html' %}
+{% block title %}Something went wrong — CivicConnect{% endblock %}
 {% block content %}
-<div class="error-page">
-  <div class="error-card anim-scale-in">
-    <p class="error-code">500</p>
-    <h1>Something went wrong</h1>
-    <p class="error-msg">An unexpected error occurred on our side. Please try again shortly.</p>
-    <a class="btn-primary" href="/">Return home</a>
-  </div>
+<div class="shell error-page">
+    <div>
+        <span class="error-code">500 · Server error</span>
+        <h1>Something went wrong on our side.</h1>
+        <p class="muted">The error has been logged. Try again in a moment; if you were submitting a report, check My reports before resubmitting.</p>
+        <div class="cluster" style="justify-content:center"><a class="btn-primary" href="{% url 'home' %}">Go home</a><a class="btn-secondary" href="{% url 'mine' %}">My reports</a></div>
+    </div>
 </div>
 {% endblock %}

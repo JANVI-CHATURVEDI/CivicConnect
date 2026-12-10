@@ -175,9 +175,9 @@ def priority_score(
     else:
         label = "low"
     reasons = [
-        f"AI severity contributes {parts['ai_severity']}",
-        f"text urgency contributes {parts['text_urgency']}",
-        f"category risk ({category}) contributes {parts['category_risk']}",
+        f"Severity signal contributes {parts['ai_severity']}",
+        f"Text urgency contributes {parts['text_urgency']}",
+        f"Category risk ({category}) contributes {parts['category_risk']}",
     ]
     if sensitive:
         reasons.append("near sensitive place (+8)")

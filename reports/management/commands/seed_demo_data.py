@@ -77,11 +77,31 @@ TITLES = [
         "Damaged park bench near {loc}",
         "A bench near the {loc} park entrance is broken and needs repair.",
     ),
-    ("road", "test", "bad"),  # vague/spam examples
-    ("other", "Buy now lottery", "click here free money http://spam"),
+    (
+        "road",
+        "Unclear road damage report near {loc}",
+        "Road damage was reported near {loc}, but the submission does not describe its size or the immediate hazard. Confirm the work site before routing.",
+    ),
+    (
+        "other",
+        "Promotional message submitted as a civic report near {loc}",
+        "This submission contains promotional language and does not identify damage to public infrastructure. Review it before routing.",
+    ),
 ]
 
-COMMENTS = ["Same issue near me.", "Please fix soon.", "Thanks for reporting.", "Facing this daily."]
+COMMENTS = [
+    "The damage continues around the corner by the bus stop.",
+    "This section becomes harder to cross after heavy rain.",
+    "The hazard is visible from the main pedestrian crossing.",
+    "Thank you for sharing the status update.",
+]
+
+RATING_FEEDBACK = [
+    "The repair is holding and the reported hazard is no longer present.",
+    "The crew completed the work at the reported location.",
+    "The area is usable again. Thank you for the follow-up.",
+    "The fix addresses the issue described in the report.",
+]
 
 
 def placeholder_image(kind, seed_text, after=False):
@@ -142,6 +162,11 @@ class Command(BaseCommand):
         if options["reset"]:
             deleted, _ = User.objects.filter(username__startswith="demo_").delete()
             self.stdout.write(f"Removed {deleted} demo objects.")
+        elif Report.objects.filter(citizen__username__startswith="demo_").exists():
+            self.stdout.write(
+                "Demo reports already exist; skipping. Use --reset to rebuild the demo data set."
+            )
+            return
         n = options["count"]
         n_citizens = min(40, max(6, n // 4))
 
@@ -222,7 +247,7 @@ class Command(BaseCommand):
                 same = [o for o in officers if off_state[o.username] == st] or officers
                 rep.assigned_to = rnd.choice(same)
             if status == "confirmed" and rnd.random() < 0.8:
-                rep.rating, rep.rating_feedback = rnd.randint(3, 5), "Good work"
+                rep.rating, rep.rating_feedback = rnd.randint(3, 5), rnd.choice(RATING_FEEDBACK)
             try:
                 rep.image.save(
                     f"demo_{options['seed']}_{i}.jpg",
@@ -285,21 +310,23 @@ class Command(BaseCommand):
         StatusEvent.objects.bulk_create(events)
         Comment.objects.bulk_create(comments)
         Vote.objects.bulk_create(votes, ignore_conflicts=True)
-        self._hero(citizens[0], officers[0], sup)
+        self._hero(citizens[0], sup)
         self.stdout.write(self.style.SUCCESS(f"Seeded {n} reports + 3 heroes. Password: {DEMO_PASSWORD}"))
         self.stdout.write("  Super Admin : demo_superadmin / DemoPass123!")
         self.stdout.write("  State admins: demo_admin_<state> / DemoPass123!")
         self.stdout.write(f"  Citizens    : demo_citizen1..{n_citizens} / DemoPass123!")
 
-    def _hero(self, citizen, officer, sup):
+    def _hero(self, citizen, sup):
         heroes = [
             (
                 "manhole",
-                "CRITICAL: Open manhole near City Montessori School, Gomti Nagar",
+                "Open manhole near City Montessori School, Gomti Nagar",
                 "An uncovered manhole on the footpath where schoolchildren walk every day. Urgent cover needed.",  # noqa: E501
                 "UP",
                 26.85,
                 80.95,
+                "Near City Montessori School, Gomti Nagar, Lucknow",
+                3,
             ),
             (
                 "water",
@@ -308,6 +335,8 @@ class Command(BaseCommand):
                 "UP",
                 26.45,
                 80.33,
+                "MG Road, Kanpur",
+                5,
             ),
             (
                 "road",
@@ -316,28 +345,38 @@ class Command(BaseCommand):
                 "MH",
                 19.11,
                 72.85,
+                "Andheri Station Road, Mumbai",
+                2,
             ),
         ]
-        for cat, title, desc, st, la, lo in heroes:
+        for cat, title, desc, st, la, lo, address, age_days in heroes:
             full = analyze_report_full(title=title, description=desc, category=cat, latitude=la, longitude=lo)
+            created = timezone.now() - timedelta(days=age_days, hours=3)
+            priority = full["suggested_priority"]
+            sla_due = created + timedelta(hours=SLA_HOURS.get(priority, 120))
             r = Report.objects.create(
                 citizen=citizen,
                 title=title,
                 description=desc,
                 category=cat,
-                priority="critical",
-                priority_score=92,
-                priority_reasons=["hero demo"],
+                priority=priority,
+                priority_score=round(full["priority_score"]),
+                priority_reasons=full["priority_reasons"],
                 status="resolved",
                 latitude=la,
                 longitude=lo,
-                address="Hero location",
+                address=address,
                 state=st,
                 department=full["department"],
-                ai_source="rules",
-                sla_due=timezone.now() - timedelta(hours=5),
+                assigned_to=User.objects.filter(username=f"demo_off_{st.lower()}").first(),
+                ai_source=full["ai_source"],
+                sla_due=sla_due,
                 rating=5,
-                rating_feedback="Excellent, verified fixed!",
+                rating_feedback={
+                    "manhole": "A secure cover is in place and the footpath is clear.",
+                    "water": "The leak has stopped and the road is no longer flooded.",
+                    "road": "The damaged surface has been repaired near the station.",
+                }[cat],
             )
             try:
                 r.image.save("hero.jpg", placeholder_image(cat, title), save=True)
@@ -346,10 +385,41 @@ class Command(BaseCommand):
                 )
             except Exception:
                 pass
-            StatusEvent.objects.create(report=r, old_status="", new_status="reported", actor=citizen)
-            StatusEvent.objects.create(
-                report=r, old_status="reported", new_status="assigned", actor=sup, note="escalated, assigned"
+            resolved = created + timedelta(hours=9)
+            Report.objects.filter(pk=r.pk).update(
+                created_at=created,
+                updated_at=resolved,
+                resolved_at=resolved,
+                sla_due=sla_due,
             )
-            StatusEvent.objects.create(
-                report=r, old_status="assigned", new_status="resolved", actor=sup, note="fixed + verified"
+            events = [
+                StatusEvent.objects.create(
+                    report=r, old_status="", new_status="reported", actor=citizen
+                ),
+                StatusEvent.objects.create(
+                    report=r,
+                    old_status="reported",
+                    new_status="assigned",
+                    actor=sup,
+                    note="Assigned to the field team after triage review",
+                ),
+                StatusEvent.objects.create(
+                    report=r,
+                    old_status="assigned",
+                    new_status="resolved",
+                    actor=sup,
+                    note="Repair completed and verified on site",
+                ),
+            ]
+            for event, when in zip(
+                events, (created, created + timedelta(hours=2), resolved), strict=True
+            ):
+                StatusEvent.objects.filter(pk=event.pk).update(created_at=when)
+            AIAnalysis.objects.create(
+                report=r,
+                source=full["ai_source"],
+                model=full.get("model") or "rule-engine",
+                latency_ms=full.get("latency_ms", 0),
+                confidence=full.get("confidence", 0.0),
+                payload=full,
             )
