@@ -5235,3 +5235,134 @@ textarea:focus {
 .route-list {
   color: var(--ink, #17212b);
 }
+
+/* ---------- civic pulse analyst + weekly briefing ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.analyst-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.analyst-form input[type="text"] {
+  flex: 1 1 280px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.analyst-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.analyst-examples .chip {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.analyst-examples .chip:hover,
+.analyst-examples .chip:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.analyst-result {
+  margin-top: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.analyst-answer {
+  margin: 0 0 var(--sp-3);
+  font-weight: 600;
+}
+
+.analyst-chart {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.analyst-svg {
+  display: block;
+  width: 100%;
+  max-width: 680px;
+  height: auto;
+}
+
+.analyst-axis {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.analyst-bar {
+  fill: var(--accent);
+}
+
+.analyst-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+
+.analyst-dot {
+  fill: var(--accent);
+}
+
+.analyst-label {
+  fill: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.analyst-table {
+  margin-top: var(--sp-3);
+  overflow-x: auto;
+}
+
+.weekly-briefing p {
+  margin: 0 0 var(--sp-2);
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .analyst-form {
+    flex-direction: column;
+  }
+
+  .analyst-form input[type="text"] {
+    flex-basis: auto;
+    width: 100%;
+  }
+
+  .analyst-form button {
+    width: 100%;
+  }
+}

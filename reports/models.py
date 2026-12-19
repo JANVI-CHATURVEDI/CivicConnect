@@ -320,6 +320,26 @@ class CopilotDraft(models.Model):
         return f"CopilotDraft {self.id} ({self.kind}, {self.source}) for #{self.report_id}"
 
 
+class PublicBriefing(models.Model):
+    """A weekly public summary computed from public aggregate data only."""
+
+    SOURCES = [
+        ("gemini", "Language model"),
+        ("template", "Template"),
+    ]
+    week_start = models.DateField(unique=True)
+    text = models.TextField()
+    numbers = models.JSONField(default=dict, blank=True)
+    source = models.CharField(max_length=10, choices=SOURCES, default="template")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-week_start"]
+
+    def __str__(self):
+        return f"Public briefing {self.week_start.isoformat()} ({self.source})"
+
+
 class Notification(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     report = models.ForeignKey(Report, on_delete=models.CASCADE, null=True, blank=True)

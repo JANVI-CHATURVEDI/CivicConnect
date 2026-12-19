@@ -43,6 +43,7 @@ urlpatterns = [
     path("transparency/", views.civic_pulse, name="public_reports"),
     path("transparency/report/<int:pk>/", views.public_report_preview, name="public_report_preview"),
     path("api/public-map-data/", views.public_map_data, name="public_map_data"),
+    path("api/analyst/", views.analyst_api, name="analyst_api"),
     path("manage-admins/", views.manage_admins, name="manage_admins"),
     path("manage-admins/<int:user_id>/demote/", views.demote_admin, name="demote_admin"),
     path("manage-admins/<int:user_id>/edit/", views.edit_admin, name="edit_admin"),

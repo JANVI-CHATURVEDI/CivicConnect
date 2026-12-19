@@ -1827,3 +1827,295 @@
     }
   }
 })();
+
+/* ---------- civic pulse analyst ---------- */
+(function () {
+  "use strict";
+
+  var panel = document.getElementById("pulseAnalyst");
+  if (!panel) return;
+  var form = document.getElementById("analystForm");
+  var input = document.getElementById("analystQuestion");
+  var submitButton = form ? form.querySelector('button[type="submit"]') : null;
+  var statusNode = document.getElementById("analystStatus");
+  var resultNode = document.getElementById("analystResult");
+  var answerNode = document.getElementById("analystAnswer");
+  var chartNode = document.getElementById("analystChart");
+  var tableNode = document.getElementById("analystTable");
+  var metaNode = document.getElementById("analystMeta");
+  var url = panel.getAttribute("data-analyst-url") || "/api/analyst/";
+  var busy = false;
+
+  function csrfValue() {
+    var token = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    return token ? token.value : "";
+  }
+
+  function setStatus(message) {
+    if (statusNode) statusNode.textContent = message || "";
+  }
+
+  function clearNode(node) {
+    if (!node) return;
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function parseJson(response) {
+    return response.json().catch(function () {
+      return { success: false, error: "The analyst returned an unexpected response." };
+    });
+  }
+
+  function formatValue(value, unit) {
+    var number = Number(value);
+    var text = Number.isFinite(number) ? String(number) : String(value);
+    if (!unit) return text;
+    if (unit === "%") return text + "%";
+    return text + " " + unit;
+  }
+
+  function renderChart(chart) {
+    clearNode(chartNode);
+    clearNode(tableNode);
+    if (!chartNode || !chart || !Array.isArray(chart.labels) || !Array.isArray(chart.values)) {
+      return;
+    }
+    var labels = chart.labels.map(function (label) { return String(label); });
+    var values = chart.values.map(function (value) { return Number(value) || 0; });
+    var unit = String(chart.unit || "");
+    if (!labels.length || !values.length) return;
+
+    chartNode.setAttribute(
+      "aria-label",
+      "Chart of " + labels.length + " values from public aggregate data"
+    );
+
+    var svgNs = "http://www.w3.org/2000/svg";
+    var width = 640;
+    var height = 240;
+    var left = 44;
+    var right = 16;
+    var top = 18;
+    var bottom = 58;
+    var plotWidth = width - left - right;
+    var plotHeight = height - top - bottom;
+    var maxValue = Math.max.apply(null, values.concat([1]));
+    var svg = document.createElementNS(svgNs, "svg");
+    svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+    svg.setAttribute("class", "analyst-svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+
+    var axis = document.createElementNS(svgNs, "line");
+    axis.setAttribute("x1", String(left));
+    axis.setAttribute("y1", String(top + plotHeight));
+    axis.setAttribute("x2", String(width - right));
+    axis.setAttribute("y2", String(top + plotHeight));
+    axis.setAttribute("class", "analyst-axis");
+    svg.appendChild(axis);
+
+    var zero = document.createElementNS(svgNs, "text");
+    zero.setAttribute("x", String(left - 6));
+    zero.setAttribute("y", String(top + plotHeight));
+    zero.setAttribute("text-anchor", "end");
+    zero.setAttribute("class", "analyst-label");
+    zero.textContent = "0";
+    svg.appendChild(zero);
+
+    var peak = document.createElementNS(svgNs, "text");
+    peak.setAttribute("x", String(left - 6));
+    peak.setAttribute("y", String(top + 8));
+    peak.setAttribute("text-anchor", "end");
+    peak.setAttribute("class", "analyst-label");
+    peak.textContent = formatValue(maxValue, unit);
+    svg.appendChild(peak);
+
+    if (chart.type === "line" && labels.length > 1) {
+      var points = [];
+      labels.forEach(function (label, index) {
+        var x = left + (plotWidth * index) / (labels.length - 1);
+        var y = top + plotHeight - (values[index] / maxValue) * plotHeight;
+        points.push(x.toFixed(1) + "," + y.toFixed(1));
+
+        var dot = document.createElementNS(svgNs, "circle");
+        dot.setAttribute("cx", x.toFixed(1));
+        dot.setAttribute("cy", y.toFixed(1));
+        dot.setAttribute("r", "4");
+        dot.setAttribute("class", "analyst-dot");
+        var dotTitle = document.createElementNS(svgNs, "title");
+        dotTitle.textContent = label + ": " + formatValue(values[index], unit);
+        dot.appendChild(dotTitle);
+        svg.appendChild(dot);
+
+        var valueLabel = document.createElementNS(svgNs, "text");
+        valueLabel.setAttribute("x", x.toFixed(1));
+        valueLabel.setAttribute("y", String(Math.max(12, y - 10)));
+        valueLabel.setAttribute("text-anchor", "middle");
+        valueLabel.setAttribute("class", "analyst-label");
+        valueLabel.textContent = formatValue(values[index], unit);
+        svg.appendChild(valueLabel);
+      });
+      var line = document.createElementNS(svgNs, "polyline");
+      line.setAttribute("points", points.join(" "));
+      line.setAttribute("class", "analyst-line");
+      svg.appendChild(line);
+      labels.forEach(function (label, index) {
+        var x = left + (plotWidth * index) / (labels.length - 1);
+        var text = document.createElementNS(svgNs, "text");
+        text.setAttribute("x", x.toFixed(1));
+        text.setAttribute("y", String(top + plotHeight + 18));
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("class", "analyst-label");
+        text.textContent = label.slice(0, 14);
+        svg.appendChild(text);
+      });
+    } else {
+      var slot = plotWidth / labels.length;
+      var barWidth = Math.max(8, Math.min(54, slot * 0.64));
+      labels.forEach(function (label, index) {
+        var barHeight = Math.max(1, (values[index] / maxValue) * plotHeight);
+        var x = left + slot * index + (slot - barWidth) / 2;
+        var y = top + plotHeight - barHeight;
+        var bar = document.createElementNS(svgNs, "rect");
+        bar.setAttribute("x", x.toFixed(1));
+        bar.setAttribute("y", y.toFixed(1));
+        bar.setAttribute("width", barWidth.toFixed(1));
+        bar.setAttribute("height", barHeight.toFixed(1));
+        bar.setAttribute("rx", "3");
+        bar.setAttribute("class", "analyst-bar");
+        var title = document.createElementNS(svgNs, "title");
+        title.textContent = label + ": " + formatValue(values[index], unit);
+        bar.appendChild(title);
+        svg.appendChild(bar);
+
+        var valueText = document.createElementNS(svgNs, "text");
+        valueText.setAttribute("x", (x + barWidth / 2).toFixed(1));
+        valueText.setAttribute("y", String(Math.max(12, y - 6)));
+        valueText.setAttribute("text-anchor", "middle");
+        valueText.setAttribute("class", "analyst-label");
+        valueText.textContent = formatValue(values[index], unit);
+        svg.appendChild(valueText);
+
+        var labelText = document.createElementNS(svgNs, "text");
+        labelText.setAttribute("x", (x + barWidth / 2).toFixed(1));
+        labelText.setAttribute("y", String(top + plotHeight + 18));
+        labelText.setAttribute("text-anchor", "middle");
+        labelText.setAttribute("class", "analyst-label");
+        labelText.textContent = label.slice(0, 14);
+        svg.appendChild(labelText);
+      });
+    }
+    chartNode.appendChild(svg);
+
+    if (tableNode) {
+      var table = document.createElement("table");
+      table.className = "data-table data-table--compact";
+      var caption = document.createElement("caption");
+      caption.className = "small muted";
+      caption.textContent = "Chart values (public aggregate data)";
+      table.appendChild(caption);
+      var thead = document.createElement("thead");
+      var headRow = document.createElement("tr");
+      ["Group", "Value"].forEach(function (heading) {
+        var th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = heading;
+        headRow.appendChild(th);
+      });
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+      var tbody = document.createElement("tbody");
+      labels.forEach(function (label, index) {
+        var row = document.createElement("tr");
+        var name = document.createElement("td");
+        name.textContent = label;
+        var value = document.createElement("td");
+        value.style.textAlign = "right";
+        value.textContent = formatValue(values[index], unit);
+        row.appendChild(name);
+        row.appendChild(value);
+        tbody.appendChild(row);
+      });
+      table.appendChild(tbody);
+      tableNode.appendChild(table);
+    }
+  }
+
+  function askQuestion(question) {
+    var text = String(question || "").trim();
+    if (!text) {
+      setStatus("Type a question about public report data.");
+      return;
+    }
+    if (busy) return;
+    busy = true;
+    if (submitButton) submitButton.disabled = true;
+    setStatus("Checking public aggregate data...");
+    if (resultNode) resultNode.hidden = true;
+
+    var body = new URLSearchParams();
+    body.set("question", text);
+    var token = csrfValue();
+    if (token) body.set("csrfmiddlewaretoken", token);
+
+    fetch(url, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "X-CSRFToken": token
+      },
+      body: body.toString()
+    })
+      .then(function (response) {
+        return parseJson(response).then(function (data) {
+          return { ok: response.ok, data: data || {} };
+        });
+      })
+      .then(function (result) {
+        var data = result.data;
+        if (!result.ok || data.success === false) {
+          setStatus(data.error || "The analyst is unavailable right now. Please try again.");
+          return;
+        }
+        if (resultNode) resultNode.hidden = false;
+        if (answerNode) answerNode.textContent = String(data.answer || "");
+        clearNode(chartNode);
+        clearNode(tableNode);
+        if (data.supported && data.chart) renderChart(data.chart);
+        if (metaNode) {
+          var bits = [String(data.note || "Based on public aggregate data only")];
+          if (data.as_of) bits.push("as of " + String(data.as_of));
+          if (data.intent_source) bits.push("mapped by " + String(data.intent_source));
+          if (data.source) bits.push("wording " + String(data.source));
+          metaNode.textContent = bits.join(" \u00b7 ");
+        }
+        setStatus(data.supported ? "Answer ready." : "Try one of the example questions.");
+      })
+      .catch(function () {
+        setStatus("The analyst is unavailable right now. Please try again.");
+      })
+      .finally(function () {
+        busy = false;
+        if (submitButton) submitButton.disabled = false;
+      });
+  }
+
+  if (form && input) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      askQuestion(input.value);
+    });
+  }
+  Array.prototype.forEach.call(
+    panel.querySelectorAll("[data-analyst-example]"),
+    function (button) {
+      button.addEventListener("click", function () {
+        var example = button.getAttribute("data-analyst-example") || "";
+        if (input) input.value = example;
+        askQuestion(example);
+      });
+    }
+  );
+})();

@@ -61,6 +61,51 @@
         </div>
     </div>
 
+    {% if analyst_enabled %}
+    <section class="panel analyst-panel" id="pulseAnalyst" style="margin-bottom:20px"
+             data-analyst-url="{% url 'analyst_api' %}">
+        <div class="panel-head">
+            <h2>Ask Civic Pulse</h2>
+            <span class="small muted">Public aggregate data only</span>
+        </div>
+        <div class="panel-body">
+            <form id="analystForm" class="analyst-form" method="post" action="{% url 'analyst_api' %}" novalidate>
+                {% csrf_token %}
+                <label class="sr-only" for="analystQuestion">Ask a question about public report data</label>
+                <input id="analystQuestion" name="question" type="text" maxlength="300"
+                       placeholder="e.g. Which category is slowest in the last 90 days?"
+                       autocomplete="off" required>
+                <button class="btn-primary btn-sm" type="submit">Ask</button>
+            </form>
+            <div class="analyst-examples" role="group" aria-label="Example questions">
+                <button type="button" class="chip" data-analyst-example="Which category is slowest in the last 90 days?">Slowest category (90 days)</button>
+                <button type="button" class="chip" data-analyst-example="Show reports by state in the last 12 months">Reports by state (12 months)</button>
+                <button type="button" class="chip" data-analyst-example="What is the resolution rate by category in the last 90 days?">Resolution rate by category</button>
+            </div>
+            <p class="field-help">Answers are computed from public aggregate data only. No individual report text is sent to the AI, and small groups under 5 reports are not shown.</p>
+            <div id="analystStatus" class="small muted" aria-live="polite"></div>
+            <div id="analystResult" class="analyst-result" hidden>
+                <p id="analystAnswer" class="analyst-answer"></p>
+                <div id="analystChart" class="analyst-chart" role="img" aria-label="Chart of public aggregate results"></div>
+                <div id="analystTable" class="analyst-table"></div>
+                <p id="analystMeta" class="field-help"></p>
+            </div>
+        </div>
+    </section>
+    {% if latest_briefing %}
+    <section class="panel weekly-briefing" id="weeklyBriefing" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h2>Weekly public briefing</h2>
+            <span class="small muted">Week of {{ latest_briefing.week_start|date:"d M Y" }}</span>
+        </div>
+        <div class="panel-body">
+            <p>{{ latest_briefing.text }}</p>
+            <p class="field-help">{% if latest_briefing.source == "gemini" %}AI-assisted summary of public aggregate numbers (numbers checked).{% else %}Template summary of public aggregate numbers.{% endif %} Operational data only; not an audit of service quality.</p>
+        </div>
+    </section>
+    {% endif %}
+    {% endif %}
+
     <div class="pulse-grid">
         <div>
             <div class="panel">

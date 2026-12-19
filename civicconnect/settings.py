@@ -63,6 +63,8 @@ SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 QUICK_DRAFT_RATE_LIMIT = os.getenv("QUICK_DRAFT_RATE_LIMIT", "10/hour")
 COPILOT_RATE_LIMIT = os.getenv("COPILOT_RATE_LIMIT", "20/hour")
 COPILOT_ROUTE_RATE_LIMIT = os.getenv("COPILOT_ROUTE_RATE_LIMIT", "60/hour")
+ANALYST_RATE_LIMIT = os.getenv("ANALYST_RATE_LIMIT", "6/minute")
+ANALYST_DAILY_RATE_LIMIT = os.getenv("ANALYST_DAILY_RATE_LIMIT", "60/day")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:8000").rstrip("/")
 
 # Shared Redis cache / RQ worker. Without REDIS_URL the app stays on LocMem

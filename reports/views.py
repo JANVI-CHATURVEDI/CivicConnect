@@ -20,6 +20,7 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
+from . import analyst as analyst_ai
 from . import copilot_routes, geocode, privacy_blur, public, resolution_verify, services
 from . import notifications as notifier
 from . import permissions as perm
@@ -37,6 +38,7 @@ from .models import (
     CopilotDraft,
     Notification,
     Profile,
+    PublicBriefing,
     Report,
     StatusEvent,
     Vote,
@@ -787,6 +789,10 @@ def dashboard_map_data(request):
 def civic_pulse(request):
     filters = public.clean_public_filters(request.GET)
     payload = public.public_dashboard_payload(**filters)
+    analyst_enabled = feature_enabled("ANALYST")
+    latest_briefing = (
+        PublicBriefing.objects.order_by("-week_start").first() if analyst_enabled else None
+    )
     return render(
         request,
         "transparency.html",
@@ -801,8 +807,59 @@ def civic_pulse(request):
             "categories": Report.CATEGORIES,
             "statuses": Report.STATUS,
             "periods": public.PUBLIC_PERIODS.items(),
+            "analyst_enabled": analyst_enabled,
+            "latest_briefing": latest_briefing,
         },
     )
+
+
+@require_POST
+def analyst_api(request):
+    if not feature_enabled("ANALYST"):
+        return JsonResponse(
+            {"success": False, "error": "Civic Pulse analyst is not available."}, status=404
+        )
+    ip = client_ip(request)
+    rate_limited = exceeded(
+        f"analyst:minute:{ip}",
+        getattr(settings, "ANALYST_RATE_LIMIT", "6/minute"),
+    )
+    if not rate_limited:
+        rate_limited = exceeded(
+            f"analyst:day:{ip}",
+            getattr(settings, "ANALYST_DAILY_RATE_LIMIT", "60/day"),
+        )
+    if rate_limited:
+        return JsonResponse(
+            {"success": False, "error": "Too many questions. Try again later."}, status=429
+        )
+    question = (request.POST.get("question") or "").strip()
+    if not question:
+        return JsonResponse(
+            {"success": False, "error": "Type a question about public report data."}, status=400
+        )
+    if len(question) > analyst_ai.MAX_QUESTION_CHARS:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": f"Keep the question under {analyst_ai.MAX_QUESTION_CHARS} characters.",
+            },
+            status=400,
+        )
+    try:
+        payload = analyst_ai.answer_question(question)
+    except Exception:
+        log.warning("analyst request failed; returning safe fallback")
+        return JsonResponse(
+            {
+                "success": False,
+                "supported": False,
+                "error": "Could not answer that question right now. Please try again.",
+                "source": "rules",
+                "note": analyst_ai.NOTE,
+            }
+        )
+    return JsonResponse(payload)
 
 
 @require_GET
