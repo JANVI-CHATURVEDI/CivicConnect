@@ -14,7 +14,7 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 | Area | Behaviour |
 |---|---|
 | Reporting | Photo upload, category, description, map pin, address lookup, duplicate hints, AI suggestions shown *before* submission |
-| Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo, confirm/reopen with rating |
+| Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo with optional automated verification, confirm/reopen with rating |
 | Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, service analytics |
 | Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, accessible list of reports, public preview dialog |
 | Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; public photos are blurred versions only when ready |
@@ -123,8 +123,9 @@ flowchart LR
 - `reports/public.py` – public-safe queryset, filters, metrics, trends, caching.
 - `reports/services.py` – shared analysis, apply/persist and AI provenance helpers.
 - `reports/notifications.py` / `reports/tasks.py` – citizen/staff notifications and optional bounded background email.
-- `reports/ratelimit.py` / `reports/middleware.py` – cache-backed rate limits and CSP/Permissions-Policy headers.
-- `reports/uploads.py` – image validation, EXIF GPS extraction, metadata stripping, thumbnails, media access policy.
+- `reports/ratelimit.py` / `reports/middleware.py` — cache-backed rate limits and CSP/Permissions-Policy headers.
+- `reports/uploads.py` — image validation, EXIF GPS extraction, metadata stripping, thumbnails, media access policy.
+- `reports/resolution_verify.py` — after-photo resolution checks (rules first, optional Gemini vision, staff-only suggestion).
 - `reports/ai/` — Gemini client, deterministic rule engine, duplicate detection, service layer.
 - `templates/` + `static/css/app.css` + `static/app.js` — one design system, no CSS framework.
 
@@ -142,6 +143,7 @@ Civic Pulse (`/transparency/`) is built from real report rows, not curated demo 
 
 - total / resolved / open counts over the selected period;
 - resolved share and overdue share (open reports past `sla_due`);
+- verified-resolution count and share of resolved reports whose latest automated check passed (`verified_share`), shown beside the resolved metric;
 - median and average resolution hours (median computed in Python for SQLite compatibility, capped at 5,000 resolved rows);
 - trend aligned to the selected period: daily buckets for 30 days, weekly buckets for 90 days, and 12 monthly buckets for 12 months/all time;
 - category and status breakdowns.
@@ -202,6 +204,16 @@ Docker Compose starts `redis` and a `worker` (`python manage.py rqworker default
 `reports/privacy_blur.py::build_public_image` creates the public copy after an upload or replacement (queued on the `ai` worker; run `python manage.py rebuild_public_images --limit N` for existing reports). It applies EXIF orientation, caps the longest side at 800 px, unions Gemini vision detections (through the gateway, up to 30 boxes) with OpenCV Haar frontal/profile face cascades, expands each box by 25%, and pixelates then Gaussian-blurs it. `person` boxes blur only the upper 40% (the head). The result is a fresh UUID-named JPEG with no EXIF.
 
 The blur is **best effort, not a guarantee**. With no Gemini key, a timeout, or a bad response the image is marked `withheld` and the public page shows the category icon; OpenCV alone is not trusted for number plates. Staff in scope can inspect original vs public side by side on the report detail page and POST **Withhold public photo** (audited). The upload form discloses that public photos have faces and number plates blurred automatically.
+
+### Resolution verification (`AI_FEATURE_RESOLUTION_VERIFY`)
+
+When staff resolve a report they can attach an after photo in the same status update, or add/replace one later from the staff actions panel. `reports/uploads.py` validates the image, extracts EXIF GPS into `Report.resolution_lat`/`resolution_lng`, then strips the metadata. If both the original and after photos exist when the report becomes `resolved`, `reports/lifecycle.py` queues `reports.resolution_verify.run_resolution_check` on the `ai` worker after commit.
+
+The check always starts with deterministic rules: a Haversine distance over 150 m between the report location and the after-photo GPS is **suspicious**; a near or missing GPS is **inconclusive**. Rules never produce `verified`. If the distance is decisive, the model is not called. Otherwise both images and a scrubbed title/category go through the shared gateway with a strict schema (`same_place`, `problem_fixed`, confidence, up to three reasons of 120 characters, remaining hazards). The final verdict is suspicious when GPS is far, `same_place` is false, or the problem is reported unfixed with confidence at least 0.6; verified only when both booleans are true, confidence is at least 0.7, and GPS is near or unknown; everything else is inconclusive. With no key, a timeout, or malformed output the rules result is stored, so the feature never returns a 500.
+
+A suspicious result notifies **state admins in the report's state** in-app and by best-effort email after commit. It never changes status, reopens a report, merges work, or alerts the reporter. Staff see a yellow **Unverified resolution** badge, a detail panel with source/confidence/reasons, a dashboard **Unverified resolutions** filter, and a POST **Re-run check** action (audited and rate-limited by `RESOLUTION_RECHECK_RATE_LIMIT`, default `10/hour`). Citizens see only a neutral line that a resolution photo was recorded. Civic Pulse exposes only aggregate verified counts, never report-level checks.
+
+**Limitations:** this is a best-effort visual and GPS signal, not an inspection. EXIF GPS can be missing or edited, images can be staged, and the model can be wrong. Staff still make the final decision. Resolution-photo uploads are rate-limited by `RESOLUTION_UPLOAD_RATE_LIMIT` (default `20/hour`); checks require both photos and are never run automatically for reports without them.
 
 ## REST API
 

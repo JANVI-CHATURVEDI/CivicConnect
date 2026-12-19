@@ -57,6 +57,8 @@ LOGIN_RATE_LIMIT = os.getenv("LOGIN_RATE_LIMIT", "20/5m")
 SIGNUP_RATE_LIMIT = os.getenv("SIGNUP_RATE_LIMIT", "10/hour")
 COMMENT_RATE_LIMIT = os.getenv("COMMENT_RATE_LIMIT", "20/hour")
 REPORT_RATE_LIMIT = os.getenv("REPORT_RATE_LIMIT", "30/hour")
+RESOLUTION_RECHECK_RATE_LIMIT = os.getenv("RESOLUTION_RECHECK_RATE_LIMIT", "10/hour")
+RESOLUTION_UPLOAD_RATE_LIMIT = os.getenv("RESOLUTION_UPLOAD_RATE_LIMIT", "20/hour")
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:8000").rstrip("/")
 

@@ -44,6 +44,8 @@ class Report(models.Model):
     image = models.ImageField(upload_to="reports/", blank=True, null=True)
     image_thumb = models.ImageField(upload_to="reports/thumbs/", blank=True, null=True)
     resolution_image = models.ImageField(upload_to="reports/resolved/", blank=True, null=True)
+    resolution_lat = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
+    resolution_lng = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
     public_image = models.ImageField(upload_to="public/", blank=True, null=True)
     public_image_status = models.CharField(
         max_length=10,
@@ -234,6 +236,53 @@ class AIJob(models.Model):
 
     def __str__(self):
         return f"AIJob {self.id} ({self.feature}, {self.status})"
+
+
+class ResolutionCheck(models.Model):
+    """Automated after-photo check. A suggestion for staff, never a status change."""
+
+    VERDICTS = [
+        ("verified", "Verified"),
+        ("suspicious", "Suspicious"),
+        ("inconclusive", "Inconclusive"),
+        ("not_run", "Not run"),
+    ]
+    SOURCES = [
+        ("gemini", "Language model + rules"),
+        ("rules", "Rules fallback"),
+    ]
+    report = models.ForeignKey(
+        Report, on_delete=models.CASCADE, related_name="resolution_checks"
+    )
+    verdict = models.CharField(max_length=12, choices=VERDICTS, default="not_run")
+    confidence = models.FloatField(default=0.0)
+    same_place = models.BooleanField(null=True, blank=True)
+    problem_fixed = models.BooleanField(null=True, blank=True)
+    gps_distance_m = models.FloatField(null=True, blank=True)
+    reasons = models.JSONField(default=list, blank=True)
+    remaining_hazards = models.TextField(blank=True)
+    source = models.CharField(max_length=10, choices=SOURCES, default="rules")
+    model = models.CharField(max_length=80, blank=True)
+    latency_ms = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [models.Index(fields=["report", "-created_at"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(confidence__gte=0.0, confidence__lte=1.0),
+                name="resolution_confidence_range",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(gps_distance_m__isnull=True)
+                | models.Q(gps_distance_m__gte=0),
+                name="resolution_gps_distance_nonnegative",
+            ),
+        ]
+
+    def __str__(self):
+        return f"ResolutionCheck {self.id} for #{self.report_id}: {self.verdict}"
 
 
 class Notification(models.Model):

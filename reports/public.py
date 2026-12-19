@@ -77,10 +77,20 @@ def summary_metrics(qs):
         avg_hours = round(sum(resolution_seconds) / len(resolution_seconds) / 3600, 1)
     median_hours = round(median(resolution_seconds) / 3600, 1) if resolution_seconds else None
 
+    from .resolution_verify import latest_verdict_subquery
+
+    verified = (
+        qs.filter(status__in=("resolved", "confirmed"))
+        .alias(_latest_verdict=latest_verdict_subquery())
+        .filter(_latest_verdict="verified")
+        .count()
+    )
     return {
         "total": total,
         "resolved": resolved,
         "resolved_share": round(100 * resolved / total) if total else None,
+        "verified": verified,
+        "verified_share": round(100 * verified / resolved) if resolved else None,
         "open": open_count,
         "overdue": overdue,
         "overdue_share": round(100 * overdue / open_count) if open_count else None,
@@ -273,7 +283,7 @@ def public_report_preview(report):
 
 
 def public_dashboard_payload(state="", category="", status="", period="90d"):
-    cache_key = f"civic-pulse:v1:{state}:{category}:{status}:{period}"
+    cache_key = f"civic-pulse:v2:{state}:{category}:{status}:{period}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached

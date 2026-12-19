@@ -21,6 +21,7 @@
                         <div class="cluster">
                             <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
                             <span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }} priority</span>
+                            {% if latest_check.verdict == "suspicious" %}<span class="tag tag-warning">Unverified resolution</span>{% endif %}
                             {% if report.is_overdue %}<span class="tag" style="color:var(--danger);border-color:#dcb2ad">Past SLA target</span>{% endif %}
                             {% if report.needs_review %}<span class="tag">Needs staff review</span>{% endif %}
                         </div>
@@ -56,6 +57,9 @@
                                 <input type="range" min="0" max="100" value="52" aria-label="Compare before and after photos for report {{ report.id }}">
                             </div>
                             <p class="field-help">Drag to compare the submitted photo with the resolution photo.</p>
+                            {% if profile.role == "citizen" %}
+                                <p class="field-help">A resolution photo has been recorded by staff.</p>
+                            {% endif %}
                         {% else %}
                             <img class="detail-photo" src="{{ report.image.url }}" alt="Photo submitted with report #{{ report.id }}" loading="lazy">
                         {% endif %}
@@ -84,6 +88,37 @@
                                         <p class="field-help">Blur is best effort, not guaranteed. Withhold the public photo if anything identifying is still visible.</p>
                                     </div>
                                 </div>
+                            </div>
+                            <div class="detail-section" data-resolution-check>
+                                <h2>Resolution verification <span class="tag">Suggestion only</span></h2>
+                                {% if latest_check %}
+                                    <p>
+                                        <span class="tag{% if latest_check.verdict == 'suspicious' %} tag-warning{% endif %}">{{ latest_check.get_verdict_display }}</span>
+                                        <span class="small muted">{{ latest_check.get_source_display }}{% if latest_check.model %} · {{ latest_check.model }}{% endif %} · confidence {{ latest_check.confidence|floatformat:2 }}{% if latest_check.gps_distance_m is not None %} · after photo {{ latest_check.gps_distance_m|floatformat:0 }} m from report{% endif %}</span>
+                                    </p>
+                                    {% if latest_check.reasons %}
+                                        <ul class="reasons">
+                                            {% for reason in latest_check.reasons %}<li>{{ reason }}</li>{% endfor %}
+                                        </ul>
+                                    {% endif %}
+                                    {% if latest_check.remaining_hazards %}
+                                        <p class="small muted"><strong>Remaining hazards:</strong> {{ latest_check.remaining_hazards }}</p>
+                                    {% endif %}
+                                    <p class="field-help">Checked {{ latest_check.created_at|date:"d M Y, H:i" }}. An automated flag never changes status, reopens a report or notifies the reporter.</p>
+                                {% else %}
+                                    <p class="small muted">No automated resolution check has run yet.</p>
+                                {% endif %}
+                                {% if report.image and report.resolution_image and report.status == "resolved" or report.image and report.resolution_image and report.status == "confirmed" %}
+                                    {% if resolution_verify_enabled %}
+                                        <form method="post" action="{% url 'rerun_resolution_check' report.id %}" class="action-form">
+                                            {% csrf_token %}
+                                            <button class="btn-secondary btn-sm" type="submit">{% if latest_check %}Re-run check{% else %}Run check{% endif %}</button>
+                                            <p class="field-help">Re-runs use Gemini through the shared gateway (or rules fallback) and are rate-limited.</p>
+                                        </form>
+                                    {% else %}
+                                        <p class="field-help">Resolution verification is currently disabled.</p>
+                                    {% endif %}
+                                {% endif %}
                             </div>
                         {% endif %}
                     </div>
@@ -252,12 +287,12 @@
                 </section>
             {% endif %}
 
-            {% if allowed_statuses or can_assign %}
+            {% if allowed_statuses or can_assign or can_change_status %}
                 <section class="panel">
                     <div class="panel-head"><h2>Staff actions</h2></div>
                     <div class="panel-body stack">
                         {% if allowed_statuses %}
-                            <form method="post" action="{% url 'update_status' report.id %}" class="action-form">
+                            <form method="post" action="{% url 'update_status' report.id %}" class="action-form" enctype="multipart/form-data">
                                 {% csrf_token %}
                                 <label class="form-label" for="statusSelect">Next status</label>
                                 <select class="form-control" name="status" id="statusSelect" required>
@@ -268,10 +303,22 @@
                                 </select>
                                 <label class="form-label" for="statusNote">Audit note</label>
                                 <input class="form-control" name="note" id="statusNote" maxlength="255" placeholder="What changed?">
+                                <label class="form-label" for="resolutionPhoto">After photo (optional, when resolving)</label>
+                                <input class="form-control" type="file" name="resolution_photo" id="resolutionPhoto" accept="image/jpeg,image/png,image/webp">
+                                <p class="field-help">If the after photo has GPS data it is compared with the report location, then metadata is stripped.</p>
                                 <button class="btn-primary btn-sm" type="submit">Update status</button>
                             </form>
                         {% else %}
                             <p class="small muted">Your role cannot change this report's status yet.</p>
+                        {% endif %}
+
+                        {% if can_change_status and report.image %}
+                            <form method="post" action="{% url 'upload_resolution_photo' report.id %}" class="action-form" enctype="multipart/form-data">
+                                {% csrf_token %}
+                                <label class="form-label" for="resolutionPhotoUpload">{% if report.resolution_image %}Replace resolution photo{% else %}Add resolution photo{% endif %}</label>
+                                <input class="form-control" type="file" name="resolution_photo" id="resolutionPhotoUpload" accept="image/jpeg,image/png,image/webp" required>
+                                <button class="btn-secondary btn-sm" type="submit">Save after photo</button>
+                            </form>
                         {% endif %}
 
                         {% if can_assign %}

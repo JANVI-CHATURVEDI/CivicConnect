@@ -23,7 +23,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import notifications as notifier
 from . import permissions as perm
-from . import privacy_blur, public, services
+from . import privacy_blur, public, resolution_verify, services
 from .ai.service import content_hash
 from .constants import STATE_NAME_LOOKUP, STATES
 from .forms import CreateAdminForm, EditAdminForm, ReportForm, SignupForm
@@ -361,6 +361,11 @@ def detail(request, pk):
     comments = report.comments.select_related("user").order_by("created_at")
     if not perm.is_staff_role(request.user):
         comments = comments.filter(internal_only=False)
+    latest_check = None
+    if perm.is_staff_role(request.user):
+        latest_check = (
+            report.resolution_checks.order_by("-created_at", "-id").first()
+        )
     officers = User.objects.none()
     assign_note = None
     if perm.can_assign(request.user, report):
@@ -385,12 +390,17 @@ def detail(request, pk):
         {
             "report": report,
             "analysis": report.analyses.order_by("-created_at").first(),
+            "latest_check": latest_check,
+            "resolution_verify_enabled": resolution_verify.feature_enabled(
+                "RESOLUTION_VERIFY"
+            ),
             "comments": comments,
             "profile": profile,
             "officers": officers,
             "assign_note": assign_note,
             "allowed_statuses": transitions,
             "can_assign": perm.can_assign(request.user, report),
+            "can_change_status": perm.can_change_status(request.user, report),
             "has_voted": report.votes.filter(user=request.user).exists(),
         },
     )
@@ -487,14 +497,125 @@ def update_status(request, pk):
         messages.error(request, "You don't have permission to update that report.")
         return _redirect_after_action(request, report)
     new_status = request.POST.get("status", "")
+    cleaned, gps_hint, upload_error = validate_and_clean_image(
+        request.FILES.get("resolution_photo")
+    )
+    if upload_error:
+        messages.error(request, upload_error)
+        return _redirect_after_action(request, report)
     try:
-        transition_report(report, new_status, request.user, profile, request.POST.get("note", ""))
+        with transaction.atomic():
+            transition_report(
+                report, new_status, request.user, profile, request.POST.get("note", "")
+            )
+            if cleaned:
+                _save_resolution_photo(report, cleaned, gps_hint)
     except InvalidTransition as exc:
         messages.error(request, str(exc))
         return _redirect_after_action(request, report)
     notify_status_change(report)
     messages.success(request, f"Report #{report.id} is now {report.get_status_display()}.")
     return _redirect_after_action(request, report)
+
+
+def _save_resolution_photo(report, cleaned, gps_hint):
+    """Store an after photo with EXIF GPS extracted, without replacing others."""
+    old_name = report.resolution_image.name if report.resolution_image else ""
+    report.resolution_image.save(cleaned.name, cleaned, save=False)
+    report.resolution_lat, report.resolution_lng = gps_hint if gps_hint else (None, None)
+    report.save(
+        update_fields=[
+            "resolution_image",
+            "resolution_lat",
+            "resolution_lng",
+            "updated_at",
+        ]
+    )
+    if old_name and old_name != report.resolution_image.name:
+        try:
+            report._meta.get_field("resolution_image").storage.delete(old_name)
+        except Exception:
+            log.warning("Could not remove replaced resolution upload")
+
+
+@login_required
+@require_POST
+def upload_resolution_photo(request, pk):
+    report = get_object_or_404(Report, pk=pk)
+    if not perm.can_change_status(request.user, report):
+        return HttpResponseForbidden("You don't have permission to update that report.")
+    if exceeded(
+        f"resolution-upload:{request.user.id}",
+        getattr(settings, "RESOLUTION_UPLOAD_RATE_LIMIT", "20/hour"),
+    ):
+        messages.error(request, "You're uploading photos too quickly. Try again later.")
+        return redirect("detail", pk=pk)
+    cleaned, gps_hint, upload_error = validate_and_clean_image(
+        request.FILES.get("resolution_photo")
+    )
+    if upload_error:
+        messages.error(request, upload_error)
+        return redirect("detail", pk=pk)
+    if not cleaned:
+        messages.error(request, "Choose an after photo to upload.")
+        return redirect("detail", pk=pk)
+    if not report.image:
+        messages.error(request, "This report has no original photo to compare against.")
+        return redirect("detail", pk=pk)
+    with transaction.atomic():
+        locked = Report.objects.select_for_update().get(pk=report.pk)
+        _save_resolution_photo(locked, cleaned, gps_hint)
+        StatusEvent.objects.create(
+            report=locked,
+            old_status=locked.status,
+            new_status=locked.status,
+            actor=request.user,
+            note="Resolution photo uploaded by staff",
+        )
+        if locked.status == "resolved":
+            report_pk = locked.pk
+            transaction.on_commit(
+                lambda: resolution_verify.schedule_resolution_check(report_pk)
+            )
+    messages.success(request, "Resolution photo saved.")
+    return redirect("detail", pk=pk)
+
+
+@login_required
+@require_POST
+def rerun_resolution_check(request, pk):
+    report = get_object_or_404(Report, pk=pk)
+    if not perm.is_staff_role(request.user) or not perm.can_view_report(request.user, report):
+        return HttpResponseForbidden("You don't have permission to re-run that check.")
+    if not resolution_verify.feature_enabled("RESOLUTION_VERIFY"):
+        messages.error(request, "Resolution verification is currently disabled.")
+        return redirect("detail", pk=pk)
+    if exceeded(
+        f"resolution-recheck:{request.user.id}",
+        getattr(settings, "RESOLUTION_RECHECK_RATE_LIMIT", "10/hour"),
+    ):
+        messages.error(request, "You're re-running checks too quickly. Try again later.")
+        return redirect("detail", pk=pk)
+    if report.status not in ("resolved", "confirmed"):
+        messages.error(request, "Resolution checks only run on resolved reports.")
+        return redirect("detail", pk=pk)
+    if not report.image or not report.resolution_image:
+        messages.error(request, "Add both the original and after photos before re-running the check.")
+        return redirect("detail", pk=pk)
+    with transaction.atomic():
+        StatusEvent.objects.create(
+            report=report,
+            old_status=report.status,
+            new_status=report.status,
+            actor=request.user,
+            note="Resolution check re-run requested by staff",
+        )
+        report_pk = report.pk
+        transaction.on_commit(
+            lambda: resolution_verify.schedule_resolution_check(report_pk)
+        )
+    messages.success(request, "Resolution check queued.")
+    return redirect("detail", pk=pk)
 
 
 def _redirect_after_action(request, report):
@@ -524,6 +645,12 @@ def _apply_common_filters(qs, request):
         )
     if state in dict(STATES):
         qs = qs.filter(state=state)
+    if request.GET.get("verification") == "unverified":
+        qs = (
+            qs.filter(status__in=("resolved", "confirmed"))
+            .alias(_latest_verdict=resolution_verify.latest_verdict_subquery())
+            .filter(_latest_verdict="suspicious")
+        )
     return qs
 
 
@@ -557,12 +684,24 @@ def dashboard(request):
     )
     page = Paginator(page_qs, 25).get_page(request.GET.get("page"))
     status_labels = dict(Report.STATUS)
+    page_ids = [report.pk for report in page]
+    latest_verdicts = {}
+    if page_ids:
+        from .models import ResolutionCheck
+
+        for report_id, verdict in (
+            ResolutionCheck.objects.filter(report_id__in=page_ids)
+            .order_by("report_id", "-created_at", "-id")
+            .values_list("report_id", "verdict")
+        ):
+            latest_verdicts.setdefault(report_id, verdict)
     for report in page:
         available = sorted(allowed_transitions(report, request.user, profile))
         report.transition_choices = [
             {"code": code, "label": status_labels.get(code, code.replace("_", " ").title())}
             for code in available
         ]
+        report.latest_verdict = latest_verdicts.get(report.pk, "")
     return render(
         request,
         "dashboard.html",

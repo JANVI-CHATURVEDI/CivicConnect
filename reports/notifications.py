@@ -71,6 +71,52 @@ def notify_status_change(report):
     )
 
 
+def _send_suspicious_resolution_email(email, username, report):
+    _safe_send_mail(
+        subject=f"Resolution check flagged report #{report['id']} for review",
+        message=(
+            f"Hi {username},\n\n"
+            f"An automated resolution check flagged report #{report['id']} "
+            f'"{report["title"]}" as suspicious and needs a staff review.\n\n'
+            "This is a suggestion only. The report status was not changed and the "
+            "reporter was not notified of the flag.\n\n"
+            f"Review it at {settings.SITE_URL}/reports/{report['id']}/\n\nCivicConnect"
+        ),
+        recipient_list=[email],
+    )
+
+
+def notify_suspicious_resolution(check):
+    """Notify state admins in the report's state about a suspicious check."""
+    report = check.report
+    if not report.state:
+        return
+    admins = list(
+        User.objects.filter(profile__role="admin", profile__state=report.state)
+        .exclude(pk=report.citizen_id)
+        .only("id", "username", "email")
+    )
+    if not admins:
+        return
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                user=admin_user,
+                report=report,
+                message=(
+                    f"Resolution check flagged report #{report.id} for review: "
+                    f"{report.title[:100]}"
+                ),
+            )
+            for admin_user in admins
+        ]
+    )
+    context = {"id": report.id, "title": report.title[:120]}
+    for admin_user in admins:
+        if admin_user.email:
+            enqueue(_send_suspicious_resolution_email, admin_user.email, admin_user.username, context)
+
+
 def notify_reopen_staff(report, actor=None):
     """Notify responsible staff (not the reporter) that a report was reopened."""
     targets = {}

@@ -89,6 +89,13 @@ def transition_report(report, new_status, actor, profile, note=""):
             actor=actor,
             note=(note or "")[:255],
         )
+        if new_status == "resolved":
+            # Re-check the row after the surrounding transaction commits so a
+            # resolution photo uploaded in the same request is included.
+            from .resolution_verify import schedule_resolution_check
+
+            report_pk = locked.pk
+            transaction.on_commit(lambda: schedule_resolution_check(report_pk))
     # Keep the caller's in-memory instance in sync with the locked row.
     for field in ("status", "resolved_at", "sla_due", "updated_at"):
         setattr(report, field, getattr(locked, field))

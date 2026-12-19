@@ -1020,6 +1020,12 @@ legend {
   50% { box-shadow: 0 0 0 4px rgba(162, 55, 50, 0.2); }
 }
 
+.tag-warning {
+  color: #70420d;
+  border-color: #d9a84e;
+  background: var(--amber-soft);
+}
+
 .tag {
   display: inline-block;
   padding: 2px 7px;

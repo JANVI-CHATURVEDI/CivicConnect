@@ -76,6 +76,10 @@
             <option value="high" {% if request.GET.priority == 'high' %}selected{% endif %}>High</option>
             <option value="critical" {% if request.GET.priority == 'critical' %}selected{% endif %}>Critical</option>
         </select>
+        <select name="verification" aria-label="Resolution verification">
+            <option value="">All verification</option>
+            <option value="unverified" {% if request.GET.verification == 'unverified' %}selected{% endif %}>Unverified resolutions</option>
+        </select>
         <div class="filter-actions">
             <button class="btn-primary btn-sm" type="submit">Apply</button>
             <a class="btn-ghost btn-sm" href="{% url 'dashboard' %}">Reset</a>
@@ -140,10 +144,11 @@
                                     <div class="issue-copy">
                                         <a class="issue-link" href="{% url 'detail' report.id %}">#{{ report.id }} · {{ report.title|truncatechars:58 }}</a>
                                         <span class="small muted">{{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:36 }}{% endif %}</span>
-                                        {% if report.needs_review or report.duplicate_of %}
+                                        {% if report.needs_review or report.duplicate_of or report.latest_verdict == "suspicious" %}
                                             <span class="issue-flags">
                                                 {% if report.needs_review %}<span class="tag">Review</span>{% endif %}
                                                 {% if report.duplicate_of %}<span class="tag">Possible duplicate</span>{% endif %}
+                                                {% if report.latest_verdict == "suspicious" and report.status == "resolved" or report.latest_verdict == "suspicious" and report.status == "confirmed" %}<span class="tag tag-warning">Unverified resolution</span>{% endif %}
                                             </span>
                                         {% endif %}
                                     </div>

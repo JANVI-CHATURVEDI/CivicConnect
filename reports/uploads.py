@@ -140,6 +140,12 @@ def _extract_gps(img):
         if not exif:
             return None
         gps_info = exif.get(34853)  # GPSInfo tag
+        if not isinstance(gps_info, dict):
+            # Pillow returns the IFD offset for some files; resolve the GPS IFD.
+            try:
+                gps_info = exif.get_ifd(34853)
+            except (AttributeError, KeyError, TypeError, ValueError):
+                gps_info = None
         if not gps_info:
             return None
         if isinstance(gps_info, dict) and 2 in gps_info and 4 in gps_info:

@@ -23,6 +23,16 @@ urlpatterns = [
         views.withhold_public_photo,
         name="withhold_public_photo",
     ),
+    path(
+        "reports/<int:pk>/resolution-photo/",
+        views.upload_resolution_photo,
+        name="upload_resolution_photo",
+    ),
+    path(
+        "reports/<int:pk>/recheck-resolution/",
+        views.rerun_resolution_check,
+        name="rerun_resolution_check",
+    ),
     path("reports/<int:pk>/delete/", views.delete_report, name="delete_report"),
     path("dashboard/", views.dashboard, name="dashboard"),
     path("dashboard/export/", views.export_csv, name="export_csv"),

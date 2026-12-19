@@ -47,7 +47,7 @@
         <div class="stat">
             <span class="stat-label">Marked resolved</span>
             <strong class="stat-value">{% if summary.resolved_share is not None %}{{ summary.resolved_share }}%{% else %}—{% endif %}</strong>
-            <span class="stat-detail">{{ summary.resolved }} reports resolved or confirmed</span>
+            <span class="stat-detail">{{ summary.resolved }} reports resolved or confirmed{% if summary.verified_share is not None %} · ✓ {{ summary.verified_share }}% passed a verified check{% endif %}</span>
         </div>
         <div class="stat">
             <span class="stat-label">Median resolution</span>
