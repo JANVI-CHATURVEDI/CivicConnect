@@ -20,16 +20,27 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
-from . import geocode, privacy_blur, public, resolution_verify, services
+from . import copilot_routes, geocode, privacy_blur, public, resolution_verify, services
 from . import notifications as notifier
 from . import permissions as perm
+from .ai import copilot as copilot_ai
 from .ai import quick_draft as quick_draft_ai
 from .ai.flags import feature_enabled
 from .ai.service import content_hash
 from .constants import STATES
 from .forms import CreateAdminForm, EditAdminForm, ReportForm, SignupForm
 from .lifecycle import InvalidTransition, allowed_transitions, sla_due_for, transition_report
-from .models import AIAnalysis, AIJob, Comment, Notification, Profile, Report, StatusEvent, Vote
+from .models import (
+    AIAnalysis,
+    AIJob,
+    Comment,
+    CopilotDraft,
+    Notification,
+    Profile,
+    Report,
+    StatusEvent,
+    Vote,
+)
 from .ratelimit import client_ip, exceeded
 from .roles import get_profile
 from .uploads import make_thumbnail, validate_and_clean_image
@@ -420,6 +431,7 @@ def detail(request, pk):
             "resolution_verify_enabled": resolution_verify.feature_enabled(
                 "RESOLUTION_VERIFY"
             ),
+            "copilot_enabled": feature_enabled("COPILOT"),
             "comments": comments,
             "profile": profile,
             "officers": officers,
@@ -486,6 +498,7 @@ def add_comment(request, pk):
         return redirect("detail", pk=pk)
     internal = request.POST.get("internal_only") == "1" and perm.is_staff_role(request.user)
     Comment.objects.create(report=report, user=request.user, text=text, internal_only=internal)
+    _mark_copilot_draft_used(request, report)
     messages.success(request, "Comment posted.")
     return redirect("detail", pk=pk)
 
@@ -539,6 +552,7 @@ def update_status(request, pk):
     except InvalidTransition as exc:
         messages.error(request, str(exc))
         return _redirect_after_action(request, report)
+    _mark_copilot_draft_used(request, report)
     notify_status_change(report)
     messages.success(request, f"Report #{report.id} is now {report.get_status_display()}.")
     return _redirect_after_action(request, report)
@@ -1220,6 +1234,135 @@ def quick_draft_api(request):
     )
 
 
+def _mark_copilot_draft_used(request, report):
+    """Best-effort: mark a copilot draft used when its text form is submitted."""
+    raw_id = (request.POST.get("copilot_draft_id") or "").strip()
+    if not raw_id.isdigit():
+        return
+    try:
+        with transaction.atomic():
+            draft = (
+                CopilotDraft.objects.select_for_update()
+                .filter(
+                    pk=int(raw_id),
+                    report=report,
+                    created_by=request.user,
+                    used=False,
+                )
+                .first()
+            )
+            if draft:
+                draft.used = True
+                draft.save(update_fields=["used"])
+    except Exception:
+        log.warning("Could not mark copilot draft as used")
+
+
+def _copilot_draft_response(request, report_id, kind):
+    if not feature_enabled("COPILOT"):
+        return JsonResponse({"success": False, "error": "Copilot is not available."}, status=404)
+    if not perm.is_staff_role(request.user):
+        return JsonResponse({"success": False, "error": "Copilot is for staff only."}, status=403)
+    report = Report.objects.filter(pk=report_id).first()
+    if report is None or not perm.can_view_report(request.user, report):
+        return JsonResponse({"success": False, "error": "Report not found."}, status=404)
+    if exceeded(
+        f"copilot:{request.user.id}",
+        getattr(settings, "COPILOT_RATE_LIMIT", "20/hour"),
+    ):
+        return JsonResponse(
+            {"success": False, "error": "Too many copilot drafts. Try again later."},
+            status=429,
+        )
+    result = copilot_ai.generate_draft(report, kind)
+    draft = CopilotDraft.objects.create(
+        report=report,
+        kind=kind,
+        text=result["text"],
+        source=result["source"],
+        created_by=request.user,
+        used=False,
+    )
+    payload = copilot_ai.build_response(draft)
+    payload["bullets"] = result.get("bullets") or []
+    if result.get("language"):
+        payload["language"] = result["language"]
+    return JsonResponse(payload)
+
+
+@login_required
+@require_POST
+def copilot_summary_api(request, report_id):
+    return _copilot_draft_response(request, report_id, "summary")
+
+
+@login_required
+@require_POST
+def copilot_reply_api(request, report_id):
+    return _copilot_draft_response(request, report_id, "reply")
+
+
+@login_required
+@require_POST
+def copilot_resolution_note_api(request, report_id):
+    return _copilot_draft_response(request, report_id, "resolution_note")
+
+
+@login_required
+@require_GET
+def copilot_my_route_api(request):
+    if not feature_enabled("COPILOT"):
+        return JsonResponse({"success": False, "error": "Copilot is not available."}, status=404)
+    profile = get_profile(request.user)
+    if profile.role != "officer":
+        return JsonResponse(
+            {"success": False, "error": "Only field officers can plan a route."},
+            status=403,
+        )
+    if exceeded(
+        f"copilot-route:{request.user.id}",
+        getattr(settings, "COPILOT_ROUTE_RATE_LIMIT", "60/hour"),
+    ):
+        return JsonResponse(
+            {"success": False, "error": "Too many route requests. Try again later."},
+            status=429,
+        )
+    raw_lat = (request.GET.get("start_lat") or "").strip()
+    raw_lng = (request.GET.get("start_lng") or "").strip()
+    start_lat = start_lng = None
+    if raw_lat or raw_lng:
+        if not (raw_lat and raw_lng):
+            return JsonResponse(
+                {"success": False, "error": "Provide both start_lat and start_lng."},
+                status=400,
+            )
+        try:
+            start_lat, start_lng = float(raw_lat), float(raw_lng)
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"success": False, "error": "Start coordinates are invalid."},
+                status=400,
+            )
+        if not (-90 <= start_lat <= 90 and -180 <= start_lng <= 180):
+            return JsonResponse(
+                {"success": False, "error": "Start coordinates are invalid."},
+                status=400,
+            )
+    reports = list(
+        Report.objects.filter(
+            assigned_to=request.user,
+            latitude__isnull=False,
+            longitude__isnull=False,
+        )
+        .exclude(status__in=("resolved", "confirmed"))
+        .order_by(F("sla_due").asc(nulls_last=True), "-priority_score", "-created_at", "id")
+    )
+    payload = copilot_routes.build_route(
+        reports, start_lat=start_lat, start_lng=start_lng
+    )
+    return JsonResponse({"success": True, **payload})
+
+
 @login_required
 @require_POST
 def assign_report(request, pk):
@@ -1322,7 +1465,15 @@ def my_tasks(request):
         .select_related("citizen", "duplicate_of")
         .order_by(F("sla_due").asc(nulls_last=True), "-priority_score", "-created_at")
     )
-    return render(request, "my_tasks.html", {"reports": reports, "profile": profile})
+    return render(
+        request,
+        "my_tasks.html",
+        {
+            "reports": reports,
+            "profile": profile,
+            "copilot_enabled": feature_enabled("COPILOT"),
+        },
+    )
 
 
 @login_required

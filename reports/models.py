@@ -285,6 +285,41 @@ class ResolutionCheck(models.Model):
         return f"ResolutionCheck {self.id} for #{self.report_id}: {self.verdict}"
 
 
+class CopilotDraft(models.Model):
+    """A staff-only AI/template draft. It is never sent automatically."""
+
+    KINDS = [
+        ("summary", "Thread summary"),
+        ("reply", "Citizen reply"),
+        ("resolution_note", "Resolution note"),
+    ]
+    SOURCES = [
+        ("gemini", "Language model"),
+        ("template", "Template"),
+    ]
+    report = models.ForeignKey(
+        Report, on_delete=models.CASCADE, related_name="copilot_drafts"
+    )
+    kind = models.CharField(max_length=20, choices=KINDS)
+    text = models.TextField()
+    source = models.CharField(max_length=10, choices=SOURCES, default="template")
+    created_by = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="copilot_drafts"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    used = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["report", "kind", "-created_at"]),
+            models.Index(fields=["created_by", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"CopilotDraft {self.id} ({self.kind}, {self.source}) for #{self.report_id}"
+
+
 class Notification(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     report = models.ForeignKey(Report, on_delete=models.CASCADE, null=True, blank=True)

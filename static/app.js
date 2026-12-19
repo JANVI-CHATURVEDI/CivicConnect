@@ -1600,3 +1600,230 @@
     }
   });
 })();
+
+/* ---------- CSP-safe staff copilot and route planner ---------- */
+(function () {
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function csrfValue() {
+    var input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    return input ? input.value : "";
+  }
+
+  function parseJson(response) {
+    return response.json().catch(function () {
+      return {};
+    });
+  }
+
+  var panel = byId("copilotPanel");
+  if (panel) {
+    var statusNode = byId("copilotStatus");
+    var draftLabel = byId("copilotDraftLabel");
+    var sourceTag = byId("copilotSourceTag");
+    var summaryBox = byId("copilotSummaryBox");
+    var summaryList = byId("copilotSummaryList");
+    var commentBox = byId("commentText");
+    var commentDraftId = byId("copilotCommentDraftId");
+    var noteBox = byId("statusNote");
+    var statusDraftId = byId("copilotStatusDraftId");
+    var buttons = [
+      { node: byId("copilotSummaryBtn"), kind: "summary" },
+      { node: byId("copilotReplyBtn"), kind: "reply" },
+      { node: byId("copilotResolutionBtn"), kind: "resolution_note" }
+    ].filter(function (item) {
+      return item.node;
+    });
+    var busy = false;
+
+    function setStatus(message) {
+      if (statusNode) statusNode.textContent = message || "";
+    }
+
+    function showLabel(source) {
+      if (!draftLabel) return;
+      draftLabel.hidden = false;
+      if (sourceTag) {
+        sourceTag.textContent = source === "template" ? "Template" : "Language model";
+      }
+    }
+
+    function renderSummary(data) {
+      if (!summaryBox || !summaryList) return;
+      var bullets = Array.isArray(data.bullets) ? data.bullets : [];
+      if (!bullets.length && typeof data.text === "string") {
+        bullets = data.text.split(/\r?\n/).map(function (line) {
+          return line.replace(/^\s*[-\u2022*]\s*/, "").trim();
+        }).filter(function (line) {
+          return line.length > 0;
+        });
+      }
+      while (summaryList.firstChild) summaryList.removeChild(summaryList.firstChild);
+      bullets.forEach(function (bullet) {
+        var item = document.createElement("li");
+        item.textContent = String(bullet);
+        summaryList.appendChild(item);
+      });
+      summaryBox.hidden = false;
+      summaryBox.open = true;
+    }
+
+    function insertInto(target, hiddenId, text, draftId) {
+      if (!target) return false;
+      target.value = text;
+      target.dispatchEvent(new Event("input", { bubbles: true }));
+      if (hiddenId) hiddenId.value = String(draftId || "");
+      target.focus();
+      if (typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ block: "center", behavior: "smooth" });
+      }
+      return true;
+    }
+
+    buttons.forEach(function (button) {
+      button.node.addEventListener("click", function () {
+        if (busy) return;
+        var url = button.node.getAttribute("data-url");
+        if (!url) return;
+        busy = true;
+        button.node.disabled = true;
+        setStatus("Generating draft...");
+        fetch(url, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: {
+            Accept: "application/json",
+            "X-CSRFToken": csrfValue()
+          }
+        })
+          .then(function (response) {
+            return parseJson(response).then(function (data) {
+              return { ok: response.ok, data: data };
+            });
+          })
+          .then(function (result) {
+            var data = result.data || {};
+            if (!result.ok || !data.success) {
+              setStatus(data.error || "Copilot is unavailable right now. Try again later.");
+              return;
+            }
+            showLabel(data.source);
+            if (button.kind === "summary" || data.kind === "summary") {
+              renderSummary(data);
+              setStatus("Summary ready. Review it before acting.");
+            } else if (button.kind === "reply" || data.kind === "reply") {
+              if (insertInto(commentBox, commentDraftId, data.text || "", data.draft_id)) {
+                setStatus("Reply draft inserted into the comment box. Review and submit it yourself.");
+              } else {
+                setStatus("Copy the draft below; no comment box is available on this page.");
+              }
+            } else if (insertInto(noteBox, statusDraftId, data.text || "", data.draft_id)) {
+              setStatus("Resolution note inserted above. Review and submit it yourself.");
+            } else {
+              setStatus("Copy the draft below; no resolution note box is available on this page.");
+            }
+          })
+          .catch(function () {
+            setStatus("Copilot is unavailable right now. Try again later.");
+          })
+          .finally(function () {
+            busy = false;
+            button.node.disabled = false;
+          });
+      });
+    });
+  }
+
+  var routePanel = byId("routePlanner");
+  if (routePanel) {
+    var planButton = byId("planRouteBtn");
+    var routeStatus = byId("routeStatus");
+    var routeList = byId("routeList");
+    var routeLinkWrap = byId("routeLinkWrap");
+    var routeLink = byId("routeMapsLink");
+    var routeUrl = routePanel.getAttribute("data-url");
+
+    function routeMessage(message) {
+      if (routeStatus) routeStatus.textContent = message || "";
+    }
+
+    function formatDistance(metres) {
+      var value = Number(metres) || 0;
+      if (value >= 1000) return (value / 1000).toFixed(1) + " km";
+      return Math.round(value) + " m";
+    }
+
+    function renderRoute(data) {
+      if (!routeList) return;
+      while (routeList.firstChild) routeList.removeChild(routeList.firstChild);
+      var stops = Array.isArray(data.route) ? data.route : [];
+      stops.forEach(function (stop) {
+        var item = document.createElement("li");
+        var title = "#" + String(stop.id) + " " + String(stop.title || "");
+        var meta = String(stop.category_display || stop.category || "");
+        if (stop.priority_display) meta += " \u00b7 " + String(stop.priority_display) + " priority";
+        if (stop.status_display) meta += " \u00b7 " + String(stop.status_display);
+        if (stop.is_overdue) meta += " \u00b7 Overdue";
+        if (stop.is_critical && !stop.is_overdue) meta += " \u00b7 Critical";
+        meta += " \u00b7 " + formatDistance(stop.distance_m) + " from previous stop";
+        item.textContent = title + " \u2014 " + meta;
+        routeList.appendChild(item);
+      });
+      routeList.hidden = stops.length === 0;
+      if (routeLinkWrap && routeLink) {
+        var mapsUrl = String(data.maps_url || "");
+        if (mapsUrl.indexOf("https://www.google.com/maps/") === 0) {
+          routeLink.href = mapsUrl;
+          routeLink.textContent = "Open in Google Maps (" + formatDistance(data.total_distance_m) + ")";
+          routeLinkWrap.hidden = false;
+        } else {
+          routeLink.removeAttribute("href");
+          routeLinkWrap.hidden = true;
+        }
+      }
+    }
+
+    if (planButton && routeUrl) {
+      planButton.addEventListener("click", function () {
+        planButton.disabled = true;
+        routeMessage("Planning route...");
+        fetch(routeUrl, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json" }
+        })
+          .then(function (response) {
+            return parseJson(response).then(function (data) {
+              return { ok: response.ok, data: data };
+            });
+          })
+          .then(function (result) {
+            var data = result.data || {};
+            if (!result.ok || !data.success) {
+              routeMessage(data.error || "Route planning is unavailable right now.");
+              return;
+            }
+            var stops = Array.isArray(data.route) ? data.route : [];
+            if (!stops.length) {
+              if (routeList) routeList.hidden = true;
+              if (routeLinkWrap) routeLinkWrap.hidden = true;
+              routeMessage("No open assigned reports with map coordinates yet.");
+              return;
+            }
+            renderRoute(data);
+            routeMessage(
+              stops.length + (stops.length === 1 ? " stop" : " stops") +
+              " ordered, about " + formatDistance(data.total_distance_m) + " total."
+            );
+          })
+          .catch(function () {
+            routeMessage("Route planning is unavailable right now.");
+          })
+          .finally(function () {
+            planButton.disabled = false;
+          });
+      });
+    }
+  }
+})();

@@ -11,6 +11,19 @@
         <a class="btn-secondary" href="{% url 'dashboard' %}">All operations</a>
     </div>
 
+    {% if copilot_enabled %}
+    <section class="panel route-planner" id="routePlanner" data-url="{% url 'copilot_my_route_api' %}">
+        <div class="panel-head"><h2>Route planner</h2></div>
+        <div class="panel-body stack">
+            <p class="field-help">Orders your open assigned reports that have map coordinates: overdue and critical first, then nearest-neighbour. The directions link opens Google Maps without an API key or tracking.</p>
+            <div><button class="btn-secondary btn-sm" type="button" id="planRouteBtn">Plan my route</button></div>
+            <p class="small muted" id="routeStatus" role="status" aria-live="polite"></p>
+            <ol id="routeList" class="route-list" hidden></ol>
+            <p id="routeLinkWrap" hidden><a class="btn-secondary btn-sm" id="routeMapsLink" href="#" target="_blank" rel="noopener noreferrer">Open in Google Maps</a></p>
+        </div>
+    </section>
+    {% endif %}
+
     <div class="stack">
         {% for report in reports %}
             <a class="report-row" href="{% url 'detail' report.id %}">

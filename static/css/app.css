@@ -5190,3 +5190,48 @@ textarea:focus {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* ---------- staff copilot + route planner ---------- */
+.ai-draft-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid #b9d2ff;
+  border-radius: var(--radius-sm, 10px);
+  background: var(--accent-soft, #eef5ff);
+  color: var(--ink, #17212b);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.copilot-summary {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #d8e0e8);
+  border-radius: var(--radius-sm, 10px);
+  background: var(--surface-2, #f7f9fb);
+}
+
+.copilot-summary summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.copilot-bullets,
+.route-list {
+  margin: 10px 0 0;
+  padding-left: 22px;
+}
+
+.copilot-bullets li,
+.route-list li {
+  margin: 4px 0;
+  line-height: 1.5;
+}
+
+.route-list {
+  color: var(--ink, #17212b);
+}

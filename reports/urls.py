@@ -49,6 +49,22 @@ urlpatterns = [
     path("api/get-address/", views.get_address, name="get_address"),
     path("api/ai-suggest/", views.ai_suggest, name="ai_suggest"),
     path("api/ai/quick-draft/", views.quick_draft_api, name="quick_draft_api"),
+    path(
+        "api/copilot/<int:report_id>/summary/",
+        views.copilot_summary_api,
+        name="copilot_summary_api",
+    ),
+    path(
+        "api/copilot/<int:report_id>/reply/",
+        views.copilot_reply_api,
+        name="copilot_reply_api",
+    ),
+    path(
+        "api/copilot/<int:report_id>/resolution-note/",
+        views.copilot_resolution_note_api,
+        name="copilot_resolution_note_api",
+    ),
+    path("api/copilot/my-route/", views.copilot_my_route_api, name="copilot_my_route_api"),
     path("api/assistant/", views.assistant_api, name="assistant_api"),
     path("api/briefing/", views.briefing_api, name="briefing_api"),
     path("api/ai-status/<int:pk>/", views.ai_status_api, name="ai_status_api"),

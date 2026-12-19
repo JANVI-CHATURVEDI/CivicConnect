@@ -211,8 +211,9 @@
 
                 <div class="detail-section" id="comments">
                     <h2>Discussion</h2>
-                    <form method="post" action="{% url 'add_comment' report.id %}" class="stack" style="margin-bottom:18px">
+                    <form method="post" action="{% url 'add_comment' report.id %}" class="stack" id="commentForm" style="margin-bottom:18px">
                         {% csrf_token %}
+                        <input type="hidden" name="copilot_draft_id" id="copilotCommentDraftId" value="">
                         <label class="form-label" for="commentText">Add a comment</label>
                         <textarea class="form-control" id="commentText" name="text" rows="3" maxlength="2000" required placeholder="Add useful context. Do not post personal contact details."></textarea>
                         {% if user_profile.role != 'citizen' %}
@@ -292,8 +293,9 @@
                     <div class="panel-head"><h2>Staff actions</h2></div>
                     <div class="panel-body stack">
                         {% if allowed_statuses %}
-                            <form method="post" action="{% url 'update_status' report.id %}" class="action-form" enctype="multipart/form-data">
+                            <form method="post" action="{% url 'update_status' report.id %}" class="action-form" enctype="multipart/form-data" id="statusForm">
                                 {% csrf_token %}
+                                <input type="hidden" name="copilot_draft_id" id="copilotStatusDraftId" value="">
                                 <label class="form-label" for="statusSelect">Next status</label>
                                 <select class="form-control" name="status" id="statusSelect" required>
                                     <option value="">Choose a valid transition…</option>
@@ -301,8 +303,8 @@
                                         <option value="{{ option.code }}">{{ option.label }}</option>
                                     {% endfor %}
                                 </select>
-                                <label class="form-label" for="statusNote">Audit note</label>
-                                <input class="form-control" name="note" id="statusNote" maxlength="255" placeholder="What changed?">
+                                <label class="form-label" for="statusNote">Resolution / audit note</label>
+                                <textarea class="form-control" name="note" id="statusNote" maxlength="255" rows="2" placeholder="What changed?"></textarea>
                                 <label class="form-label" for="resolutionPhoto">After photo (optional, when resolving)</label>
                                 <input class="form-control" type="file" name="resolution_photo" id="resolutionPhoto" accept="image/jpeg,image/png,image/webp">
                                 <p class="field-help">If the after photo has GPS data it is compared with the report location, then metadata is stripped.</p>
@@ -345,6 +347,24 @@
                             {% endif %}
                             <div id="suggestOut" class="small muted"></div>
                         {% endif %}
+                    </div>
+                </section>
+            {% endif %}
+
+            {% if copilot_enabled and profile.role != "citizen" %}
+                <section class="panel" id="copilotPanel">
+                    <div class="panel-head"><h2>Staff copilot</h2></div>
+                    <div class="panel-body stack">
+                        <p class="field-help">AI drafts are suggestions only. Edit them and submit the normal form yourself; nothing is posted or sent from here.</p>
+                        <button class="btn-secondary btn-sm" type="button" id="copilotSummaryBtn" data-url="{% url 'copilot_summary_api' report.id %}">Summarise thread</button>
+                        <button class="btn-secondary btn-sm" type="button" id="copilotReplyBtn" data-url="{% url 'copilot_reply_api' report.id %}">Draft reply</button>
+                        <button class="btn-secondary btn-sm" type="button" id="copilotResolutionBtn" data-url="{% url 'copilot_resolution_note_api' report.id %}">Draft resolution note</button>
+                        <p class="small muted" id="copilotStatus" role="status" aria-live="polite"></p>
+                        <p class="ai-draft-label" id="copilotDraftLabel" hidden>AI draft: review before sending <span class="tag" id="copilotSourceTag">Template</span></p>
+                        <details id="copilotSummaryBox" class="copilot-summary" hidden>
+                            <summary>Thread summary</summary>
+                            <ul id="copilotSummaryList" class="copilot-bullets"></ul>
+                        </details>
                     </div>
                 </section>
             {% endif %}
