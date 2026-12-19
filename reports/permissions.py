@@ -76,6 +76,23 @@ def can_manage_assignments(user, report):
     return can_assign(user, report)
 
 
+def can_view_ai_job(user, job):
+    """Job owners see their jobs; staff see jobs inside their report scope."""
+    if not user.is_authenticated:
+        return False
+    if job.user_id == user.id:
+        return True
+    profile = get_profile(user)
+    if profile.role not in ("admin", "officer", "superadmin"):
+        return False
+    if job.report_id:
+        return can_view_report(user, job.report)
+    if profile.role in ("admin", "superadmin"):
+        return True
+    owner_profile = get_profile(job.user)
+    return bool(profile.state and owner_profile.state == profile.state)
+
+
 def staff_scope(profile):
     """Base queryset for every staff surface: dashboard, maps, CSV, analytics."""
     from .models import Report

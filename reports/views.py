@@ -28,7 +28,7 @@ from .ai.service import content_hash
 from .constants import STATE_NAME_LOOKUP, STATES
 from .forms import CreateAdminForm, EditAdminForm, ReportForm, SignupForm
 from .lifecycle import InvalidTransition, allowed_transitions, sla_due_for, transition_report
-from .models import AIAnalysis, Comment, Notification, Profile, Report, StatusEvent, Vote
+from .models import AIAnalysis, AIJob, Comment, Notification, Profile, Report, StatusEvent, Vote
 from .ratelimit import client_ip, exceeded
 from .roles import get_profile
 from .uploads import make_thumbnail, validate_and_clean_image
@@ -1222,6 +1222,29 @@ def ai_status_api(request, pk):
         return JsonResponse({"success": True, "pending": True})
     return JsonResponse(
         {"success": True, "pending": False, "source": analysis.source, "payload": analysis.payload}
+    )
+
+
+@login_required
+@require_GET
+def ai_job_api(request, pk):
+    job = get_object_or_404(AIJob, pk=pk)
+    if not perm.can_view_ai_job(request.user, job):
+        return JsonResponse({"success": False}, status=403)
+    return JsonResponse(
+        {
+            "success": True,
+            "job": {
+                "id": job.id,
+                "feature": job.feature,
+                "report": job.report_id,
+                "status": job.status,
+                "result": job.result,
+                "error": job.error,
+                "created_at": job.created_at.isoformat(),
+                "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+            },
+        }
     )
 
 

@@ -171,6 +171,19 @@ Both paths still run the rule engine for urgency, sensitivity, language detectio
 
 **Geocoding** uses free OpenStreetMap Nominatim first (no key), with optional Geoapify fallback via `GEOAPIFY_API_KEY`. Results are validated against coordinate ranges and the state list before being trusted.
 
+## AI infrastructure
+
+Every AI feature shares the foundation in `reports/ai/`:
+
+- **One gateway.** `reports/ai/gateway.py::call_gemini` is the only place that calls Gemini. It validates the response against a strict per-feature schema, downsizes images to 1024 px and re-encodes them as JPEG, retries transient failures with backoff and `Retry-After`, and returns an `AIUnavailable` reason (`no_key`, `timeout`, `http`, `bad_json`, `budget`, `circuit_open`) so callers can fall back to rules.
+- **Circuit breaker and daily cap.** Five consecutive gateway failures open the circuit for 60 seconds. `AI_DAILY_CALL_LIMIT` (default 500, `0` disables) caps calls per day across features; both use the shared cache.
+- **Privacy scrubber.** `reports/ai/privacy.py::scrub_text` replaces Indian phone numbers, emails and Aadhaar-like ids with `[phone]`, `[email]` and `[id]` before any text is sent to the model.
+- **Feature flags.** `reports/ai/flags.py::feature_enabled(name)` reads `AI_FEATURE_<NAME>`; every feature defaults to off. The eleven names are listed in `.env.example`.
+- **Background work.** `reports/tasks.py::enqueue` runs inline when `BACKGROUND_TASKS=False`, during tests, or when `REDIS_URL` is unset. With Redis configured it queues through django-rq after `transaction.on_commit`, with up to three retries and increasing delays.
+- **Job tracking.** `AIJob` records feature, owner, optional report, status, result and timings. `GET /api/ai-jobs/<id>/` is visible only to the owner or staff who can view the linked report.
+
+Docker Compose starts `redis` and a `worker` (`python manage.py rqworker default ai`) alongside `web` and `db`. To run locally without Redis, leave `REDIS_URL` unset: the app uses LocMemCache and executes background work inline. Tests always use LocMemCache and never spend Gemini quota.
+
 ## Uploads
 
 `reports/uploads.py` enforces, server-side:

@@ -43,6 +43,7 @@ def database_ssl_required(url, explicit=None):
 
 
 _RUNNING_TESTS = "test" in sys.argv
+RUNNING_TESTS = _RUNNING_TESTS
 
 GEOAPIFY_API_KEY = os.getenv("GEOAPIFY_API_KEY")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
@@ -58,6 +59,31 @@ COMMENT_RATE_LIMIT = os.getenv("COMMENT_RATE_LIMIT", "20/hour")
 REPORT_RATE_LIMIT = os.getenv("REPORT_RATE_LIMIT", "30/hour")
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:8000").rstrip("/")
+
+# Shared Redis cache / RQ worker. Without REDIS_URL the app stays on LocMem
+# and runs background work inline, which is the supported local mode.
+REDIS_URL = os.getenv("REDIS_URL", "")
+AI_DAILY_CALL_LIMIT = int(os.getenv("AI_DAILY_CALL_LIMIT", "500"))
+AI_CIRCUIT_FAILURE_THRESHOLD = int(os.getenv("AI_CIRCUIT_FAILURE_THRESHOLD", "5"))
+AI_CIRCUIT_OPEN_SECONDS = int(os.getenv("AI_CIRCUIT_OPEN_SECONDS", "60"))
+AI_FEATURE_NAMES = (
+    "RESOLUTION_VERIFY",
+    "QUICK_REPORT",
+    "CHANNELS",
+    "PUBLIC_BLUR",
+    "CLUSTERING",
+    "ANALYST",
+    "COPILOT",
+    "PREDICTION",
+    "EQUITY",
+    "SAFETY_LANE",
+    "TRANSLATION",
+)
+AI_FEATURES = {name: _env_bool(f"AI_FEATURE_{name}", False) for name in AI_FEATURE_NAMES}
+RQ_QUEUES = {
+    "default": {"URL": REDIS_URL or "redis://127.0.0.1:6379/1"},
+    "ai": {"URL": REDIS_URL or "redis://127.0.0.1:6379/1"},
+}
 
 _DEFAULT_SECRET = "change-this-secret-key"  # noqa: S105 — local dev sentinel only
 _INSECURE_SECRETS = {
@@ -129,6 +155,12 @@ INSTALLED_APPS = [
     "rest_framework",
     "reports",
 ]
+try:
+    import django_rq  # noqa: F401
+
+    INSTALLED_APPS.append("django_rq")
+except ImportError:
+    pass
 try:
     import whitenoise  # noqa: F401
 
@@ -265,11 +297,18 @@ REST_FRAMEWORK = {
 }
 
 CACHE_TIMEOUT = int(os.getenv("CACHE_TIMEOUT", "300"))
-_cache_backend = os.getenv("CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache")
+if REDIS_URL and not _RUNNING_TESTS:
+    _cache_backend = "django.core.cache.backends.redis.RedisCache"
+    _cache_location = REDIS_URL
+else:
+    _cache_backend = os.getenv(
+        "CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"
+    )
+    _cache_location = os.getenv("CACHE_LOCATION", "civicconnect")
 CACHES = {
     "default": {
         "BACKEND": _cache_backend,
-        "LOCATION": os.getenv("CACHE_LOCATION", "civicconnect"),
+        "LOCATION": _cache_location,
         "TIMEOUT": CACHE_TIMEOUT,
     }
 }

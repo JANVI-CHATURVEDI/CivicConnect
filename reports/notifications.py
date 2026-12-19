@@ -7,7 +7,7 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail
 
 from .models import Notification
-from .tasks import run_task
+from .tasks import enqueue
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ def notify_status_change(report):
     email = getattr(report.citizen, "email", "")
     if not email:
         return
-    run_task(
+    enqueue(
         _send_status_email,
         email,
         report.citizen.username,
@@ -102,4 +102,4 @@ def notify_reopen_staff(report, actor=None):
     }
     for user in targets.values():
         if user.email:
-            run_task(_send_staff_email, user.email, user.username, context)
+            enqueue(_send_staff_email, user.email, user.username, context)

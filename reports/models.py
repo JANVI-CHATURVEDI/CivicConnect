@@ -192,6 +192,38 @@ class AIAnalysis(models.Model):
         return f"AIAnalysis {self.id} ({self.source})"
 
 
+class AIJob(models.Model):
+    """Tracked AI work item, owned by the user who requested it."""
+
+    STATUS = [
+        ("queued", "Queued"),
+        ("running", "Running"),
+        ("done", "Done"),
+        ("failed", "Failed"),
+    ]
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="ai_jobs")
+    feature = models.CharField(max_length=40)
+    report = models.ForeignKey(
+        Report, on_delete=models.SET_NULL, null=True, blank=True, related_name="ai_jobs"
+    )
+    status = models.CharField(max_length=10, choices=STATUS, default="queued")
+    result = models.JSONField(default=dict, blank=True)
+    error = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "-created_at"]),
+            models.Index(fields=["status"]),
+            models.Index(fields=["feature", "created_at"]),
+        ]
+
+    def __str__(self):
+        return f"AIJob {self.id} ({self.feature}, {self.status})"
+
+
 class Notification(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notifications")
     report = models.ForeignKey(Report, on_delete=models.CASCADE, null=True, blank=True)

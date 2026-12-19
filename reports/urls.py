@@ -36,6 +36,7 @@ urlpatterns = [
     path("api/assistant/", views.assistant_api, name="assistant_api"),
     path("api/briefing/", views.briefing_api, name="briefing_api"),
     path("api/ai-status/<int:pk>/", views.ai_status_api, name="ai_status_api"),
+    path("api/ai-jobs/<int:pk>/", views.ai_job_api, name="ai_job_api"),
     path("api/notifications/", views.notifications_api, name="notifications_api"),
     path("api/stats/", StatsView.as_view(), name="api_stats"),
     path("api/", include(router.urls)),
