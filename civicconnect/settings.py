@@ -1,6 +1,7 @@
 import os
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import dj_database_url
 from dotenv import load_dotenv
@@ -14,6 +15,31 @@ def _env_bool(name, default=False):
     if value is None:
         return default
     return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+def database_ssl_required(url, explicit=None):
+    """Return whether a Postgres ``url`` should demand TLS.
+
+    Precedence: ``?sslmode=`` in the URL, then the explicit
+    ``DATABASE_SSL_REQUIRED`` setting (passed in tests), then a safe default
+    that requires TLS for remote dotted hosts while allowing loopback and
+    single-label container service names such as ``db``.
+    """
+    parts = urlsplit(url or "")
+    if not parts.scheme.startswith("postgres"):
+        return False
+    sslmode = parse_qs(parts.query).get("sslmode")
+    if sslmode:
+        return sslmode[-1].strip().lower() not in {"disable", "allow", "prefer"}
+    if explicit is None:
+        explicit = os.getenv("DATABASE_SSL_REQUIRED")
+    if explicit is not None and explicit.strip() != "":
+        return explicit.strip().lower() in ("1", "true", "yes", "on")
+    host = (parts.hostname or "").strip().lower()
+    if host in {"", "localhost", "127.0.0.1", "::1"}:
+        return False
+    # Docker/Kubernetes service names are single-label; remote DB hosts are FQDNs.
+    return "." in host
 
 
 _RUNNING_TESTS = "test" in sys.argv
@@ -55,9 +81,11 @@ ALLOWED_HOSTS = [h for h in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if 
     ["*"] if DEBUG else ["localhost", "127.0.0.1"]
 )
 CSRF_TRUSTED_ORIGINS = [h for h in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if h]
-SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", not DEBUG)
-SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", not DEBUG)
-CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", not DEBUG)
+# Defaults follow DEBUG; the test runner assumes plain HTTP so a production
+# .env with DJANGO_DEBUG=False cannot silently redirect the test client.
+SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", not DEBUG and not _RUNNING_TESTS)
+SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", not DEBUG and not _RUNNING_TESTS)
+CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", not DEBUG and not _RUNNING_TESTS)
 SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000" if not DEBUG else "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_HSTS_PRELOAD = not DEBUG
@@ -142,12 +170,13 @@ TEMPLATES = [
 
 if os.getenv("DATABASE_URL"):
     _db_url = os.getenv("DATABASE_URL")
-    _ssl = _db_url.startswith("postgres") and "localhost" not in _db_url and "127.0.0.1" not in _db_url
     DATABASES = {
         "default": dj_database_url.parse(
             _db_url,
             conn_max_age=600,
-            ssl_require=_ssl,
+            # URL-driven (sslmode=...), overridable via DATABASE_SSL_REQUIRED;
+            # container service names such as "db" are not treated as remote.
+            ssl_require=database_ssl_required(_db_url),
         )
     }
 elif os.getenv("POSTGRES_DB"):
@@ -201,8 +230,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 # anonymously and other uploads only to authorised viewers. Disable
 # SERVE_MEDIA=False when Nginx/S3 serves /media/ in front.
 SERVE_MEDIA = _env_bool("SERVE_MEDIA", True)
-# Optional in-process thread pool for outbound email. Off by default (sync).
-BACKGROUND_TASKS = _env_bool("BACKGROUND_TASKS", False)
+# Optional in-process thread pool for outbound email. Off by default (sync);
+# forced off under the test runner so a local/production .env cannot make
+# assertions race against background threads.
+BACKGROUND_TASKS = _env_bool("BACKGROUND_TASKS", False) and not _RUNNING_TESTS
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"

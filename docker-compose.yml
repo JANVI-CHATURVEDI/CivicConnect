@@ -20,6 +20,7 @@ services:
         required: false
     environment:
       DATABASE_URL: "postgres://civic:${POSTGRES_PASSWORD:-civic}@db:5432/civicconnect"
+      DATABASE_SSL_REQUIRED: "False"
       DJANGO_DEBUG: "False"
       DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"
       # Local HTTP demo only. Use HTTPS and secure cookies before real use.

@@ -243,7 +243,7 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `DJANGO_ALLOWED_HOSTS` | `*` in debug, localhost otherwise | Comma-separated hosts |
 | `SITE_URL` | `http://localhost:8000` | Absolute links in email and `robots.txt` |
 | `CSRF_TRUSTED_ORIGINS` | empty | Required behind an HTTPS proxy |
-| `DATABASE_URL` | SQLite | Postgres URL; SSL auto-enabled for non-local hosts |
+| `DATABASE_URL` | SQLite | Postgres URL; TLS required for dotted (remote) hosts, not for `localhost` or single-label service names such as `db`; override with `?sslmode=` or `DATABASE_SSL_REQUIRED` |
 | `GEMINI_API_KEY` | empty | Optional; empty selects rule-engine fallback |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Model identifier |
 | `GEMINI_TIMEOUT_S` / `GEMINI_MAX_ATTEMPTS` | `12` / `2` | Per-request timeout / attempts (retries transient errors only) |

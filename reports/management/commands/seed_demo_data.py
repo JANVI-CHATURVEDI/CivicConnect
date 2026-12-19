@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 from reports.ai.service import analyze_report_full
 from reports.constants import SLA_HOURS
 from reports.models import AIAnalysis, Comment, Profile, Report, StatusEvent, Vote
+from reports.uploads import make_thumbnail
 
 DEMO_PASSWORD = "DemoPass123!"
 
@@ -385,6 +386,11 @@ class Command(BaseCommand):
                 r.resolution_image.save(
                     "hero_after.jpg", placeholder_image(cat, title, after=True), save=True
                 )
+                # Public pages only display derived thumbnails; heroes need one so
+                # the anonymous home page never falls back to an original upload.
+                thumb = make_thumbnail(r.image)
+                if thumb:
+                    r.image_thumb.save(f"thumb_{r.pk}.jpg", thumb, save=True)
             except Exception:
                 pass
             resolved = created + timedelta(hours=9)

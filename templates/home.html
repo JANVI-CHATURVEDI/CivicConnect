@@ -57,8 +57,6 @@
                             <span class="live-thumb" aria-hidden="true">
                                 {% if issue.image_thumb %}
                                     <img src="{{ issue.image_thumb.url }}" alt="" loading="lazy" width="48" height="36">
-                                {% elif issue.image %}
-                                    <img src="{{ issue.image.url }}" alt="" loading="lazy" width="48" height="36">
                                 {% else %}
                                     {% if issue.category == 'road' %}
                                         <svg class="icon"><use href="{% static 'icons/keyline.svg' %}#construction"></use></svg>

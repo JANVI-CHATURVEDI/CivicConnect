@@ -4,7 +4,7 @@ Working notes for maintainers. The user-facing documentation is `README.md`.
 
 - **AI is optional.** `GEMINI_API_KEY` is read from the local, git-ignored `.env`. When it is empty, the deterministic rule engine is used; the suite forces an empty key with `override_settings` so tests stay offline and fast.
 - **Default model.** `gemini-2.5-flash`. `gemini-2.0-flash` was retired by the provider. Keep `GEMINI_MODEL` configurable rather than pinning a model in code.
-- **Database.** Local development defaults to SQLite. `DATABASE_URL` selects Postgres; SSL is enabled automatically for non-local hosts. Docker Compose supplies its own Postgres service. Never commit `.env` or database credentials; rotate any credential that has ever been shared.
+- **Database.** Local development defaults to SQLite. `DATABASE_URL` selects Postgres; TLS is required for remote dotted hosts, while `localhost` and single-label container service names (such as Compose's `db`) connect without it unless `?sslmode=require` or `DATABASE_SSL_REQUIRED=True` is set. Docker Compose supplies its own Postgres service. Never commit `.env` or database credentials; rotate any credential that has ever been shared.
 - **Static assets.** One design system: `static/tokens.css`, `static/css/app.css`, `static/app.js`. The old multi-file CSS/JS stack and service worker were removed. No build step and no CDN dependency for layout.
 - **Roles.** `citizen`, `officer`, `admin` (state-scoped), `superadmin`. Permission checks live in `reports/permissions.py`; templates only hide controls and are not the boundary.
 - **Lifecycle.** Transition tables in `reports/lifecycle.py`. Every accepted change writes a `StatusEvent` in the same transaction. Citizen confirm/reopen is separate from staff transitions.

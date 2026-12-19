@@ -1132,6 +1132,27 @@ class HardeningTests(TestCase):
                 validate_password(weak)
         validate_password("V3ry-Str0ng-Pass!")
 
+    def test_home_never_renders_original_media_urls(self):
+        citizen = User.objects.create_user("home_img_cit", "hic@e.com", "Pass12345")
+        report = Report.objects.create(
+            citizen=citizen,
+            title="Home image safety report",
+            description="A public-safe report used to verify home thumbnails.",
+            category="road",
+            state="UP",
+        )
+        Report.objects.filter(pk=report.pk).update(
+            image="reports/original-home.jpg",
+            image_thumb="reports/thumbs/thumb_home.jpg",
+        )
+        body = self.client.get("/").content.decode()
+        self.assertIn("/media/reports/thumbs/thumb_home.jpg", body)
+        self.assertNotIn("/media/reports/original-home.jpg", body)
+        # Without a derived thumbnail the card shows an icon, never the original.
+        Report.objects.filter(pk=report.pk).update(image_thumb="")
+        body = self.client.get("/").content.decode()
+        self.assertNotIn("/media/reports/original-home.jpg", body)
+
     def test_security_headers_present(self):
         resp = self.client.get("/")
         csp = resp["Content-Security-Policy"]
@@ -1397,3 +1418,29 @@ class TemplateCspComplianceTests(TestCase):
             body = self.client.get(url).content.decode()
             self.assertNotIn("<script>", body)
             self.assertNotIn("onsubmit=", body)
+
+
+class DatabaseSslPolicyTests(TestCase):
+    """Docker/Postgres regression: a compose service host is not a remote host."""
+
+    def test_container_and_loopback_hosts_do_not_force_tls(self):
+        from civicconnect.settings import database_ssl_required
+
+        self.assertFalse(database_ssl_required("postgres://civic:civic@db:5432/civicconnect"))
+        self.assertFalse(database_ssl_required("postgres://civic:civic@localhost:5432/civicconnect"))
+        self.assertFalse(database_ssl_required("sqlite:///db.sqlite3"))
+
+    def test_remote_host_requires_tls_by_default(self):
+        from civicconnect.settings import database_ssl_required
+
+        self.assertTrue(database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect"))
+
+    def test_url_sslmode_and_explicit_flag_override_host(self):
+        from civicconnect.settings import database_ssl_required
+
+        self.assertTrue(database_ssl_required("postgres://u:p@db:5432/civicconnect?sslmode=require"))
+        self.assertFalse(database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect?sslmode=disable"))
+        self.assertTrue(database_ssl_required("postgres://u:p@db:5432/civicconnect", explicit="True"))
+        self.assertFalse(
+            database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect", explicit="False")
+        )
