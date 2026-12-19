@@ -25,6 +25,56 @@
                 <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
             {% endif %}
 
+            {% if quick_report_enabled and not editing %}
+                <section class="form-section quick-draft" id="quickDraft" data-quick-draft-url="{% url 'quick_draft_api' %}">
+                    <div class="form-section-head">
+                        <h2>Quick draft</h2>
+                        <span>Optional · AI suggests, you decide</span>
+                    </div>
+                    <p class="field-help">Start with a photo or a short voice note to draft the form below. Nothing is submitted until you press Submit report. Your photo is not attached here; add it in section 2 if you want to submit it.</p>
+                    <div class="quick-draft-grid">
+                        <div class="form-row">
+                            <label class="form-label" for="quickDraftPhoto">Start with a photo</label>
+                            <input class="form-control" type="file" id="quickDraftPhoto"
+                                   accept="image/jpeg,image/png,image/webp" capture="environment">
+                            <p class="field-help">JPEG, PNG or WEBP up to 5 MB. Metadata is read for location and not sent with the photo.</p>
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label" for="quickDraftLanguage">Voice note language</label>
+                            <select class="form-control" id="quickDraftLanguage">
+                                <option value="en">English</option>
+                                <option value="hi">Hindi</option>
+                                <option value="bn">Bengali</option>
+                                <option value="ta">Tamil</option>
+                                <option value="te">Telugu</option>
+                                <option value="mr">Marathi</option>
+                                <option value="gu">Gujarati</option>
+                                <option value="kn">Kannada</option>
+                                <option value="pa">Punjabi</option>
+                            </select>
+                            <p class="field-help">Used for the microphone. Speech is transcribed in your browser and never uploaded as audio.</p>
+                            <button type="button" class="btn-secondary btn-sm" id="quickDraftMic" hidden>Start microphone</button>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label" for="quickDraftTranscript">Short note (optional)</label>
+                        <textarea class="form-control" id="quickDraftTranscript"
+                                  rows="3" maxlength="1500"
+                                  placeholder="e.g. Deep pothole outside the school gate; two bikes fell this morning."></textarea>
+                        <p class="field-help">Up to 1,500 characters. Do not include names, phone numbers, or email addresses. If your browser has no microphone support, type here.</p>
+                    </div>
+                    <div class="quick-draft-actions">
+                        <button type="button" class="btn-secondary btn-sm" id="quickDraftSubmit">Create draft</button>
+                        <span class="small muted" id="quickDraftStatus" role="status" aria-live="polite"></span>
+                    </div>
+                    <div class="quick-draft-result" id="quickDraftResult" hidden>
+                        <p class="small"><strong>Please check everything before you submit.</strong> Fields filled by AI stay marked until you edit them.</p>
+                        <ul class="quick-draft-hazards" id="quickDraftHazards" hidden></ul>
+                        <div id="quickDraftDuplicates"></div>
+                    </div>
+                </section>
+            {% endif %}
+
             <section class="form-section">
                 <div class="form-section-head">
                     <h2>1. The problem</h2>
@@ -33,6 +83,7 @@
 
                 <div class="form-row">
                     <label class="form-label" for="{{ form.title.id_for_label }}">Short title</label>
+                    <span class="ai-suggested-tag" data-ai-tag="title" hidden>AI suggested</span>
                     <input class="form-control" type="text" name="{{ form.title.html_name }}" id="{{ form.title.id_for_label }}"
                            value="{{ form.title.value|default:'' }}" maxlength="160" required
                            placeholder="e.g. Deep pothole outside the school gate">
@@ -42,6 +93,7 @@
 
                 <div class="form-row">
                     <span class="form-label" id="categoryLabel">Category</span>
+                    <span class="ai-suggested-tag" data-ai-tag="category" hidden>AI suggested</span>
                     <div class="category-grid" role="radiogroup" aria-labelledby="categoryLabel">
                         {% for value, label in form.fields.category.choices %}
                             {% if value %}
@@ -58,6 +110,7 @@
 
                 <div class="form-row">
                     <label class="form-label" for="{{ form.description.id_for_label }}">What can you see?</label>
+                    <span class="ai-suggested-tag" data-ai-tag="description" hidden>AI suggested</span>
                     <textarea class="form-control" name="{{ form.description.html_name }}" id="{{ form.description.id_for_label }}"
                               rows="6" maxlength="4000" placeholder="Size, immediate danger, how long it has been there, and anything a crew should bring.">{{ form.description.value|default:'' }}</textarea>
                     <p class="field-help">Up to 4,000 characters. Do not include your phone number, email, or home address.</p>

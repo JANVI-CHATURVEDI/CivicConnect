@@ -173,6 +173,8 @@ Both paths still run the rule engine for urgency, sensitivity, language detectio
 
 **Geocoding** uses free OpenStreetMap Nominatim first (no key), with optional Geoapify fallback via `GEOAPIFY_API_KEY`. Results are validated against coordinate ranges and the state list before being trusted.
 
+**Quick draft (`AI_FEATURE_QUICK_REPORT`).** The new-report form can show an optional "Start with a photo" / short voice-note panel that fills the form with a draft for the resident to review and edit; it never submits the report. `POST /api/ai/quick-draft/` is login-only, POST-only with CSRF, and limited per user by `QUICK_DRAFT_RATE_LIMIT` (default `10/hour`). It accepts multipart `image` (validated and sanitised through `uploads.validate_and_clean_image` without saving), `transcript` (up to 1,500 characters), `lang`, `lat` and `lng`; at least one of image or transcript is required. Transcript text is scrubbed with `scrub_text()` and framed as untrusted data before it and the image go through the shared gateway schema (`quick_draft`). Returned title (≤120), description (≤800), known category, hazards (≤5), normalised department, ISO language and confidence (0–1) are validated and clamped. Without AI or on any gateway error, deterministic rules draft from the transcript; an image-only request gets an empty draft and the exact message "AI is not available. Please fill in the form." The response includes the draft, reverse-geocoded location (`source` is `pin`, `exif` or `none`), bounded public-safe duplicate hints, `ai_source` and a review notice. It never creates a report, changes status, merges duplicates or attaches the quick-draft photo to the submitted report. In the browser, AI-filled fields carry an "AI suggested" tag that disappears when edited, and applying a draft over typed text asks first. Voice notes use the browser's Web Speech API when available (9 Indian language options, interim text; audio is not uploaded to CivicConnect) and fall back to typing.
+
 ## AI infrastructure
 
 Every AI feature shares the foundation in `reports/ai/`:
@@ -281,6 +283,7 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `AI_SUGGEST_RATE_LIMIT` | `30/h` | Per-user AI suggestion limit |
 | `AI_SUGGEST_CACHE_TIMEOUT` | `600` | Cache lifetime for repeated suggestion payloads |
 | `GEOCODE_RATE_LIMIT` | `30/hour` | Per-IP address lookup limit |
+| `QUICK_DRAFT_RATE_LIMIT` | `10/hour` | Per-user quick-draft request limit |
 | `LOGIN_RATE_LIMIT` / `SIGNUP_RATE_LIMIT` | `20/5m` / `10/hour` | Sign-in and registration limits |
 | `REPORT_RATE_LIMIT` / `COMMENT_RATE_LIMIT` | `30/hour` / `20/hour` | Submission and comment limits |
 | `API_THROTTLE_USER` / `API_THROTTLE_ANON` | `300/hour` / `60/hour` | DRF throttles |
@@ -330,7 +333,7 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, notification routing, rate limits, CSP and page rendering for every role. 108 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
+The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, notification routing, rate limits, CSP and page rendering for every role. 180 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
 
 `Makefile` shortcuts: `make install`, `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
@@ -353,6 +356,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - Gemini output is normalised and labelled as a suggestion, but it is still a third-party service: review its terms before sending citizen text or images in a real deployment.
 - Public photo blurring is best effort and combines two detectors; it can miss a face or plate, especially at low resolution or unusual angles. Withheld images fall back to a category icon and staff can withhold any public photo. It is not a guarantee of anonymity.
 - Demo photos are procedurally generated placeholders, not real infrastructure photos.
+- Quick draft is a suggestion, not a submission: model output is clamped, unknown categories fall back to rules, and image-only requests need AI for a draft. EXIF GPS can be missing or altered, reverse geocoding depends on Nominatim (or Geoapify) availability, and browser voice input depends on the Web Speech API and is governed by that browser's audio handling. Quick-draft photos are not kept or attached to the report by the draft step.
 - Search is `icontains`-based; there is no full-text index yet.
 - Tests run on SQLite by default; Postgres-specific behaviour is exercised through Docker rather than the local suite.
 

@@ -2,7 +2,6 @@ import csv
 import logging
 from datetime import timedelta
 
-import requests
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login as auth_login
@@ -21,11 +20,13 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
+from . import geocode, privacy_blur, public, resolution_verify, services
 from . import notifications as notifier
 from . import permissions as perm
-from . import privacy_blur, public, resolution_verify, services
+from .ai import quick_draft as quick_draft_ai
+from .ai.flags import feature_enabled
 from .ai.service import content_hash
-from .constants import STATE_NAME_LOOKUP, STATES
+from .constants import STATES
 from .forms import CreateAdminForm, EditAdminForm, ReportForm, SignupForm
 from .lifecycle import InvalidTransition, allowed_transitions, sla_due_for, transition_report
 from .models import AIAnalysis, AIJob, Comment, Notification, Profile, Report, StatusEvent, Vote
@@ -191,7 +192,16 @@ def new(request):
             getattr(settings, "REPORT_RATE_LIMIT", "30/hour"),
         ):
             form.add_error(None, "You're submitting reports too quickly. Try again later.")
-            return render(request, "form.html", {"form": form, "states": STATES}, status=429)
+            return render(
+                request,
+                "form.html",
+                {
+                    "form": form,
+                    "states": STATES,
+                    "quick_report_enabled": feature_enabled("QUICK_REPORT"),
+                },
+                status=429,
+            )
         report = form.save(commit=False)
         report.citizen = request.user
         other_issue = form.cleaned_data.get("other_issue", "").strip()
@@ -205,7 +215,15 @@ def new(request):
         cleaned, gps_hint, upload_error = validate_and_clean_image(raw_image)
         if upload_error:
             form.add_error("image", upload_error)
-            return render(request, "form.html", {"form": form, "states": STATES})
+            return render(
+                request,
+                "form.html",
+                {
+                    "form": form,
+                    "states": STATES,
+                    "quick_report_enabled": feature_enabled("QUICK_REPORT"),
+                },
+            )
         if gps_hint and not report.latitude:
             report.latitude, report.longitude = gps_hint
         if cleaned:
@@ -224,7 +242,15 @@ def new(request):
                 "A staff member will make the final call.",
             )
         return redirect("success", report.pk)
-    return render(request, "form.html", {"form": form, "states": STATES})
+    return render(
+        request,
+        "form.html",
+        {
+            "form": form,
+            "states": STATES,
+            "quick_report_enabled": feature_enabled("QUICK_REPORT"),
+        },
+    )
 
 
 def _save_thumbnail(report, overwrite=False):
@@ -1090,65 +1116,108 @@ def get_address(request):
         return JsonResponse(
             {"success": False, "error": "Too many address lookups. Try again later."}, status=429
         )
+    payload, status_code = geocode.reverse_geocode(lat, lon)
+    return JsonResponse(payload, status=status_code)
 
-    key = f"geo:{round(lat, 3)}:{round(lon, 3)}"
-    hit = cache.get(key)
-    if hit:
-        return JsonResponse({"success": True, **hit})
-    try:
-        response = requests.get(
-            "https://nominatim.openstreetmap.org/reverse",
-            params={"format": "jsonv2", "lat": lat, "lon": lon},
-            headers={"User-Agent": "CivicConnect/1.0 (contact: noreply@civicconnect.local)"},
-            timeout=8,
+
+@require_POST
+def quick_draft_api(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"success": False, "error": "Sign in to create a quick draft."}, status=401)
+    if not feature_enabled("QUICK_REPORT"):
+        return JsonResponse({"success": False, "error": "Quick draft is not available."}, status=404)
+    if exceeded(
+        f"quick-draft:{request.user.id}",
+        getattr(settings, "QUICK_DRAFT_RATE_LIMIT", "10/hour"),
+    ):
+        return JsonResponse(
+            {"success": False, "error": "Too many quick drafts. Try again later."}, status=429
         )
-        response.raise_for_status()
-        address = response.json().get("address") or {}
-        pretty = ", ".join(
-            part
-            for part in [
-                " ".join(p for p in [address.get("house_number"), address.get("road")] if p).strip(),
-                address.get("suburb") or address.get("neighbourhood"),
-                address.get("city") or address.get("town") or address.get("village") or address.get("county"),
-            ]
-            if part and part.strip()
+
+    transcript = (request.POST.get("transcript") or "").strip()
+    if len(transcript) > quick_draft_ai.MAX_TRANSCRIPT_CHARS:
+        return JsonResponse(
+            {
+                "success": False,
+                "error": f"Keep the text under {quick_draft_ai.MAX_TRANSCRIPT_CHARS} characters.",
+            },
+            status=400,
         )
-        payload = {
-            "address": pretty or "Address not found",
-            "state": STATE_NAME_LOOKUP.get((address.get("state") or "").strip().lower(), ""),
-        }
-        cache.set(key, payload, 86400)
-        return JsonResponse({"success": True, **payload})
-    except requests.RequestException:
-        log.warning("Nominatim reverse geocode failed for %s,%s", round(lat, 3), round(lon, 3))
-        api_key = settings.GEOAPIFY_API_KEY
-        if not api_key:
+    raw_lat = (request.POST.get("lat") or "").strip()
+    raw_lng = (request.POST.get("lng") or "").strip()
+    pin_lat = pin_lng = None
+    if raw_lat or raw_lng:
+        if not (raw_lat and raw_lng):
             return JsonResponse(
-                {"success": False, "error": "Address lookup is unavailable. Enter the address manually."},
-                status=503,
+                {"success": False, "error": "Provide both latitude and longitude."}, status=400
             )
         try:
-            response = requests.get(
-                "https://api.geoapify.com/v1/geocode/reverse",
-                params={"lat": lat, "lon": lon, "apiKey": api_key},
-                timeout=8,
-            )
-            response.raise_for_status()
-            features = response.json().get("features") or []
-            if not features:
-                return JsonResponse({"success": False, "error": "Address not found."}, status=404)
-            props = features[0].get("properties", {})
-            payload = {
-                "address": props.get("formatted") or "Address not found",
-                "state": STATE_NAME_LOOKUP.get((props.get("state") or "").strip().lower(), ""),
-            }
-            cache.set(key, payload, 86400)
-            return JsonResponse({"success": True, **payload})
-        except requests.RequestException:
+            pin_lat, pin_lng = float(raw_lat), float(raw_lng)
+        except (TypeError, ValueError):
             return JsonResponse(
-                {"success": False, "error": "Address lookup is unavailable. Enter the address manually."},
-                status=503,
+                {"success": False, "error": "Location coordinates are invalid."}, status=400
             )
+        if not (-90 <= pin_lat <= 90 and -180 <= pin_lng <= 180):
+            return JsonResponse(
+                {"success": False, "error": "Location coordinates are invalid."}, status=400
+            )
+
+    upload = request.FILES.get("image") or request.FILES.get("photo")
+    if not transcript and not upload:
+        return JsonResponse(
+            {"success": False, "error": "Add a photo or a short voice note first."}, status=400
+        )
+    image_bytes = None
+    gps_hint = None
+    if upload:
+        cleaned, gps_hint, upload_error = validate_and_clean_image(upload)
+        if upload_error:
+            return JsonResponse({"success": False, "error": upload_error}, status=400)
+        if cleaned is None:
+            return JsonResponse({"success": False, "error": "That file is not a valid image."}, status=400)
+        cleaned.seek(0)
+        image_bytes = cleaned.read()
+
+    latitude = longitude = None
+    if pin_lat is not None:
+        latitude, longitude, source = pin_lat, pin_lng, "pin"
+    elif gps_hint:
+        latitude, longitude = gps_hint
+        source = "exif"
+    else:
+        source = "none"
+
+    address = ""
+    state = ""
+    if latitude is not None and longitude is not None:
+        geo, _status = geocode.reverse_geocode(latitude, longitude)
+        if geo.get("success"):
+            address = str(geo.get("address") or "")[:255]
+            state = str(geo.get("state") or "")[:30]
+
+    result = quick_draft_ai.generate_quick_draft(
+        transcript=transcript,
+        image_bytes=image_bytes,
+        lang=request.POST.get("lang") or "",
+    )
+    draft = result["draft"]
+    duplicates = quick_draft_ai.duplicate_hints(draft, latitude, longitude)
+    return JsonResponse(
+        {
+            "success": True,
+            "draft": draft,
+            "location": {
+                "lat": round(latitude, 7) if latitude is not None else None,
+                "lng": round(longitude, 7) if longitude is not None else None,
+                "address": address,
+                "state": state,
+                "source": source,
+            },
+            "duplicates": duplicates,
+            "ai_source": result["ai_source"],
+            "message": result["message"],
+        }
+    )
 
 
 @login_required

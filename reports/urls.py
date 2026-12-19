@@ -48,6 +48,7 @@ urlpatterns = [
     path("manage-admins/<int:user_id>/edit/", views.edit_admin, name="edit_admin"),
     path("api/get-address/", views.get_address, name="get_address"),
     path("api/ai-suggest/", views.ai_suggest, name="ai_suggest"),
+    path("api/ai/quick-draft/", views.quick_draft_api, name="quick_draft_api"),
     path("api/assistant/", views.assistant_api, name="assistant_api"),
     path("api/briefing/", views.briefing_api, name="briefing_api"),
     path("api/ai-status/<int:pk>/", views.ai_status_api, name="ai_status_api"),

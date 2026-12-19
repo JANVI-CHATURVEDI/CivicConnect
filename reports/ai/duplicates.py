@@ -66,3 +66,20 @@ def find_possible_duplicates(
             matches.append((rep, round(dist, 1), round(sim, 2)))
     matches.sort(key=lambda m: (m[1], -m[2]))
     return matches[:limit]
+
+
+def safe_duplicate_hints(category, latitude, longitude, title="", description="", exclude_pk=None, limit=5):
+    """Return bounded public-safe duplicate hints for API/UI responses."""
+    matches = find_possible_duplicates(
+        category, latitude, longitude, title, description, exclude_pk=exclude_pk, limit=limit
+    )
+    return [
+        {
+            "id": report.pk,
+            "title": (report.title or "")[:MAX_TITLE_CHARS],
+            "status": report.get_status_display(),
+            "distance_m": distance,
+            "similarity": similarity,
+        }
+        for report, distance, similarity in matches
+    ]

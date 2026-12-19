@@ -383,6 +383,7 @@
 
   /* ---------- report form ---------- */
   var reportForm = $("#reportForm");
+  var saveFormDraftNow = null;
   
   if (reportForm) {
     var categoryInputs = $all('input[name="category"]', reportForm);
@@ -403,6 +404,7 @@
 
     initReportMap(reportForm);
     initTriagePanel(reportForm);
+    initQuickDraft(reportForm);
     
     reportForm.addEventListener("submit", function(event) {
       var submitButton = $('button[type="submit"]', reportForm);
@@ -543,6 +545,17 @@
         );
       });
     }
+
+    form.addEventListener("civic:set-location", function (event) {
+      var detail = event.detail || {};
+      var lat = parseFloat(detail.lat);
+      var lng = parseFloat(detail.lng);
+      if (!isFinite(lat) || !isFinite(lng)) return;
+      applyPoint(lat, lng, true);
+      if (addressInput && detail.address && !addressInput.value.trim()) addressInput.value = detail.address;
+      if (stateInput && detail.state && !stateInput.value) stateInput.value = detail.state;
+      if (status && detail.address) status.textContent = "Location selected: " + detail.address;
+    });
   }
 
   function initTriagePanel(form) {
@@ -640,6 +653,248 @@
     categoryInputs.forEach(function (input) {
       input.addEventListener("change", requestSuggestion);
     });
+  }
+
+  /* ---------- quick draft (photo or voice note) ---------- */
+  function initQuickDraft(form) {
+    var panel = $("#quickDraft");
+    if (!panel) return;
+    var url = panel.getAttribute("data-quick-draft-url");
+    if (!url) return;
+    var quickPhoto = $("#quickDraftPhoto");
+    var transcriptInput = $("#quickDraftTranscript");
+    var languageSelect = $("#quickDraftLanguage");
+    var micButton = $("#quickDraftMic");
+    var submitButton = $("#quickDraftSubmit");
+    var status = $("#quickDraftStatus");
+    var result = $("#quickDraftResult");
+    var hazardsList = $("#quickDraftHazards");
+    var duplicatesBox = $("#quickDraftDuplicates");
+    var titleInput = $("#id_title");
+    var descriptionInput = $("#id_description");
+    var categoryInputs = $all('input[name="category"]', form);
+    var latInput = $('input[name="latitude"]', form);
+    var lonInput = $('input[name="longitude"]', form);
+    var busy = false;
+
+    function setStatus(message, isError) {
+      if (!status) return;
+      status.textContent = message || "";
+      status.classList.toggle("quick-draft-error", !!isError);
+    }
+
+    function showTag(name) {
+      var tag = $('[data-ai-tag="' + name + '"]', form);
+      if (tag) tag.hidden = false;
+    }
+
+    function hideTag(name) {
+      var tag = $('[data-ai-tag="' + name + '"]', form);
+      if (tag) tag.hidden = true;
+    }
+
+    if (titleInput) titleInput.addEventListener("input", function () { hideTag("title"); });
+    if (descriptionInput) descriptionInput.addEventListener("input", function () { hideTag("description"); });
+    categoryInputs.forEach(function (input) {
+      input.addEventListener("change", function () { hideTag("category"); });
+    });
+
+    function setBusy(isBusy) {
+      if (submitButton) {
+        submitButton.disabled = isBusy;
+        submitButton.textContent = isBusy ? "Creating draft…" : "Create draft";
+      }
+    }
+
+    function renderExtras(data) {
+      var hazards = (data.draft && data.draft.hazards) || [];
+      if (hazardsList) {
+        hazardsList.innerHTML = "";
+        if (hazards.length) {
+          hazards.forEach(function (hazard) {
+            var item = document.createElement("li");
+            var tag = document.createElement("span");
+            tag.className = "ai-suggested-tag";
+            tag.textContent = "AI suggested";
+            item.appendChild(tag);
+            item.appendChild(document.createTextNode(" " + hazard));
+            hazardsList.appendChild(item);
+          });
+          hazardsList.hidden = false;
+        } else {
+          hazardsList.hidden = true;
+        }
+      }
+      if (duplicatesBox) {
+        duplicatesBox.innerHTML = "";
+        var duplicates = data.duplicates || [];
+        if (duplicates.length) {
+          var note = document.createElement("p");
+          note.className = "duplicate";
+          note.textContent =
+            "Possible nearby duplicate: #" + duplicates[0].id + " “" +
+            duplicates[0].title + "” (" + duplicates[0].status + "). Staff will decide.";
+          duplicatesBox.appendChild(note);
+        }
+      }
+      if (result) result.hidden = false;
+    }
+
+    function applyDraft(data) {
+      var draft = data.draft || {};
+      if (!draft.title && !draft.description && !draft.category) {
+        setStatus(data.message || "AI is not available. Please fill in the form.", true);
+        if (result) result.hidden = true;
+        return;
+      }
+      var hasTyped =
+        (titleInput && titleInput.value.trim()) ||
+        (descriptionInput && descriptionInput.value.trim());
+      if (hasTyped && !window.confirm("Applying this AI draft will replace the text you have already typed. Continue?")) {
+        setStatus("Draft not applied. Your text was kept.");
+        return;
+      }
+      if (titleInput && draft.title) {
+        titleInput.value = draft.title;
+        showTag("title");
+      }
+      if (descriptionInput && draft.description) {
+        descriptionInput.value = draft.description;
+        showTag("description");
+      }
+      if (draft.category) {
+        var matched = false;
+        categoryInputs.forEach(function (input) {
+          if (input.value === draft.category) {
+            input.checked = true;
+            matched = true;
+          }
+        });
+        if (matched) showTag("category");
+      }
+      if (data.location && data.location.lat !== null && data.location.lng !== null) {
+        form.dispatchEvent(new CustomEvent("civic:set-location", { detail: data.location }));
+      }
+      renderExtras(data);
+      if (typeof saveFormDraftNow === "function") saveFormDraftNow();
+      setStatus(data.message || "Draft ready. Please check everything before you submit.");
+    }
+
+    function sendDraft() {
+      if (busy) return;
+      var file = quickPhoto && quickPhoto.files ? quickPhoto.files[0] : null;
+      var transcript = transcriptInput ? transcriptInput.value.trim() : "";
+      if (!file && !transcript) {
+        setStatus("Add a photo or a short note first.", true);
+        return;
+      }
+      if (transcript.length > 1500) {
+        setStatus("Keep the note under 1,500 characters.", true);
+        return;
+      }
+      var payload = new FormData();
+      payload.append("transcript", transcript);
+      if (languageSelect) payload.append("lang", languageSelect.value);
+      if (file) payload.append("image", file);
+      if (latInput && latInput.value && lonInput && lonInput.value) {
+        payload.append("lat", latInput.value);
+        payload.append("lng", lonInput.value);
+      }
+      busy = true;
+      setBusy(true);
+      setStatus("Creating draft…");
+      fetch(url, {
+        method: "POST",
+        body: payload,
+        credentials: "same-origin",
+        headers: { "X-CSRFToken": csrfToken(), Accept: "application/json" }
+      })
+        .then(function (response) {
+          return response.json().catch(function () { return {}; }).then(function (body) {
+            if (!response.ok || !body.success) {
+              throw new Error(body.error || "Quick draft is unavailable right now. Please fill in the form.");
+            }
+            return body;
+          });
+        })
+        .then(function (body) {
+          applyDraft(body);
+        })
+        .catch(function (error) {
+          setStatus(error.message || "Quick draft is unavailable right now. Please fill in the form.", true);
+        })
+        .then(function () {
+          busy = false;
+          setBusy(false);
+        });
+    }
+
+    if (submitButton) submitButton.addEventListener("click", sendDraft);
+    if (quickPhoto) {
+      quickPhoto.addEventListener("change", function () {
+        if (quickPhoto.files && quickPhoto.files[0]) sendDraft();
+      });
+    }
+
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (SpeechRecognition && micButton && transcriptInput) {
+      micButton.hidden = false;
+      var locales = {
+        en: "en-IN", hi: "hi-IN", bn: "bn-IN", ta: "ta-IN", te: "te-IN",
+        mr: "mr-IN", gu: "gu-IN", kn: "kn-IN", pa: "pa-IN"
+      };
+      var recognition = null;
+      var listening = false;
+      var baseText = "";
+      micButton.addEventListener("click", function () {
+        if (listening) {
+          listening = false;
+          micButton.textContent = "Start microphone";
+          if (recognition) {
+            try { recognition.stop(); } catch (e) { /* already stopped */ }
+          }
+          return;
+        }
+        try {
+          recognition = new SpeechRecognition();
+          recognition.lang = locales[languageSelect ? languageSelect.value : "en"] || "en-IN";
+          recognition.interimResults = true;
+          recognition.continuous = false;
+          baseText = transcriptInput.value.trim();
+          recognition.onstart = function () {
+            listening = true;
+            micButton.textContent = "Stop microphone";
+            setStatus("Listening…");
+          };
+          recognition.onresult = function (event) {
+            var finalText = "";
+            var interimText = "";
+            for (var i = 0; i < event.results.length; i++) {
+              var piece = (event.results[i][0] && event.results[i][0].transcript) || "";
+              if (event.results[i].isFinal) finalText += piece;
+              else interimText += piece;
+            }
+            var combined = [baseText, finalText.trim(), interimText.trim()].filter(Boolean).join(" ");
+            transcriptInput.value = combined.slice(0, 1500);
+          };
+          recognition.onerror = function () {
+            listening = false;
+            micButton.textContent = "Start microphone";
+            setStatus("Microphone input is unavailable. Please type your note instead.", true);
+          };
+          recognition.onend = function () {
+            listening = false;
+            micButton.textContent = "Start microphone";
+            if (status && status.textContent === "Listening…") setStatus("");
+          };
+          recognition.start();
+        } catch (e) {
+          listening = false;
+          micButton.textContent = "Start microphone";
+          setStatus("Microphone input is unavailable. Please type your note instead.", true);
+        }
+      });
+    }
   }
 
   /* ---------- detail: least-loaded officers ---------- */
@@ -1116,6 +1371,7 @@
     var addressInput = $("#id_address");
     
     if (titleInput && descriptionInput) {
+      saveFormDraftNow = saveDraft;
       loadDraft();
       
       var saveDraftDebounced = debounce(saveDraft, 2000);
