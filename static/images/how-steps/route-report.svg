@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="640" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EFF7FF"/>
+      <stop offset="1" stop-color="#E5F1FC"/>
+    </linearGradient>
+    <filter id="shadow" x="73" y="68" width="494" height="241" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#456C92" flood-opacity=".12"/>
+    </filter>
+  </defs>
+  <path fill="url(#surface)" d="M0 0h640v360H0z"/>
+  <circle cx="67" cy="53" r="87" fill="#D6EAFE" fill-opacity=".55"/>
+  <circle cx="598" cy="337" r="118" fill="#D5F1EB" fill-opacity=".58"/>
+  <g filter="url(#shadow)">
+    <rect x="91" y="86" width="458" height="188" rx="18" fill="#fff"/>
+    <path stroke="#E5EDF5" stroke-width="2" d="M91 139h458"/>
+    <circle cx="119" cy="112" r="6" fill="#9DB1C5"/>
+    <circle cx="140" cy="112" r="6" fill="#C7D5E3"/>
+    <circle cx="161" cy="112" r="6" fill="#C7D5E3"/>
+    <rect x="116" y="160" width="61" height="61" rx="13" fill="#EAF4FF"/>
+    <path stroke="#0878F9" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="m147 173 15 7v11c0 10-7 17-15 21-8-4-15-11-15-21v-11l15-7Z"/>
+    <path stroke="#0878F9" stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="m141 191 4 4 8-9"/>
+    <path fill="#142B4F" d="M198 165h176v12H198z"/>
+    <path fill="#758AA4" d="M198 188h206v9H198zm0 19h145v9H198z"/>
+    <rect x="435" y="173" width="84" height="30" rx="15" fill="#E8F3FF"/>
+    <circle cx="451" cy="188" r="4" fill="#0878F9"/>
+    <path fill="#0878F9" d="M463 184h42v8h-42z"/>
+    <path stroke="#A9C5DF" stroke-dasharray="4 7" stroke-linecap="round" stroke-width="3" d="M158 246h138c24 0 27-20 51-20h89"/>
+    <circle cx="158" cy="246" r="6" fill="#0878F9"/>
+    <circle cx="440" cy="226" r="6" fill="#20B58F"/>
+    <circle cx="475" cy="239" r="25" fill="#DDF5ED"/>
+    <circle cx="475" cy="231" r="8" fill="#20B58F"/>
+    <path fill="#20B58F" d="M460 251c2-8 8-12 15-12s13 4 15 12h-30Z"/>
+  </g>
+</svg>

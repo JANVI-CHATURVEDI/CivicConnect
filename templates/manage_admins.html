@@ -49,7 +49,7 @@
             <section class="panel">
                 <div class="panel-head"><h2>Create a staff account</h2></div>
                 <div class="panel-body">
-                    {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+                    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
                     <form method="post" class="stack" id="staffCreateForm">
                         {% csrf_token %}
                         <div class="form-row" style="margin:0">
@@ -65,12 +65,12 @@
                         <div class="form-grid">
                             <div class="form-row" style="margin:0">
                                 <label class="form-label" for="{{ form.password1.id_for_label }}">Password</label>
-                                <input class="form-control" type="password" name="{{ form.password1.html_name }}" id="{{ form.password1.id_for_label }}" required>
+                                <input class="form-control" type="password" name="{{ form.password1.html_name }}" id="{{ form.password1.id_for_label }}" autocomplete="new-password" required>
                                 {% if form.password1.errors %}<div class="errorlist">{{ form.password1.errors }}</div>{% endif %}
                             </div>
                             <div class="form-row" style="margin:0">
                                 <label class="form-label" for="{{ form.password2.id_for_label }}">Confirm</label>
-                                <input class="form-control" type="password" name="{{ form.password2.html_name }}" id="{{ form.password2.id_for_label }}" required>
+                                <input class="form-control" type="password" name="{{ form.password2.html_name }}" id="{{ form.password2.id_for_label }}" autocomplete="new-password" required>
                                 {% if form.password2.errors %}<div class="errorlist">{{ form.password2.errors }}</div>{% endif %}
                             </div>
                         </div>
@@ -113,7 +113,7 @@
   var scope = document.getElementById("scopeFields");
   function sync() {
     if (!role || !scope) return;
-    scope.style.display = role.value === "superadmin" ? "none" : "grid";
+    scope.style.display = role.value === "superadmin" ? "none" : "";
   }
   if (role) { role.addEventListener("change", sync); sync(); }
 })();

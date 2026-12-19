@@ -206,6 +206,7 @@
                             {% csrf_token %}
                             <label class="form-label" for="rating">Rating</label>
                             <select class="form-control" name="rating" id="rating">
+                                <option value="" selected>Choose a rating…</option>
                                 <option value="5">5 — Fixed well</option>
                                 <option value="4">4 — Fixed</option>
                                 <option value="3">3 — Partly fixed</option>

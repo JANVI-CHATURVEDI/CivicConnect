@@ -38,6 +38,23 @@ img {
   display: block;
 }
 
+/* User-supplied text can contain unbroken strings (URLs, emails, IDs).
+   Let those wrap instead of pushing the layout past the viewport. */
+.page-header h1,
+.page-header p,
+.detail-title h1,
+.detail-title p,
+.description,
+.comment p,
+.info-list dd,
+.timeline small,
+.report-row-title,
+.report-row-meta,
+.voice-quote,
+.message {
+  overflow-wrap: anywhere;
+}
+
 a {
   color: var(--accent);
   text-underline-offset: 3px;
@@ -706,6 +723,12 @@ textarea {
   font: inherit;
   font-size: 0.92rem;
   transition: border-color var(--ease), box-shadow var(--ease), background var(--ease);
+}
+
+input[aria-invalid="true"]:not([type="radio"]),
+select[aria-invalid="true"],
+textarea[aria-invalid="true"] {
+  border-color: var(--danger);
 }
 
 textarea {
@@ -2916,6 +2939,16 @@ dialog.public-preview::backdrop {
 
 .preview-close {
   float: right;
+}
+
+.preview-image {
+  width: 100%;
+  max-height: 320px;
+  margin: 14px 0 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  object-fit: contain;
 }
 
 /* ---------- auth ---------- */

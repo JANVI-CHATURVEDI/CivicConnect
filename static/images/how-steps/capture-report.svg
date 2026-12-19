@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="320" y1="0" x2="320" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#D9EEFF"/>
+      <stop offset="1" stop-color="#F4F9FF"/>
+    </linearGradient>
+    <linearGradient id="road" x1="320" y1="190" x2="320" y2="360" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#71869B"/>
+      <stop offset="1" stop-color="#4A6076"/>
+    </linearGradient>
+    <filter id="shadow" x="168" y="245" width="310" height="83" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h640v360H0z"/>
+  <circle cx="524" cy="66" r="34" fill="#fff" fill-opacity=".72"/>
+  <path fill="#B8D6EF" d="M0 142h88V83h46v59h38V64h54v78h39V91h45v51h52V70h48v72h38V98h55v44h38v-37h52v37h45v33H0z"/>
+  <path fill="#A5C9E7" d="M0 161h71v-38h40v38h46v-55h35v55h57V125h45v36h36v-49h43v49h42v-30h54v30h47v-42h43v42h81v24H0z"/>
+  <path fill="#75A97F" d="M0 179c48-19 78-13 117-2 34 10 63 9 101-3 46-15 86-8 119 5 40 15 83 8 122-4 47-15 94-8 181 11v53H0z"/>
+  <path fill="#D8E6F0" d="M0 202h640v19H0z"/>
+  <path fill="url(#road)" d="M0 221h640v139H0z"/>
+  <path stroke="#D5E2EB" stroke-dasharray="22 18" stroke-linecap="round" stroke-width="5" d="M0 299h640"/>
+  <path fill="#E9F0F5" d="M0 212h640v10H0z"/>
+  <ellipse cx="327" cy="292" fill="#14253A" fill-opacity=".24" filter="url(#shadow)" rx="131" ry="20"/>
+  <path fill="#26384C" d="M207 280c19-30 54-48 120-48s101 18 120 48c-15 24-53 37-120 37s-105-13-120-37Z"/>
+  <path fill="#16283A" d="M220 279c18-21 51-32 107-32s89 11 107 32c-20 13-53 20-107 20s-87-7-107-20Z"/>
+  <path stroke="#9FB5C9" stroke-linecap="round" stroke-width="4" d="M236 273c19-13 47-20 83-20"/>
+  <path fill="#fff" fill-opacity=".92" stroke="#B7D2EA" stroke-width="2" d="M484 191a31 31 0 1 0 62 0 31 31 0 0 0-62 0Z"/>
+  <path fill="#0878F9" d="M515 173c-9 0-16 7-16 16 0 12 16 27 16 27s16-15 16-27c0-9-7-16-16-16Z"/>
+  <circle cx="515" cy="189" r="5" fill="#fff"/>
+</svg>

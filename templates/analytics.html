@@ -14,7 +14,7 @@
     <div class="stat-grid" style="margin-bottom:20px">
         <div class="stat"><span class="stat-label">Reports in scope</span><strong class="stat-value">{{ total }}</strong><span class="stat-detail">Visible to your role</span></div>
         <div class="stat"><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved reports only</span></div>
-        <div class="stat"><span class="stat-label">Open statuses</span><strong class="stat-value">{{ by_status|length }}</strong><span class="stat-detail">Distinct recorded statuses</span></div>
+        <div class="stat"><span class="stat-label">Statuses recorded</span><strong class="stat-value">{{ by_status|length }}</strong><span class="stat-detail">Distinct recorded statuses</span></div>
         <div class="stat"><span class="stat-label">Categories in use</span><strong class="stat-value">{{ by_category|length }}</strong><span class="stat-detail">Across this scope</span></div>
     </div>
 

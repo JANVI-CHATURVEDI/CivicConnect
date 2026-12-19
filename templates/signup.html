@@ -14,7 +14,7 @@
     </div>
     <div class="auth-card">
         <h2>Create account</h2>
-        {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+        {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
         <form method="post" class="stack">
             {% csrf_token %}
             <div class="form-row" style="margin:0">

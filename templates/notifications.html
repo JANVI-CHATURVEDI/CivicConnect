@@ -22,7 +22,7 @@
                 <div class="panel-body" style="{% if not notification.read %}border-left:3px solid var(--accent){% endif %}">
                     <div class="cluster" style="justify-content:space-between;align-items:flex-start">
                         <p style="margin:0">{{ notification.message }}</p>
-                        <span class="small muted">{{ notification.created_at|date:"d M Y, H:i" }}</span>
+                        <span class="small muted">{{ notification.created_at|date:"d M Y, H:i" }}{% if not notification.read %} · Unread{% endif %}</span>
                     </div>
                     {% if notification.report_id %}<p class="small" style="margin:8px 0 0"><a href="{% url 'detail' notification.report_id %}">Open report #{{ notification.report_id }}</a></p>{% endif %}
                 </div>

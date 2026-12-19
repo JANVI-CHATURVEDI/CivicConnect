@@ -1,0 +1,252 @@
+/* Final color and interaction states shared across CivicConnect pages. */
+/* Keep quiet controls visibly interactive without changing their hierarchy. */
+.site-header .main-nav a[aria-current="page"],
+.home-page .site-header .main-nav a[aria-current="page"],
+.home-page .site-header.is-scrolled .main-nav a[aria-current="page"] {
+  color: #0757bd;
+  font-weight: 650;
+}
+
+.site-header .main-nav a[aria-current="page"]::after,
+.home-page .site-header .main-nav a[aria-current="page"]::after,
+.home-page .site-header.is-scrolled .main-nav a[aria-current="page"]::after {
+  background: #0757bd;
+}
+
+.site-header .main-nav a:hover,
+.site-header .main-nav a:focus-visible,
+.home-page .site-header .main-nav a:hover,
+.home-page .site-header .main-nav a:focus-visible,
+.home-page .site-header.is-scrolled .main-nav a:hover,
+.home-page .site-header.is-scrolled .main-nav a:focus-visible {
+  color: #10244a;
+}
+
+.site-header .nav-tools > .btn-ghost:hover,
+.site-header .staff-menu summary:hover,
+.site-header .bell-link:hover {
+  background: #e8f0f9;
+  color: #10244a;
+}
+
+.site-header .menu-toggle {
+  min-width: 44px;
+  min-height: 44px;
+  border-color: #9aacc1;
+}
+
+.site-header .menu-toggle:hover,
+.site-header .menu-toggle:focus-visible {
+  background: #e8f0f9;
+  border-color: #0757bd;
+  color: #0757bd;
+}
+
+.site-header .staff-menu summary:focus-visible,
+.site-header .nav-tools .bell-link:focus-visible,
+.site-header .nav-tools .btn-ghost:focus-visible,
+.site-header .nav-tools .btn-primary:focus-visible {
+  outline: 2px solid #0757bd;
+  outline-offset: 3px;
+}
+
+.btn-secondary:hover,
+.btn-secondary:focus-visible {
+  background: #e8f0f9;
+  border-color: #71849a;
+  color: var(--ink);
+}
+
+.staff-menu-list a:hover,
+.staff-menu-list a:focus-visible {
+  background: #e8f0f9;
+  color: var(--ink);
+}
+
+.pulse-report-row:hover,
+.pulse-report-row:focus-visible {
+  background: #eaf2fb;
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.data-table tbody tr:hover {
+  background: #edf3f9;
+}
+
+.pagination a:hover,
+.pagination a:focus-visible {
+  background: #dce9f8;
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+/* Blue-on-white remains legible for the smallest labels and icon controls. */
+a { text-decoration-color: currentColor; }
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-color: #134f92;
+}
+
+.site-footer:not(.site-footer--home) .footer-grid p,
+.site-footer:not(.site-footer--home) .footer-col h2,
+.site-footer:not(.site-footer--home) .footer-col p.small,
+.site-footer:not(.site-footer--home) .footer-bottom {
+  color: #9db1cb;
+}
+
+.site-footer:not(.site-footer--home) :is(a, button, summary, input, select, textarea):focus-visible {
+  outline-color: #fff;
+  box-shadow: 0 0 0 2px #08131f;
+}
+
+.home-page {
+  --p-accent: #0662d6;
+  --p-accent-strong: #054fae;
+  --p-muted: #566e8c;
+}
+
+.home-page .live-board-head strong { color:#10244a; }
+
+.home-page .site-header .staff-menu summary,
+.home-page .site-header.is-scrolled .staff-menu summary {
+  color: #10244a;
+}
+
+.home-page .site-header .staff-menu summary::after,
+.home-page .site-header.is-scrolled .staff-menu summary::after {
+  color: #566e8c;
+}
+
+.home-page .site-header .role-chip,
+.home-page .site-header.is-scrolled .role-chip {
+  color: #405579;
+  background: #e7f0fc;
+  border-color: #c3d8f2;
+}
+
+.home-page .live-board-head .live-dot,
+.home-page .live-dot {
+  color: #066b4d;
+}
+
+.home-page .live-board-head .live-dot,
+.home-page .live-dot {
+  background: #e9f8f3;
+}
+
+.home-page .live-meta,
+.home-page .live-date,
+.home-page .voice-meta,
+.home-page .step-route-arrow {
+  color: #566e8c;
+}
+
+.home-page .live-meta .icon,
+.home-page .hero-cta--ghost .icon {
+  color: #087991;
+}
+
+.home-page .live-chevron,
+.home-page .issue-card .issue-arrow {
+  color: #64788f;
+}
+
+.home-page .step-num--green {
+  color: #087456;
+}
+
+.home-page .voice-stars {
+  color: #a86200;
+}
+
+.home-page .footer-brand .brand em {
+  color: #0662d6;
+}
+
+.home-page .site-header .nav-tools .btn-primary,
+.home-page .site-header.is-scrolled .nav-tools .btn-primary,
+.home-page .hero-cta.btn-primary {
+  background: #0662d6;
+  border-color: #0662d6;
+}
+
+.home-page .site-header .nav-tools .btn-primary:hover,
+.home-page .site-header.is-scrolled .nav-tools .btn-primary:hover,
+.home-page .hero-cta.btn-primary:hover {
+  background: #054fae;
+  border-color: #054fae;
+  color: #fff;
+}
+
+@media (max-width: 1100px) {
+  .site-header:has(.main-nav.is-open) .nav-tools > .btn-ghost,
+  .site-header:has(.main-nav.is-open) .nav-tools > form,
+  .site-header:has(.main-nav.is-open) .nav-tools > .role-chip,
+  .site-header:has(.main-nav.is-open) .nav-tools > .staff-menu,
+  .site-header:has(.main-nav.is-open) .nav-tools > .btn-primary {
+    display: none;
+  }
+
+  .main-nav.is-open {
+    overscroll-behavior: contain;
+    padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .main-nav.is-open a[aria-current="page"] {
+    color: #0757bd;
+    border-bottom-color: #0757bd;
+    box-shadow: inset 3px 0 0 #0757bd;
+    padding-left: 12px;
+  }
+
+  .main-nav.is-open a:hover,
+  .main-nav.is-open a:focus-visible {
+    background: #eef4fc;
+    color: #10244a;
+  }
+
+  .home-page .main-nav.is-open a[aria-current="page"] {
+    color: #0757bd;
+  }
+
+  .home-page .main-nav.is-open a:hover,
+  .home-page .main-nav.is-open a:focus-visible {
+    background: #eef4fc;
+    color: #10244a;
+  }
+
+  .home-page .main-nav.is-open .nav-mobile-actions a.btn-primary {
+    background: #0662d6;
+    border-color: #0662d6;
+    color: #fff;
+  }
+
+  .home-page .main-nav.is-open .nav-mobile-actions a.btn-primary:hover,
+  .home-page .main-nav.is-open .nav-mobile-actions a.btn-primary:focus-visible {
+    background: #054fae;
+    border-color: #054fae;
+    color: #fff;
+  }
+}
+
+.home-page .hero-cta--ghost:hover {
+  background: #e6f0fc;
+  border-color: #0662d6;
+  color: #10244a;
+}
+
+.home-page .step:hover,
+.home-page .issue-card:hover,
+.home-page .voice-card:hover {
+  background: #f0f6fd;
+  border-color: #a9c4e3;
+}
+
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid Highlight; }
+}

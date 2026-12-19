@@ -140,37 +140,22 @@ def home(request):
         avg=Avg(ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField()))
     )["avg"]
     avg_hours = round(avg.total_seconds() / 3600, 1) if avg else None
-    latest = qs.filter(status__in=("resolved", "confirmed")).order_by("-resolved_at", "-created_at")[:6]
     live_issues = list(
-        qs.exclude(status__in=("resolved", "confirmed")).order_by("-created_at").only(
-            "id", "title", "category", "state", "status", "created_at"
-        )[:6]
-    )
-    showcase = (
-        qs.filter(status__in=("resolved", "confirmed"))
-        .exclude(image="")
-        .exclude(resolution_image="")
-        .order_by("-resolved_at", "-created_at")[:3]
+        qs.order_by("-created_at").only(
+            "id", "title", "category", "state", "status", "created_at", "image", "image_thumb"
+        )[:5]
     )
     voices = (
         qs.filter(status__in=("resolved", "confirmed"), rating__isnull=False)
         .exclude(rating_feedback="")
         .order_by("-rating", "-resolved_at")[:3]
     )
-    category_images = {}
-    for category in ("road", "water", "garbage"):
-        report = qs.filter(category=category).exclude(image="").order_by("-created_at").only("image").first()
-        if report:
-            category_images[category] = report.image.url
     return render(
         request,
         "home.html",
         {
-            "latest": latest,
             "live_issues": live_issues,
-            "showcase": showcase,
             "voices": voices,
-            "cat_images": category_images,
             "stats": {
                 "total": total,
                 "resolved": resolved,

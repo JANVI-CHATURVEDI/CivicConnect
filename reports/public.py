@@ -172,6 +172,11 @@ def map_points(qs, limit=1500):
 
 def public_report_preview(report):
     """Only fields that are safe to show on an anonymous page."""
+    image_url = ""
+    if report.image_thumb:
+        image_url = report.image_thumb.url
+    elif report.image:
+        image_url = report.image.url
     return {
         "id": report.id,
         "title": report.title,
@@ -183,6 +188,7 @@ def public_report_preview(report):
         "created": report.created_at.strftime("%d %b %Y"),
         "updated": report.updated_at.strftime("%d %b %Y"),
         "has_resolution": bool(report.resolved_at),
+        "image": image_url,
     }
 
 

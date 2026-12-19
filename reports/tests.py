@@ -758,10 +758,12 @@ class PublicDataPrivacyTests(TestCase):
                 "created",
                 "updated",
                 "has_resolution",
+                "image",
             },
         )
         self.assertNotIn("Secret long description", resp.content.decode())
         self.assertNotIn("12 Secret Lane", resp.content.decode())
+        self.assertEqual(payload["image"], "")
 
     def test_flagged_report_preview_404(self):
         self.assertEqual(self.client.get(f"/transparency/report/{self.flagged.id}/").status_code, 404)

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}
-{% block title %}Edit Staff Account — CivicConnect{% endblock %}
+{% block title %}Edit staff account — CivicConnect{% endblock %}
 {% block content %}
 <div class="shell page">
     <div class="page-header">
@@ -17,7 +17,7 @@
                 <h2>Edit staff details</h2>
             </div>
             <div class="panel-body">
-                {% if form.non_field_errors %}<div class="form-errors">{{ form.non_field_errors }}</div>{% endif %}
+                {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
                 <form method="post" class="stack" id="staffEditForm">
                     {% csrf_token %}
                     <input type="hidden" name="user_id" value="{{ target.id }}">

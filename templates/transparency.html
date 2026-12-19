@@ -71,11 +71,12 @@
                 <div id="pulseMap" class="pulse-map" aria-label="Map of public reports"></div>
                 <div class="map-status">
                     <span id="mapStatus">Loading map…</span>
-                    <div class="map-legend" aria-label="Map legend">
-                        <span><i class="legend-dot" style="background:#215a7a"></i>Reported</span>
-                        <span><i class="legend-dot" style="background:#a55b12"></i>Assigned / acknowledged</span>
-                        <span><i class="legend-dot" style="background:#6b3d78"></i>In progress</span>
+                    <div class="map-legend" role="group" aria-label="Map legend">
+                        <span><i class="legend-dot" style="background:#33607d"></i>Reported</span>
+                        <span><i class="legend-dot" style="background:#a5691a"></i>Assigned / acknowledged</span>
+                        <span><i class="legend-dot" style="background:#8c4a2f"></i>In progress</span>
                         <span><i class="legend-dot" style="background:#226047"></i>Resolved</span>
+                        <span><i class="legend-dot" style="background:#0d4f46"></i>Confirmed</span>
                         <span><i class="legend-dot" style="background:#9d352e"></i>Reopened</span>
                     </div>
                 </div>
@@ -96,7 +97,7 @@
                                     <strong>{{ point.title|truncatechars:70 }}</strong>
                                     <small>{{ point.state|default:"State not recorded" }} · {{ point.created }} · {{ point.status_label }}</small>
                                 </span>
-                                <span aria-hidden="true">Open</span>
+                                <span aria-hidden="true">Preview</span>
                             </button>
                         {% empty %}
                             <div class="empty-state"><h3>No public reports in this view</h3><p>Try a wider period or clear the filters.</p></div>
@@ -177,6 +178,7 @@
         <span class="eyebrow">Public preview</span>
         <h2 id="previewTitle">Report</h2>
         <div id="previewMeta" class="small muted"></div>
+        <img id="previewImage" class="preview-image" alt="" hidden>
         <p id="previewText" class="small" style="margin-top:14px"></p>
         <p class="field-help">Only public-safe fields are shown. Reporter identity, contact details, private notes and exact coordinates are never exposed.</p>
     </div>

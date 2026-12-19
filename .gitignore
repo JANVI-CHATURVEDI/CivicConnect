@@ -12,3 +12,11 @@ staticfiles/
 .vscode/
 .idea/
 .venv/
+
+# Local agent/tooling artefacts (not application code)
+.agents/
+.claude/
+.freebuff/
+.cloud-attachments/
+shots/
+skills-lock.json

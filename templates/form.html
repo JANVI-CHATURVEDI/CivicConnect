@@ -17,12 +17,12 @@
     </div>
 
     <form method="post" enctype="multipart/form-data" class="report-layout" id="reportForm"
-          data-ai-url="{% url 'ai_suggest' %}" data-geocode-url="{% url 'get_address' %}">
+          data-ai-url="{% url 'ai_suggest' %}" data-geocode-url="{% url 'get_address' %}"{% if not editing %} data-draft="on"{% endif %}>
         {% csrf_token %}
 
         <div class="panel">
             {% if form.non_field_errors %}
-                <div class="form-errors">{{ form.non_field_errors }}</div>
+                <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
             {% endif %}
 
             <section class="form-section">
@@ -80,7 +80,7 @@
 
                 <label class="upload-zone" for="{{ form.image.id_for_label }}">
                     <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
-                           accept="image/jpeg,image/png,image/webp" data-preview-target="photoPreview">
+                           accept="image/jpeg,image/png,image/webp" data-max-mb="5" data-preview-target="photoPreview">
                     <svg class="icon icon-xl" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#camera"></use></svg>
                     <strong>Choose a photo</strong>
                     <span>JPEG, PNG or WEBP · up to 5 MB · metadata is removed</span>
@@ -105,6 +105,7 @@
                     <button class="btn-secondary btn-sm" type="button" id="detectLocation">Use my location</button>
                 </div>
                 <div id="locationMap" class="map-canvas" aria-label="Map for choosing the report location"></div>
+                <p class="field-help" id="locationMapFallback" hidden>The map could not load. Enter a landmark below and choose your state instead.</p>
                 <div class="form-grid" style="margin-top:16px">
                     <div class="form-row" style="margin:0">
                         <label class="form-label" for="{{ form.address.id_for_label }}">Landmark or street</label>

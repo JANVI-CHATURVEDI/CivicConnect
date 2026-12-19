@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0a1f3c">
+    <meta name="theme-color" content="#0b1a2b">
     <title>{% block title %}CivicConnect — report it, follow it, see it fixed{% endblock %}</title>
     <meta name="description" content="{% block description %}CivicConnect helps residents report public infrastructure issues, follow the response, and inspect public service data.{% endblock %}">
     <link rel="icon" href="{% static 'images/civicconnect-mark.png' %}">
@@ -14,8 +14,12 @@
     {% if request.resolver_match.url_name == 'home' %}<link rel="preload" as="image" href="{% static 'images/hero-city.jpg' %}" fetchpriority="high">{% endif %}
     <link rel="stylesheet" href="{% static 'tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'css/refine.css' %}?v=2">
     <script>document.documentElement.classList.add("js");</script>
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/premium.css' %}">
+    <link rel="stylesheet" href="{% static 'css/color-contrast.css' %}?v=4">
+    {% if request.resolver_match.url_name == 'home' %}<link rel="stylesheet" href="{% static 'css/hero-reference.css' %}?v=6">{% endif %}
 </head>
 <body class="{% if request.resolver_match.url_name == 'home' %}home-page{% endif %}">
 <a class="skip-link" href="#content">Skip to content</a>
@@ -37,6 +41,27 @@
                     <a href="{% url 'dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Operations</a>
                 {% endif %}
             {% endif %}
+
+            <div class="nav-mobile-only">
+                <p class="nav-mobile-note">A public record of what was reported, what changed, and when.</p>
+                <div class="nav-mobile-actions">
+                    {% if user.is_authenticated %}
+                        {% if user_profile.role == 'superadmin' %}
+                            <a class="btn-secondary" href="{% url 'console' %}">National console</a>
+                            <a class="btn-secondary" href="{% url 'manage_admins' %}">Staff accounts</a>
+                            <a class="btn-secondary" href="{% url 'analytics' %}">Analytics</a>
+                        {% endif %}
+                        <form method="post" action="{% url 'logout' %}">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-ghost">Sign out</button>
+                        </form>
+                    {% else %}
+                        <a class="btn-primary" href="{% url 'new' %}">Report an issue</a>
+                        <a class="btn-secondary" href="{% url 'login' %}">Sign in</a>
+                    {% endif %}
+                </div>
+                <button class="nav-cancel" type="button" data-menu-cancel>Cancel</button>
+            </div>
         </nav>
 
         <div class="nav-tools">
@@ -84,10 +109,11 @@
     </div>
 {% endif %}
 
-<main id="content">
+<main id="content" tabindex="-1">
     {% block content %}{% endblock %}
 </main>
 
+{% block footer %}
 <footer class="site-footer">
     <div class="shell footer-grid">
         <div>
@@ -118,8 +144,10 @@
     </div>
     <div class="shell footer-bottom">
         <span>© 2026 CivicConnect</span>
+        <span>Public infrastructure, in the open.</span>
     </div>
 </footer>
+{% endblock %}
 
 <script src="{% static 'app.js' %}" defer></script>
 {% block extra_js %}{% endblock %}

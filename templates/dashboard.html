@@ -15,7 +15,7 @@
                 {% if profile.role == 'superadmin' %}
                     All states. Review, assign and resolve reports.
                 {% else %}
-                    Scoped to {{ profile.get_state_display|default:"your state" }}{% if profile.department %} · {{ profile.department }}{% endif %}.
+                    Scoped to {{ profile.get_state_display|default:"your state" }}{% if profile.department %} · {{ profile.department }}{% endif %}{% if profile.department|last != "." %}.{% endif %}
                 {% endif %}
             </p>
         </div>
@@ -32,11 +32,13 @@
         <div class="stat"><span class="stat-label">Resolved</span><strong class="stat-value">{{ stats.resolved }}</strong><span class="stat-detail">Resolved or confirmed</span></div>
     </div>
 
-    <div class="alert-strip">
-        {% if overdue_count %}<span class="alert-item danger">{{ overdue_count }} report{{ overdue_count|pluralize }} past the SLA target</span>{% endif %}
-        {% if needs_review_count %}<span class="alert-item">{{ needs_review_count }} report{{ needs_review_count|pluralize }} flagged for triage review</span>{% endif %}
-        {% if escalated_count %}<span class="alert-item danger">Escalated: {{ escalated_count }} high-priority report{{ escalated_count|pluralize }} unresolved for over {{ escalation_hours }}h</span>{% endif %}
-    </div>
+    {% if overdue_count or needs_review_count or escalated_count %}
+        <div class="alert-strip">
+            {% if overdue_count %}<span class="alert-item danger">{{ overdue_count }} report{{ overdue_count|pluralize }} past the SLA target</span>{% endif %}
+            {% if needs_review_count %}<span class="alert-item">{{ needs_review_count }} report{{ needs_review_count|pluralize }} flagged for triage review</span>{% endif %}
+            {% if escalated_count %}<span class="alert-item danger">Escalated: {{ escalated_count }} high-priority report{{ escalated_count|pluralize }} unresolved for over {{ escalation_hours }}h</span>{% endif %}
+        </div>
+    {% endif %}
 
     <div class="briefing">
         <strong>Last 24 hours</strong>
