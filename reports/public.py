@@ -249,11 +249,14 @@ def map_points(qs, limit=1500):
 def public_report_preview(report):
     """Only fields that are safe to show on an anonymous page.
 
-    Photo policy: public previews expose the derived 480px thumbnail only,
-    never the full-resolution upload (which may contain readable plates,
-    faces or documents). Reports without a thumbnail show no image.
+    Photo policy: public previews expose only the derived blurred image when
+    it is ready. Originals and old thumbnails are never returned.
     """
-    image_url = report.image_thumb.url if report.image_thumb else ""
+    image_url = (
+        report.public_image.url
+        if report.public_image and report.public_image_status == "ready"
+        else ""
+    )
     return {
         "id": report.id,
         "title": report.title,

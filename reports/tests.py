@@ -1144,14 +1144,19 @@ class HardeningTests(TestCase):
         Report.objects.filter(pk=report.pk).update(
             image="reports/original-home.jpg",
             image_thumb="reports/thumbs/thumb_home.jpg",
+            public_image="public/blurred-home.jpg",
+            public_image_status="ready",
         )
         body = self.client.get("/").content.decode()
-        self.assertIn("/media/reports/thumbs/thumb_home.jpg", body)
+        self.assertIn("/media/public/blurred-home.jpg", body)
         self.assertNotIn("/media/reports/original-home.jpg", body)
-        # Without a derived thumbnail the card shows an icon, never the original.
-        Report.objects.filter(pk=report.pk).update(image_thumb="")
+        self.assertNotIn("/media/reports/thumbs/thumb_home.jpg", body)
+        # Pending/withheld public photos are never shown; the card shows an icon.
+        Report.objects.filter(pk=report.pk).update(public_image_status="withheld")
         body = self.client.get("/").content.decode()
+        self.assertNotIn("/media/public/blurred-home.jpg", body)
         self.assertNotIn("/media/reports/original-home.jpg", body)
+        self.assertNotIn("/media/reports/thumbs/thumb_home.jpg", body)
 
     def test_security_headers_present(self):
         resp = self.client.get("/")
@@ -1193,34 +1198,44 @@ class MediaAndSitemapTests(TestCase):
         )
         self.report.image.save("photo.jpg", ContentFile(b"original-bytes"), save=True)
         self.report.image_thumb.save("thumb.jpg", ContentFile(b"thumb-bytes"), save=True)
+        self.report.public_image.save("public.jpg", ContentFile(b"public-bytes"), save=True)
+        Report.objects.filter(pk=self.report.pk).update(public_image_status="ready")
         self.report.refresh_from_db()
 
-    def test_media_permissions_and_public_thumbnails(self):
+    def test_media_permissions_and_public_photos(self):
         import os
 
         image_url = self.report.image.url
         thumb_url = self.report.image_thumb.url
+        public_url = self.report.public_image.url
         self.assertEqual(self.client.get(image_url).status_code, 404)
-        self.assertEqual(self.client.get(thumb_url).status_code, 200)
+        self.assertEqual(self.client.get(thumb_url).status_code, 404)
+        self.assertEqual(self.client.get(public_url).status_code, 200)
         self.client.login(username="med_other", password="Pass12345")
         self.assertEqual(self.client.get(image_url).status_code, 404)
+        self.assertEqual(self.client.get(thumb_url).status_code, 404)
+        self.assertEqual(self.client.get(public_url).status_code, 200)
         self.client.login(username="med_owner", password="Pass12345")
         self.assertEqual(self.client.get(image_url).status_code, 200)
+        self.assertEqual(self.client.get(thumb_url).status_code, 200)
         self.assertTrue(os.path.exists(os.path.join(self.tmp, self.report.image.name)))
 
         self.report.needs_review = True
         self.report.save(update_fields=["needs_review"])
         self.client.logout()
         self.assertEqual(self.client.get(thumb_url).status_code, 404)
+        self.assertEqual(self.client.get(public_url).status_code, 404)
 
     def test_deleting_report_removes_stored_files(self):
         import os
 
         image_path = os.path.join(self.tmp, self.report.image.name)
         thumb_path = os.path.join(self.tmp, self.report.image_thumb.name)
+        public_path = os.path.join(self.tmp, self.report.public_image.name)
         self.report.delete()
         self.assertFalse(os.path.exists(image_path))
         self.assertFalse(os.path.exists(thumb_path))
+        self.assertFalse(os.path.exists(public_path))
 
     def test_sitemap_lists_only_public_reports(self):
         flagged = Report.objects.create(
@@ -1392,15 +1407,22 @@ class PublicTrendAndPreviewTests(TestCase):
         report = Report.objects.create(
             citizen=user,
             title="Preview photo policy",
-            description="Photo preview should be thumbnail only",
+            description="Photo preview should be public blur only",
             category="road",
             state="UP",
         )
         report.image.name = "reports/full.jpg"
         report.image_thumb.name = "reports/thumbs/small.jpg"
+        report.public_image.name = "public/blurred.jpg"
+        report.public_image_status = "ready"
         payload = public.public_report_preview(report)
-        self.assertEqual(payload["image"], "/media/reports/thumbs/small.jpg")
-        report.image_thumb.name = ""
+        self.assertEqual(payload["image"], "/media/public/blurred.jpg")
+        report.public_image_status = "pending"
+        self.assertEqual(public.public_report_preview(report)["image"], "")
+        report.public_image_status = "withheld"
+        self.assertEqual(public.public_report_preview(report)["image"], "")
+        report.public_image_status = "ready"
+        report.public_image.name = ""
         self.assertEqual(public.public_report_preview(report)["image"], "")
 
 

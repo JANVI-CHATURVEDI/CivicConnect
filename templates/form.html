@@ -86,6 +86,7 @@
                     <span>JPEG, PNG or WEBP · up to 5 MB · metadata is removed</span>
                 </label>
                 {% if form.image.errors %}<div class="errorlist">{{ form.image.errors }}</div>{% endif %}
+                <p class="field-help">Photos shown publicly have faces and number plates blurred automatically.</p>
                 {% if editing and report.image %}
                     <p class="field-help">Current photo: <a href="{{ report.image.url }}" target="_blank" rel="noopener">open image</a>. A new upload replaces it.</p>
                 {% endif %}

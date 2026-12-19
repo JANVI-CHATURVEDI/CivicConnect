@@ -80,13 +80,13 @@ def delete_stored_file(field_file):
 
 
 def is_public_media_path(path):
-    """Only derived thumbs for public reports may be served anonymously."""
-    if not path or not path.startswith("reports/thumbs/"):
+    """Only ready blurred public photos for public reports may be served anonymously."""
+    if not path or not path.startswith("public/"):
         return False
     from .models import Report
 
     return (
-        Report.objects.filter(image_thumb=path)
+        Report.objects.filter(public_image=path, public_image_status="ready")
         .exclude(needs_review=True)
         .exclude(flag_reason="spam")
         .exists()
@@ -94,7 +94,7 @@ def is_public_media_path(path):
 
 
 def media_allowed_for_user(user, path):
-    """Allow an upload only to signed-in users who can view its report."""
+    """Allow originals and derived files only to signed-in users who can view the report."""
     if not path or not getattr(user, "is_authenticated", False):
         return False
     from django.db.models import Q
@@ -103,7 +103,12 @@ def media_allowed_for_user(user, path):
     from .models import Report
 
     report = (
-        Report.objects.filter(Q(image=path) | Q(image_thumb=path) | Q(resolution_image=path))
+        Report.objects.filter(
+            Q(image=path)
+            | Q(image_thumb=path)
+            | Q(resolution_image=path)
+            | Q(public_image=path)
+        )
         .only("id", "citizen_id", "state", "assigned_to_id", "department")
         .first()
     )

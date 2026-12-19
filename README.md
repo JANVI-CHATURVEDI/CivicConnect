@@ -17,7 +17,7 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 | Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo, confirm/reopen with rating |
 | Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, service analytics |
 | Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, accessible list of reports, public preview dialog |
-| Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; only derived thumbnails are public |
+| Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; public photos are blurred versions only when ready |
 | Operations | Docker entrypoint with DB wait, `/healthz` + `/readyz`, CI lint/test/migration gates (SQLite + PostgreSQL jobs), structured logging, CSP and security headers, configurable rate limits |
 
 ### Screenshots
@@ -90,7 +90,7 @@ stateDiagram-v2
 
 **Infrastructure:** Docker runs as a non-root user with a persistent media volume and a healthcheck. Compose refuses to start without a real `DJANGO_SECRET_KEY`; a short or placeholder secret fails fast when `DEBUG=False`. Responses carry `Content-Security-Policy` with no inline-script allowance, `Permissions-Policy`, `Referrer-Policy: same-origin` and `Cross-Origin-Opener-Policy: same-origin`.
 
-Architecture notes: `reports/services.py` holds shared triage/persistence used by both web and API; `reports/notifications.py` owns email + notification fan-out; `reports/ratelimit.py`, `reports/middleware.py` and `reports/tasks.py` are small shared helpers. `/media/` is served by a permission-controlled view by default: report thumbnails for public reports are anonymous, while originals, resolution photos and flagged-report uploads require an authorised viewer. Set `SERVE_MEDIA=False` when Nginx/S3 serves media in front. Deleting a report removes its stored uploads.
+Architecture notes: `reports/services.py` holds shared triage/persistence used by both web and API; `reports/notifications.py` owns email + notification fan-out; `reports/ratelimit.py`, `reports/middleware.py` and `reports/tasks.py` are small shared helpers. `/media/` is served by a permission-controlled view by default: only ready blurred public photos of public reports are anonymous, while originals, thumbnails, resolution photos and withheld/flagged uploads require an authorised viewer. Set `SERVE_MEDIA=False` when Nginx/S3 serves media in front. Deleting a report removes its stored uploads.
 
 The transition table lives in `reports/lifecycle.py`; the role rules are layered on top by `allowed_transitions`. Shared triage/persistence lives in `reports/services.py`, so the web views and API apply the same validation and audit events.
 
@@ -134,7 +134,7 @@ Civic Pulse (`/transparency/`) is built from real report rows, not curated demo 
 
 **Included:** reports where `needs_review = False` and `flag_reason != "spam"`.
 
-**Public fields only:** id, title, category, status, state, rounded coordinates, created date, and whether a resolution exists. The preview page also includes the derived thumbnail URL only. The JSON endpoints are tested to contain no reporter name, email, phone, street address, description, internal note, or exact coordinate.
+**Public fields only:** id, title, category, status, state, rounded coordinates, created date, and whether a resolution exists. The preview page also includes the blurred public image URL only when it is ready. The JSON endpoints are tested to contain no reporter name, email, phone, street address, description, internal note, or exact coordinate.
 
 **Coordinate handling:** latitude and longitude are rounded to **three decimal places** (roughly 100 m at Indian latitudes) before release. Exact points stay available only to the reporter and authorised staff.
 
@@ -150,7 +150,7 @@ Civic Pulse (`/transparency/`) is built from real report rows, not curated demo 
 
 **Caching:** the dashboard payload is cached under a key derived from the filters for `CACHE_TIMEOUT` seconds (default 300). LocMem is the default; point `CACHE_BACKEND`/`CACHE_LOCATION` at Redis or Memcached for multi-process deployments.
 
-**Density and clustering:** Leaflet marker clustering groups nearby points as you zoom out, and circle markers scale with local report density. The public preview dialog (`/transparency/report/<id>/`) returns a 404 for flagged or spam reports and only ever emits the thumbnail URL, never the full-resolution original. Public thumbnails are readable anonymously; other media paths require an authenticated user who can view the report.
+**Density and clustering:** Leaflet marker clustering groups nearby points as you zoom out, and circle markers scale with local report density. The public preview dialog (`/transparency/report/<id>/`) returns a 404 for flagged or spam reports and only ever emits the ready blurred public image URL, never the original or old thumbnail. Ready public photos are readable anonymously; originals, thumbnails and withheld images require an authenticated user who can view the report.
 
 ## AI triage: transparent and optional
 
@@ -195,7 +195,13 @@ Docker Compose starts `redis` and a `worker` (`python manage.py rqworker default
 - images are re-encoded to JPEG, saved under a random UUID filename, and paired with a thumbnail;
 - a rejected upload produces a field error, never a partial report;
 - replaced uploads and files belonging to a deleted report are removed from storage (best effort);
-- only derived thumbnails of public reports are served anonymously.
+- public pages show only a derived blurred photo (`Report.public_image`) when `public_image_status=ready`; originals and old thumbnails are never served anonymously or to non-owner citizens.
+
+### Public photo blur (`AI_FEATURE_PUBLIC_BLUR`)
+
+`reports/privacy_blur.py::build_public_image` creates the public copy after an upload or replacement (queued on the `ai` worker; run `python manage.py rebuild_public_images --limit N` for existing reports). It applies EXIF orientation, caps the longest side at 800 px, unions Gemini vision detections (through the gateway, up to 30 boxes) with OpenCV Haar frontal/profile face cascades, expands each box by 25%, and pixelates then Gaussian-blurs it. `person` boxes blur only the upper 40% (the head). The result is a fresh UUID-named JPEG with no EXIF.
+
+The blur is **best effort, not a guarantee**. With no Gemini key, a timeout, or a bad response the image is marked `withheld` and the public page shows the category icon; OpenCV alone is not trusted for number plates. Staff in scope can inspect original vs public side by side on the report detail page and POST **Withhold public photo** (audited). The upload form discloses that public photos have faces and number plates blurred automatically.
 
 ## REST API
 
@@ -333,6 +339,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - The public trend uses daily buckets for 30 days, weekly buckets for 90 days and monthly buckets for 12 months/all time; it is a transparency view, not a statistical model.
 - Duplicate detection is heuristic and never merges reports automatically.
 - Gemini output is normalised and labelled as a suggestion, but it is still a third-party service: review its terms before sending citizen text or images in a real deployment.
+- Public photo blurring is best effort and combines two detectors; it can miss a face or plate, especially at low resolution or unusual angles. Withheld images fall back to a category icon and staff can withhold any public photo. It is not a guarantee of anonymity.
 - Demo photos are procedurally generated placeholders, not real infrastructure photos.
 - Search is `icontains`-based; there is no full-text index yet.
 - Tests run on SQLite by default; Postgres-specific behaviour is exercised through Docker rather than the local suite.

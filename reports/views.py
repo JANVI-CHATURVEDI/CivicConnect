@@ -14,7 +14,7 @@ from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
 from django.db.models.functions import TruncDate
-from django.http import HttpResponse, JsonResponse
+from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -23,7 +23,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import notifications as notifier
 from . import permissions as perm
-from . import public, services
+from . import privacy_blur, public, services
 from .ai.service import content_hash
 from .constants import STATE_NAME_LOOKUP, STATES
 from .forms import CreateAdminForm, EditAdminForm, ReportForm, SignupForm
@@ -126,7 +126,14 @@ def home(request):
     avg_hours = round(stats["avg"].total_seconds() / 3600, 1) if stats["avg"] else None
     live_issues = list(
         qs.order_by("-created_at").only(
-            "id", "title", "category", "state", "status", "created_at", "image", "image_thumb"
+            "id",
+            "title",
+            "category",
+            "state",
+            "status",
+            "created_at",
+            "public_image",
+            "public_image_status",
         )[:5]
     )
     voices = (
@@ -209,6 +216,7 @@ def new(request):
         services.persist_new_report(report, actor=request.user, analysis=analysis)
         if cleaned:
             _save_thumbnail(report)
+            privacy_blur.schedule_public_image(report.pk)
         if analysis["duplicates"]:
             messages.warning(
                 request,
@@ -825,6 +833,7 @@ def edit_report(request, pk):
             report.image.name if report.image else "",
             report.image_thumb.name if report.image_thumb else "",
             report.resolution_image.name if report.resolution_image else "",
+            report.public_image.name if report.public_image else "",
         }
         updated = form.save(commit=False)
         other_issue = form.cleaned_data.get("other_issue", "").strip()
@@ -847,6 +856,9 @@ def edit_report(request, pk):
             updated.latitude, updated.longitude = gps_hint
         if cleaned:
             updated.image.save(cleaned.name, cleaned, save=False)
+            updated.public_image = None
+            updated.public_image_status = "pending"
+            updated.blur_count = 0
         analysis = _run_analysis_and_apply(updated, *_read_upload(cleaned), exclude_pk=updated.pk)
         with transaction.atomic():
             updated.save()
@@ -859,6 +871,7 @@ def edit_report(request, pk):
             updated.image.name if updated.image else "",
             updated.image_thumb.name if updated.image_thumb else "",
             updated.resolution_image.name if updated.resolution_image else "",
+            updated.public_image.name if updated.public_image else "",
         }
         for old_name in old_files:
             if old_name and old_name not in new_files:
@@ -866,6 +879,8 @@ def edit_report(request, pk):
                     updated.image.storage.delete(old_name)
                 except Exception:
                     log.warning("Could not remove replaced upload %s", old_name)
+        if cleaned:
+            privacy_blur.schedule_public_image(updated.pk)
         messages.success(request, "Your report was updated.")
         return redirect("detail", pk=pk)
     return render(
@@ -873,6 +888,33 @@ def edit_report(request, pk):
         "form.html",
         {"form": form, "states": STATES, "editing": True, "report": report},
     )
+
+
+@login_required
+@require_POST
+def withhold_public_photo(request, pk):
+    report = get_object_or_404(Report, pk=pk)
+    if not perm.is_staff_role(request.user) or not perm.can_view_report(request.user, report):
+        return HttpResponseForbidden("You don't have permission to withhold that photo.")
+    old_name = ""
+    storage = report._meta.get_field("public_image").storage
+    with transaction.atomic():
+        locked = Report.objects.select_for_update().get(pk=report.pk)
+        old_name = locked.public_image.name if locked.public_image else ""
+        locked.public_image = None
+        locked.public_image_status = "withheld"
+        locked.save(update_fields=["public_image", "public_image_status", "updated_at"])
+        StatusEvent.objects.create(
+            report=locked,
+            old_status=locked.status,
+            new_status=locked.status,
+            actor=request.user,
+            note="Public photo withheld by staff",
+        )
+    if old_name:
+        delete_stored_file_name(storage, old_name)
+    messages.success(request, "The public photo was withheld. The public page shows a category icon.")
+    return redirect("detail", pk=pk)
 
 
 @login_required

@@ -59,6 +59,33 @@
                         {% else %}
                             <img class="detail-photo" src="{{ report.image.url }}" alt="Photo submitted with report #{{ report.id }}" loading="lazy">
                         {% endif %}
+                        {% if profile.role != "citizen" %}
+                            <div class="detail-section" data-public-photo-check>
+                                <h2>Public photo check <span class="tag">Best effort blur</span></h2>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px">
+                                    <div>
+                                        <h3 style="font-size:0.9rem;margin-bottom:6px">Original (staff only)</h3>
+                                        <img class="detail-photo" src="{{ report.image.url }}" alt="Original submitted photo for report #{{ report.id }}" loading="lazy">
+                                    </div>
+                                    <div>
+                                        <h3 style="font-size:0.9rem;margin-bottom:6px">Public version</h3>
+                                        {% if report.public_image_status == "ready" and report.public_image %}
+                                            <img class="detail-photo" src="{{ report.public_image.url }}" alt="Blurred public photo for report #{{ report.id }}" loading="lazy">
+                                        {% else %}
+                                            <p class="small muted">Public page shows the category icon instead of a photo right now.</p>
+                                        {% endif %}
+                                        <p class="field-help">Status: {{ report.get_public_image_status_display }}. {{ report.blur_count }} region{{ report.blur_count|pluralize }} blurred.</p>
+                                        {% if report.public_image_status != "withheld" %}
+                                            <form method="post" action="{% url 'withhold_public_photo' report.id %}" class="action-form">
+                                                {% csrf_token %}
+                                                <button class="btn-secondary btn-sm" type="submit">Withhold public photo</button>
+                                            </form>
+                                        {% endif %}
+                                        <p class="field-help">Blur is best effort, not guaranteed. Withhold the public photo if anything identifying is still visible.</p>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endif %}
                     </div>
                 {% endif %}
 

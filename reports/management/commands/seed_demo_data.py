@@ -6,6 +6,7 @@ fast even against a high-latency hosted DB.
 
 import io
 import random
+import uuid
 from datetime import timedelta
 
 from django.contrib.auth.hashers import make_password
@@ -263,6 +264,12 @@ class Command(BaseCommand):
                         placeholder_image(cat, f"after-{i}", after=True),
                         save=False,
                     )
+                # Demo placeholders contain no real people or plates. Mark a
+                # derived copy ready so public previews show a blurred-size image.
+                public = make_thumbnail(rep.image, size=(800, 800))
+                if public:
+                    rep.public_image.save(f"{uuid.uuid4().hex}.jpg", public, save=False)
+                    rep.public_image_status = "ready"
             except Exception:
                 pass
             rep.save()  # single INSERT including image paths
@@ -386,11 +393,17 @@ class Command(BaseCommand):
                 r.resolution_image.save(
                     "hero_after.jpg", placeholder_image(cat, title, after=True), save=True
                 )
-                # Public pages only display derived thumbnails; heroes need one so
-                # the anonymous home page never falls back to an original upload.
+                # Public pages only display the derived blurred copy; heroes need
+                # one so the anonymous home page never falls back to an original.
                 thumb = make_thumbnail(r.image)
                 if thumb:
                     r.image_thumb.save(f"thumb_{r.pk}.jpg", thumb, save=True)
+                public = make_thumbnail(r.image, size=(800, 800))
+                if public:
+                    r.public_image.save(f"{uuid.uuid4().hex}.jpg", public, save=True)
+                    Report.objects.filter(pk=r.pk).update(
+                        public_image_status="ready", blur_count=0
+                    )
             except Exception:
                 pass
             resolved = created + timedelta(hours=9)

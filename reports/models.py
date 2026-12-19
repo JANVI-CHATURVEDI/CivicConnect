@@ -44,6 +44,17 @@ class Report(models.Model):
     image = models.ImageField(upload_to="reports/", blank=True, null=True)
     image_thumb = models.ImageField(upload_to="reports/thumbs/", blank=True, null=True)
     resolution_image = models.ImageField(upload_to="reports/resolved/", blank=True, null=True)
+    public_image = models.ImageField(upload_to="public/", blank=True, null=True)
+    public_image_status = models.CharField(
+        max_length=10,
+        choices=[
+            ("pending", "Pending"),
+            ("ready", "Ready"),
+            ("withheld", "Withheld"),
+        ],
+        default="pending",
+    )
+    blur_count = models.PositiveSmallIntegerField(default=0)
     latitude = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
     longitude = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
     address = models.CharField(max_length=255, blank=True)
@@ -82,6 +93,7 @@ class Report(models.Model):
             models.Index(fields=["category", "status", "created_at"]),
             models.Index(fields=["status", "sla_due"]),
             models.Index(fields=["needs_review"]),
+            models.Index(fields=["public_image_status"]),
         ]
         constraints = [
             models.CheckConstraint(
@@ -246,3 +258,4 @@ def _delete_report_uploaded_files(sender, instance, **kwargs):
     delete_stored_file(instance.image)
     delete_stored_file(instance.image_thumb)
     delete_stored_file(instance.resolution_image)
+    delete_stored_file(instance.public_image)

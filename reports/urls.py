@@ -18,6 +18,11 @@ urlpatterns = [
     path("reports/<int:pk>/", views.detail, name="detail"),
     path("reports/<int:pk>/summary/", views.report_summary, name="report_summary"),
     path("reports/<int:pk>/edit/", views.edit_report, name="edit_report"),
+    path(
+        "reports/<int:pk>/withhold-public-photo/",
+        views.withhold_public_photo,
+        name="withhold_public_photo",
+    ),
     path("reports/<int:pk>/delete/", views.delete_report, name="delete_report"),
     path("dashboard/", views.dashboard, name="dashboard"),
     path("dashboard/export/", views.export_csv, name="export_csv"),
