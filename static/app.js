@@ -1314,3 +1314,33 @@
     });
   });
 })();
+
+/* ---------- CSP-safe staff form behaviour ---------- */
+
+(function () {
+  function all(selector, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(selector));
+  }
+
+  all("form[data-role-form]").forEach(function (form) {
+    var role = form.querySelector('[name="role"]');
+    var scope = form.querySelector("[data-scope-fields]");
+    if (!role || !scope) return;
+    function sync() {
+      var hidden = role.value === "superadmin";
+      scope.hidden = hidden;
+      scope.style.display = hidden ? "none" : "";
+    }
+    role.addEventListener("change", sync);
+    sync();
+  });
+
+  document.addEventListener("submit", function (event) {
+    var form = event.target;
+    if (!form || !form.matches || !form.matches("form[data-confirm]")) return;
+    var message = form.getAttribute("data-confirm") || "Are you sure?";
+    if (!window.confirm(message)) {
+      event.preventDefault();
+    }
+  });
+})();

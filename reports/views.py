@@ -10,9 +10,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
-from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
 from django.db.models.functions import TruncDate
 from django.http import HttpResponse, JsonResponse
@@ -22,13 +21,15 @@ from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
+from . import notifications as notifier
 from . import permissions as perm
-from . import public
-from .ai.service import analyze_report_full, content_hash
-from .constants import SLA_HOURS, STATE_NAME_LOOKUP, STATES
+from . import public, services
+from .ai.service import content_hash
+from .constants import STATE_NAME_LOOKUP, STATES
 from .forms import CreateAdminForm, EditAdminForm, ReportForm, SignupForm
-from .lifecycle import InvalidTransition, allowed_transitions, transition_report
+from .lifecycle import InvalidTransition, allowed_transitions, sla_due_for, transition_report
 from .models import AIAnalysis, Comment, Notification, Profile, Report, StatusEvent, Vote
+from .ratelimit import client_ip, exceeded
 from .roles import get_profile
 from .uploads import make_thumbnail, validate_and_clean_image
 
@@ -49,6 +50,15 @@ class RoleLoginView(LoginView):
 
     template_name = "login.html"
 
+    def post(self, request, *args, **kwargs):
+        username = (request.POST.get("username") or "").strip().lower()[:150]
+        key = f"login:{client_ip(request)}:{username}"
+        if exceeded(key, getattr(settings, "LOGIN_RATE_LIMIT", "20/5m")):
+            form = self.get_form()
+            form.add_error(None, "Too many sign-in attempts. Wait a few minutes and try again.")
+            return self.render_to_response(self.get_context_data(form=form), status=429)
+        return super().post(request, *args, **kwargs)
+
     def form_valid(self, form):
         response = super().form_valid(form)
         self.request.session.set_expiry(1209600 if self.request.POST.get("remember") else 0)
@@ -62,8 +72,7 @@ class RoleLoginView(LoginView):
 
 
 def _sla_due(priority, base=None):
-    base = base or timezone.now()
-    return base + timedelta(hours=SLA_HOURS.get(priority, 120))
+    return sla_due_for(priority, base)
 
 
 def _read_upload(upload):
@@ -79,51 +88,18 @@ def _read_upload(upload):
 
 
 def _run_analysis_and_apply(report, image_bytes=None, image_mime_type=None, exclude_pk=None):
-    analysis = analyze_report_full(
-        title=report.title,
-        description=report.description,
-        category=report.category,
-        latitude=report.latitude,
-        longitude=report.longitude,
-        exclude_pk=exclude_pk,
+    analysis = services.analyze_for_report(
+        report,
         image_bytes=image_bytes,
         image_mime_type=image_mime_type,
+        exclude_pk=exclude_pk,
     )
-    report.department = analysis["department"]
-    report.ai_priority_suggested = analysis["suggested_priority"]
-    report.ai_source = analysis["ai_source"]
-    report.priority = analysis["suggested_priority"]
-    report.priority_score = int(analysis["priority_score"])
-    report.priority_reasons = analysis["priority_reasons"]
-    report.action_brief = analysis.get("action_brief", "")
-    report.needs_review = analysis["flag"] != "ok"
-    report.flag_reason = analysis["flag"] if report.needs_review else ""
-    report.duplicate_of_id = analysis["duplicates"][0]["id"] if analysis["duplicates"] else None
-    report.sla_due = _sla_due(report.priority)
+    services.apply_analysis(report, analysis)
     return analysis
 
 
 def _record_analysis(report, analysis):
-    try:
-        AIAnalysis.objects.create(
-            report=report,
-            content_hash=content_hash(
-                report.title,
-                report.description,
-                report.category,
-                report.latitude,
-                report.longitude,
-            ),
-            source=analysis["ai_source"],
-            model=analysis.get("model")
-            or ("rule-engine" if analysis["ai_source"] == "rules" else settings.GEMINI_MODEL),
-            latency_ms=analysis.get("latency_ms", 0),
-            confidence=analysis.get("confidence", 0.0),
-            payload=analysis,
-        )
-    except Exception:
-        # Analysis provenance is important but must not roll back the report.
-        log.exception("Could not store AI analysis for report #%s", report.pk)
+    services.record_analysis(report, analysis)
 
 
 def _mark_progress(profile, amount=10):
@@ -133,13 +109,21 @@ def _mark_progress(profile, amount=10):
 
 def home(request):
     qs = public.public_reports()
-    total = qs.count()
-    resolved = qs.filter(status__in=("resolved", "confirmed")).count()
-    in_progress = qs.filter(status__in=("progress", "assigned", "acknowledged")).count()
-    avg = qs.filter(resolved_at__isnull=False).aggregate(
-        avg=Avg(ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField()))
-    )["avg"]
-    avg_hours = round(avg.total_seconds() / 3600, 1) if avg else None
+    stats = qs.aggregate(
+        total=Count("id"),
+        resolved=Count("id", filter=Q(status__in=("resolved", "confirmed"))),
+        in_progress=Count(
+            "id", filter=Q(status__in=("progress", "assigned", "acknowledged"))
+        ),
+        avg=Avg(
+            ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField()),
+            filter=Q(resolved_at__isnull=False),
+        ),
+        states=Count("state", filter=~Q(state=""), distinct=True),
+    )
+    total = stats["total"]
+    resolved = stats["resolved"]
+    avg_hours = round(stats["avg"].total_seconds() / 3600, 1) if stats["avg"] else None
     live_issues = list(
         qs.order_by("-created_at").only(
             "id", "title", "category", "state", "status", "created_at", "image", "image_thumb"
@@ -159,9 +143,9 @@ def home(request):
             "stats": {
                 "total": total,
                 "resolved": resolved,
-                "in_progress": in_progress,
+                "in_progress": stats["in_progress"],
                 "avg_h": avg_hours,
-                "states": qs.exclude(state="").values("state").distinct().count(),
+                "states": stats["states"],
                 "resolution_rate": round(100 * resolved / total) if total else 0,
             },
         },
@@ -172,11 +156,18 @@ def signup(request):
     if request.user.is_authenticated:
         return redirect("home")
     form = SignupForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
-        user = form.save()
-        auth_login(request, user)
-        messages.success(request, "Your CivicConnect account is ready.")
-        return redirect("home")
+    if request.method == "POST":
+        if exceeded(
+            f"signup:{client_ip(request)}",
+            getattr(settings, "SIGNUP_RATE_LIMIT", "10/hour"),
+        ):
+            form.add_error(None, "Too many sign-up attempts. Try again later.")
+            return render(request, "signup.html", {"form": form}, status=429)
+        if form.is_valid():
+            user = form.save()
+            auth_login(request, user)
+            messages.success(request, "Your CivicConnect account is ready.")
+            return redirect("home")
     return render(request, "signup.html", {"form": form})
 
 
@@ -188,6 +179,12 @@ def new(request):
         initial["category"] = requested_category
     form = ReportForm(request.POST or None, request.FILES or None, initial=initial)
     if request.method == "POST" and form.is_valid():
+        if exceeded(
+            f"report:{request.user.id}",
+            getattr(settings, "REPORT_RATE_LIMIT", "30/hour"),
+        ):
+            form.add_error(None, "You're submitting reports too quickly. Try again later.")
+            return render(request, "form.html", {"form": form, "states": STATES}, status=429)
         report = form.save(commit=False)
         report.citizen = request.user
         other_issue = form.cleaned_data.get("other_issue", "").strip()
@@ -209,19 +206,9 @@ def new(request):
         # Run the optional external analysis outside the write transaction so a
         # slow model never holds a database lock.
         analysis = _run_analysis_and_apply(report, *_read_upload(cleaned))
-        with transaction.atomic():
-            report.save()
-            if cleaned:
-                _save_thumbnail(report)
-            _record_analysis(report, analysis)
-            StatusEvent.objects.create(
-                report=report,
-                old_status="",
-                new_status="reported",
-                actor=request.user,
-                note="Report submitted",
-            )
-            _mark_progress(get_profile(request.user))
+        services.persist_new_report(report, actor=request.user, analysis=analysis)
+        if cleaned:
+            _save_thumbnail(report)
         if analysis["duplicates"]:
             messages.warning(
                 request,
@@ -232,10 +219,21 @@ def new(request):
     return render(request, "form.html", {"form": form, "states": STATES})
 
 
-def _save_thumbnail(report):
+def _save_thumbnail(report, overwrite=False):
+    """Create a thumbnail; when replacing, drop the previous thumb file too."""
+    old_name = report.image_thumb.name if report.image_thumb else ""
     thumb = make_thumbnail(report.image)
     if thumb:
         report.image_thumb.save(f"thumb_{report.pk}.jpg", thumb, save=True)
+        if overwrite and old_name and old_name != report.image_thumb.name:
+            delete_stored_file_name(report.image_thumb.storage, old_name)
+
+
+def delete_stored_file_name(storage, name):
+    try:
+        storage.delete(name)
+    except Exception:
+        log.warning("Could not remove replaced upload %s", name)
 
 
 @login_required
@@ -259,16 +257,17 @@ def ai_suggest(request):
     analysis = analyze_suggestion(
         title=title, description=description, category=category, latitude=lat, longitude=lon
     )
-    cache.set(f"ai_suggest:{digest}", analysis, 600)
+    cache.set(
+        f"ai_suggest:{digest}",
+        analysis,
+        getattr(settings, "AI_SUGGEST_CACHE_TIMEOUT", 600),
+    )
     return JsonResponse({"success": True, **analysis})
 
 
 def _ai_rate_ok(key):
-    count = cache.get(key, 0)
-    if count >= 30:
-        return False
-    cache.set(key, count + 1, 3600)
-    return True
+    rate = getattr(settings, "AI_SUGGEST_RATE_LIMIT", "30/h")
+    return not exceeded(key, rate)
 
 
 def success(request, pk):
@@ -367,7 +366,9 @@ def detail(request, pk):
                 .order_by("username")
             )
             if report.department:
-                officers = officers.filter(Q(profile__department=report.department) | Q(profile__department=""))
+                officers = officers.filter(
+                    Q(profile__department=report.department) | Q(profile__department="")
+                )
         if not officers.exists():
             assign_note = assign_reason(report)
     return render(
@@ -426,6 +427,12 @@ def add_comment(request, pk):
     if not perm.can_comment(request.user, report):
         messages.error(request, "You can't comment on that report.")
         return redirect("mine")
+    if exceeded(
+        f"comment:{request.user.id}",
+        getattr(settings, "COMMENT_RATE_LIMIT", "20/hour"),
+    ):
+        messages.error(request, "You're commenting too quickly. Try again later.")
+        return redirect("detail", pk=pk)
     text = (request.POST.get("text") or "").strip()
     if not text:
         messages.error(request, "Write a comment before posting.")
@@ -445,37 +452,22 @@ def vote_report(request, pk):
     report = get_object_or_404(Report, pk=pk)
     if not perm.can_vote(request.user, report):
         return redirect("detail", pk=pk)
-    vote = Vote.objects.filter(report=report, user=request.user).first()
-    if vote:
-        vote.delete()
-    else:
-        Vote.objects.create(report=report, user=request.user)
+    # Serialise toggles per report row so concurrent POSTs cannot insert two
+    # votes or both think they removed an existing one.
+    with transaction.atomic():
+        Report.objects.select_for_update().only("id").get(pk=report.pk)
+        deleted, _rows = Vote.objects.filter(report=report, user=request.user).delete()
+        if not deleted:
+            try:
+                with transaction.atomic():
+                    Vote.objects.create(report=report, user=request.user)
+            except IntegrityError:
+                pass
     return redirect("detail", pk=pk)
 
 
 def notify_status_change(report):
-    Notification.objects.create(
-        user=report.citizen,
-        report=report,
-        message=f"Report #{report.id} is now {report.get_status_display()}",
-    )
-    if not report.citizen.email:
-        return
-    try:
-        send_mail(
-            subject=f"Your report #{report.id} is now {report.get_status_display()}",
-            message=(
-                f"Hi {report.citizen.username},\n\n"
-                f'Your report "{report.title}" is now: {report.get_status_display()}.\n\n'
-                f"View it at {settings.SITE_URL}/reports/{report.id}/\n\nCivicConnect"
-            ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[report.citizen.email],
-            fail_silently=False,
-        )
-    except Exception:
-        # Email is a notification channel, not the system of record.
-        log.exception("Status email failed for report #%s", report.id)
+    notifier.notify_status_change(report)
 
 
 @login_required
@@ -606,20 +598,7 @@ def dashboard_map_data(request):
 
 
 def civic_pulse(request):
-    filters = {
-        "state": request.GET.get("state", ""),
-        "category": request.GET.get("category", ""),
-        "status": request.GET.get("status", ""),
-        "period": request.GET.get("period", "90d"),
-    }
-    if filters["state"] not in dict(STATES):
-        filters["state"] = ""
-    if filters["category"] not in dict(Report.CATEGORIES):
-        filters["category"] = ""
-    if filters["status"] not in dict(Report.STATUS):
-        filters["status"] = ""
-    if filters["period"] not in public.PUBLIC_PERIODS:
-        filters["period"] = "90d"
+    filters = public.clean_public_filters(request.GET)
     payload = public.public_dashboard_payload(**filters)
     return render(
         request,
@@ -641,20 +620,7 @@ def civic_pulse(request):
 
 @require_GET
 def public_map_data(request):
-    filters = {
-        "state": request.GET.get("state", ""),
-        "category": request.GET.get("category", ""),
-        "status": request.GET.get("status", ""),
-        "period": request.GET.get("period", "90d"),
-    }
-    if filters["state"] not in dict(STATES):
-        filters["state"] = ""
-    if filters["category"] not in dict(Report.CATEGORIES):
-        filters["category"] = ""
-    if filters["status"] not in dict(Report.STATUS):
-        filters["status"] = ""
-    if filters["period"] not in public.PUBLIC_PERIODS:
-        filters["period"] = "90d"
+    filters = public.clean_public_filters(request.GET)
     payload = public.public_dashboard_payload(**filters)
     return JsonResponse(
         {
@@ -792,7 +758,9 @@ def edit_admin(request, user_id):
     # Pre-populate the form with the target's current profile data
     if request.method == "GET":
         form.fields["role"].initial = target_profile.role
-        form.fields["state"].initial = target_profile.state if target_profile.role in ("admin", "officer") else ""
+        form.fields["state"].initial = (
+            target_profile.state if target_profile.role in ("admin", "officer") else ""
+        )
         form.fields["department"].initial = (
             target_profile.department if target_profile.role == "officer" else ""
         )
@@ -811,7 +779,11 @@ def edit_admin(request, user_id):
         messages.success(request, f"{target.username} updated as {role_label}.")
         return redirect("manage_admins")
 
-    return render(request, "edit_admin.html", {"form": form, "target": target, "target_profile": target_profile, "profile": profile})
+    return render(
+        request,
+        "edit_admin.html",
+        {"form": form, "target": target, "target_profile": target_profile, "profile": profile},
+    )
 
 
 @login_required
@@ -849,6 +821,11 @@ def edit_report(request, pk):
         return redirect("detail", pk=pk)
     form = ReportForm(request.POST or None, request.FILES or None, instance=report)
     if request.method == "POST" and form.is_valid():
+        old_files = {
+            report.image.name if report.image else "",
+            report.image_thumb.name if report.image_thumb else "",
+            report.resolution_image.name if report.resolution_image else "",
+        }
         updated = form.save(commit=False)
         other_issue = form.cleaned_data.get("other_issue", "").strip()
         if other_issue:
@@ -873,9 +850,22 @@ def edit_report(request, pk):
         analysis = _run_analysis_and_apply(updated, *_read_upload(cleaned), exclude_pk=updated.pk)
         with transaction.atomic():
             updated.save()
-            if cleaned:
-                _save_thumbnail(updated)
-            _record_analysis(updated, analysis)
+            services.record_analysis(updated, analysis)
+        if cleaned:
+            # Replace thumbnail only after the new image is stored; remove
+            # fresh files, not the previous image that was already deleted.
+            _save_thumbnail(updated, overwrite=True)
+        new_files = {
+            updated.image.name if updated.image else "",
+            updated.image_thumb.name if updated.image_thumb else "",
+            updated.resolution_image.name if updated.resolution_image else "",
+        }
+        for old_name in old_files:
+            if old_name and old_name not in new_files:
+                try:
+                    updated.image.storage.delete(old_name)
+                except Exception:
+                    log.warning("Could not remove replaced upload %s", old_name)
         messages.success(request, "Your report was updated.")
         return redirect("detail", pk=pk)
     return render(
@@ -912,7 +902,10 @@ def get_address(request):
         return JsonResponse({"success": False, "error": "Location coordinates are missing."}, status=400)
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return JsonResponse({"success": False, "error": "Location coordinates are invalid."}, status=400)
-    if not _ai_rate_ok(f"geo:{request.META.get('REMOTE_ADDR', 'unknown')}"):
+    if exceeded(
+        f"geo:{client_ip(request)}",
+        getattr(settings, "GEOCODE_RATE_LIMIT", "30/hour"),
+    ):
         return JsonResponse(
             {"success": False, "error": "Too many address lookups. Try again later."}, status=429
         )
@@ -1001,29 +994,29 @@ def assign_report(request, pk):
         return redirect("detail", pk=pk)
 
     with transaction.atomic():
-        old_status = report.status
-        report.assigned_to = officer
+        locked = Report.objects.select_for_update().get(pk=report.pk)
+        old_status = locked.status
         actor_profile = get_profile(request.user)
-        can_assign_status = "assigned" in allowed_transitions(report, request.user, actor_profile)
-        next_status = "assigned" if can_assign_status else None
-        if next_status:
+        can_assign_status = "assigned" in allowed_transitions(locked, request.user, actor_profile)
+        locked.assigned_to = officer
+        if can_assign_status:
             transition_report(
-                report, next_status, request.user, actor_profile, f"Assigned to {officer.username}"
+                locked, "assigned", request.user, actor_profile, f"Assigned to {officer.username}"
             )
-            report.save(update_fields=["assigned_to", "updated_at"])
+            locked.save(update_fields=["assigned_to", "updated_at"])
         else:
-            report.save(update_fields=["assigned_to", "updated_at"])
+            locked.save(update_fields=["assigned_to", "updated_at"])
             StatusEvent.objects.create(
-                report=report,
+                report=locked,
                 old_status=old_status,
-                new_status=report.status,
+                new_status=locked.status,
                 actor=request.user,
                 note=f"Reassigned to {officer.username}",
             )
         Notification.objects.create(
             user=officer,
-            report=report,
-            message=f"Assigned report #{report.id}: {report.title[:60]}",
+            report=locked,
+            message=f"Assigned report #{locked.id}: {locked.title[:60]}",
         )
     messages.success(request, f"Report #{report.id} assigned to {officer.username}.")
     return redirect("detail", pk=pk)
@@ -1145,7 +1138,7 @@ def reopen_report(request, pk):
     except InvalidTransition as exc:
         messages.error(request, str(exc))
         return redirect("detail", pk=pk)
-    notify_status_change(report)
+    notifier.notify_reopen_staff(report, actor=request.user)
     messages.success(request, "Report reopened. Staff have been notified.")
     return redirect("detail", pk=pk)
 
@@ -1310,27 +1303,40 @@ def bulk_update(request):
     ids = [int(value) for value in request.POST.getlist("ids") if str(value).isdigit()][:100]
     action = request.POST.get("action", "")
     updated, skipped = 0, 0
+    notify_reports = []
     with transaction.atomic():
-        for report in Report.objects.filter(pk__in=ids):
+        for report in Report.objects.select_for_update().filter(pk__in=ids):
             changed = False
             if action.startswith("status:"):
                 next_status = action.split(":", 1)[1]
                 if perm.can_change_status(request.user, report):
                     try:
-                        transition_report(report, next_status, request.user, profile, "Bulk status update")
-                        notify_status_change(report)
+                        transition_report(
+                            report, next_status, request.user, profile, "Bulk status update"
+                        )
+                        notify_reports.append(report)
                         changed = True
                     except InvalidTransition:
                         pass
             elif action.startswith("priority:") and perm.can_assign(request.user, report):
                 next_priority = action.split(":", 1)[1]
                 if next_priority in dict(Report.PRIORITY):
+                    old_priority = report.priority
                     report.priority = next_priority
                     report.sla_due = _sla_due(next_priority)
                     report.save(update_fields=["priority", "sla_due", "updated_at"])
+                    StatusEvent.objects.create(
+                        report=report,
+                        old_status=report.status,
+                        new_status=report.status,
+                        actor=request.user,
+                        note=f"Bulk priority {old_priority} -> {next_priority}",
+                    )
                     changed = True
             updated += int(changed)
             skipped += int(not changed)
+    for report in notify_reports:
+        notify_status_change(report)
     if updated:
         messages.success(request, f"Updated {updated} report(s).")
     if skipped:

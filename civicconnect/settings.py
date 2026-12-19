@@ -1,4 +1,5 @@
 import os
+import sys
 from pathlib import Path
 
 import dj_database_url
@@ -7,26 +8,56 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+
+def _env_bool(name, default=False):
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+_RUNNING_TESTS = "test" in sys.argv
+
 GEOAPIFY_API_KEY = os.getenv("GEOAPIFY_API_KEY")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 GEMINI_TIMEOUT_S = float(os.getenv("GEMINI_TIMEOUT_S", "12"))
+GEMINI_MAX_ATTEMPTS = int(os.getenv("GEMINI_MAX_ATTEMPTS", "2"))
 AI_SUGGEST_RATE_LIMIT = os.getenv("AI_SUGGEST_RATE_LIMIT", "30/h")
+AI_SUGGEST_CACHE_TIMEOUT = int(os.getenv("AI_SUGGEST_CACHE_TIMEOUT", "600"))
+GEOCODE_RATE_LIMIT = os.getenv("GEOCODE_RATE_LIMIT", "30/hour")
+LOGIN_RATE_LIMIT = os.getenv("LOGIN_RATE_LIMIT", "20/5m")
+SIGNUP_RATE_LIMIT = os.getenv("SIGNUP_RATE_LIMIT", "10/hour")
+COMMENT_RATE_LIMIT = os.getenv("COMMENT_RATE_LIMIT", "20/hour")
+REPORT_RATE_LIMIT = os.getenv("REPORT_RATE_LIMIT", "30/hour")
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:8000").rstrip("/")
 
-_DEFAULT_SECRET = "change-this-secret-key"  # noqa: S105 — sentinel value; DEBUG=False refuses to boot with it
+_DEFAULT_SECRET = "change-this-secret-key"  # noqa: S105 — local dev sentinel only
+_INSECURE_SECRETS = {
+    _DEFAULT_SECRET,
+    "change-this-to-a-random-string",
+    "local-compose-only-change-me",
+    "replace-with-50-char-random-secret",
+    "ci-only-secret-not-used-in-production",
+    "",
+}
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", _DEFAULT_SECRET)
-DEBUG = os.getenv("DJANGO_DEBUG", "True") == "True"
-if not DEBUG and SECRET_KEY in (_DEFAULT_SECRET, "change-this-to-a-random-string", ""):
-    raise RuntimeError("Refusing to run with DEBUG=False and default DJANGO_SECRET_KEY. Set a strong value.")
+# Safe default: production must opt into debug explicitly. Test runs default
+# to debug so local `manage.py test` works without a .env file.
+DEBUG = _env_bool("DJANGO_DEBUG", _RUNNING_TESTS)
+if not DEBUG and (SECRET_KEY in _INSECURE_SECRETS or len(SECRET_KEY) < 32):
+    raise RuntimeError(
+        "Refusing to boot with DEBUG=False and a missing/short/placeholder DJANGO_SECRET_KEY. "
+        "Set a strong random value."
+    )
 ALLOWED_HOSTS = [h for h in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if h] or (
     ["*"] if DEBUG else ["localhost", "127.0.0.1"]
 )
 CSRF_TRUSTED_ORIGINS = [h for h in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if h]
-SECURE_SSL_REDIRECT = os.getenv("SECURE_SSL_REDIRECT", str(not DEBUG)) == "True"
-SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", str(not DEBUG)) == "True"
-CSRF_COOKIE_SECURE = os.getenv("CSRF_COOKIE_SECURE", str(not DEBUG)) == "True"
+SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", not DEBUG)
+SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", not DEBUG)
+CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", not DEBUG)
 SECURE_HSTS_SECONDS = int(os.getenv("SECURE_HSTS_SECONDS", "31536000" if not DEBUG else "0"))
 SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
 SECURE_HSTS_PRELOAD = not DEBUG
@@ -34,13 +65,30 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 X_FRAME_OPTIONS = "DENY"
-if os.getenv("SECURE_PROXY_SSL_HEADER", "False") == "True":
+if _env_bool("SECURE_PROXY_SSL_HEADER", False):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
-USE_X_FORWARDED_HOST = os.getenv("USE_X_FORWARDED_HOST", "False") == "True"
+USE_X_FORWARDED_HOST = _env_bool("USE_X_FORWARDED_HOST", False)
+TRUST_PROXY_HEADERS = _env_bool("TRUST_PROXY_HEADERS", False)
 SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False  # templates read the token from the DOM, never a JS cookie
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
+
+CONTENT_SECURITY_POLICY = os.getenv(
+    "CSP_POLICY",
+    "default-src 'self'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "frame-ancestors 'none'; "
+    "object-src 'none'; "
+    "img-src 'self' data: https://server.arcgisonline.com https://*.arcgisonline.com https://unpkg.com; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "script-src 'self' https://unpkg.com; "
+    "connect-src 'self'; "
+    "media-src 'self'; "
+    "worker-src 'self'",
+)
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -70,6 +118,8 @@ MIDDLEWARE = (
         "django.middleware.csrf.CsrfViewMiddleware",
         "django.contrib.auth.middleware.AuthenticationMiddleware",
         "django.contrib.messages.middleware.MessageMiddleware",
+        "django.middleware.clickjacking.XFrameOptionsMiddleware",
+        "reports.middleware.SecurityHeadersMiddleware",
     ]
 )
 ROOT_URLCONF = "civicconnect.urls"
@@ -120,7 +170,13 @@ else:
     }
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 6}},
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 8},
+    },
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Kolkata"
@@ -141,6 +197,12 @@ STORAGES = {
 }
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+# Controlled media view in civicconnect/urls.py serves public thumbnails
+# anonymously and other uploads only to authorised viewers. Disable
+# SERVE_MEDIA=False when Nginx/S3 serves /media/ in front.
+SERVE_MEDIA = _env_bool("SERVE_MEDIA", True)
+# Optional in-process thread pool for outbound email. Off by default (sync).
+BACKGROUND_TASKS = _env_bool("BACKGROUND_TASKS", False)
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/"
@@ -167,13 +229,17 @@ REST_FRAMEWORK = {
         "user": os.getenv("API_THROTTLE_USER", "300/hour"),
         "anon": os.getenv("API_THROTTLE_ANON", "60/hour"),
     },
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": int(os.getenv("API_PAGE_SIZE", "20")),
 }
 
+CACHE_TIMEOUT = int(os.getenv("CACHE_TIMEOUT", "300"))
+_cache_backend = os.getenv("CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache")
 CACHES = {
     "default": {
-        "BACKEND": os.getenv("CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"),
+        "BACKEND": _cache_backend,
         "LOCATION": os.getenv("CACHE_LOCATION", "civicconnect"),
-        "TIMEOUT": int(os.getenv("CACHE_TIMEOUT", "300")),
+        "TIMEOUT": CACHE_TIMEOUT,
     }
 }
 
@@ -190,5 +256,6 @@ EMAIL_HOST = os.getenv("EMAIL_HOST", "")
 EMAIL_PORT = int(os.getenv("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
-EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "True") == "True"
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = int(os.getenv("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "CivicConnect <noreply@civicconnect.local>")

@@ -1,4 +1,8 @@
-"""Duplicate detection: DB bbox prefilter + Haversine + text similarity."""
+"""Duplicate detection: DB bbox prefilter + Haversine + text similarity.
+
+Only public-safe reports are considered so hints can never reveal the title,
+location or existence of flagged/spam/private reports.
+"""
 
 import math
 from datetime import timedelta
@@ -10,6 +14,7 @@ from .rule_engine import text_similarity
 EARTH_RADIUS_M = 6371000
 DUPLICATE_RADIUS_M = 150
 DUPLICATE_WINDOW_DAYS = 14
+MAX_TITLE_CHARS = 80
 
 
 def haversine_distance_m(lat1, lon1, lat2, lon2):
@@ -36,12 +41,17 @@ def find_possible_duplicates(
     # ~150m in degrees (lat ~111km, lon scaled by cos)
     d_lat = DUPLICATE_RADIUS_M / 111320.0
     d_lon = DUPLICATE_RADIUS_M / max(30000.0, 111320.0 * max(0.2, math.cos(math.radians(lat))))
-    candidates = Report.objects.filter(
-        category=category,
-        created_at__gte=since,
-        latitude__range=(lat - d_lat, lat + d_lat),
-        longitude__range=(lon - d_lon, lon + d_lon),
-    ).only("id", "title", "description", "status", "latitude", "longitude")
+    candidates = (
+        Report.objects.exclude(needs_review=True)
+        .exclude(flag_reason="spam")
+        .filter(
+            category=category,
+            created_at__gte=since,
+            latitude__range=(lat - d_lat, lat + d_lat),
+            longitude__range=(lon - d_lon, lon + d_lon),
+        )
+        .only("id", "title", "description", "status", "latitude", "longitude")
+    )
     if exclude_pk:
         candidates = candidates.exclude(pk=exclude_pk)
     query_text = f"{title} {description}"

@@ -18,7 +18,7 @@
             </div>
             <div class="panel-body">
                 {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                <form method="post" class="stack" id="staffEditForm">
+                <form method="post" class="stack" id="staffEditForm" data-role-form>
                     {% csrf_token %}
                     <input type="hidden" name="user_id" value="{{ target.id }}">
 
@@ -44,7 +44,7 @@
                                 {% for value, label in form.fields.role.choices %}<option value="{{ value }}" {% if form.role.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                             </select>
                         </div>
-                        <div id="scopeFields" class="form-grid">
+                        <div id="scopeFields" class="form-grid" data-scope-fields>
                             <div class="form-row" style="margin:0">
                                 <label class="form-label" for="{{ form.state.id_for_label }}">State</label>
                                 <select class="form-control" name="{{ form.state.html_name }}" id="{{ form.state.id_for_label }}">
@@ -89,22 +89,4 @@
         </div>
     </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-(function () {
-  var role = document.getElementById("id_role");
-  var scope = document.getElementById("scopeFields");
-  function sync() {
-    if (!role || !scope) return;
-    if (role.value === "superadmin") {
-      scope.style.display = "none";
-    } else {
-      scope.style.display = "grid";
-    }
-  }
-  if (role) { role.addEventListener("change", sync); sync(); }
-})();
-</script>
 {% endblock %}

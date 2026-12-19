@@ -80,12 +80,14 @@ TITLES = [
     (
         "road",
         "Unclear road damage report near {loc}",
-        "Road damage was reported near {loc}, but the submission does not describe its size or the immediate hazard. Confirm the work site before routing.",
+        "Road damage was reported near {loc}, but the submission does not describe its size "
+        "or the immediate hazard. Confirm the work site before routing.",
     ),
     (
         "other",
         "Promotional message submitted as a civic report near {loc}",
-        "This submission contains promotional language and does not identify damage to public infrastructure. Review it before routing.",
+        "This submission contains promotional language and does not identify damage to public "
+        "infrastructure. Review it before routing.",
     ),
 ]
 

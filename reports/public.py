@@ -11,9 +11,10 @@ Rules:
 from datetime import timedelta
 from statistics import median
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Count, DurationField, ExpressionWrapper, F
-from django.db.models.functions import TruncMonth
+from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 
 from .constants import STATES
@@ -89,25 +90,100 @@ def summary_metrics(qs):
     }
 
 
+def clean_public_filters(get):
+    """Validate transparency filters once for the page and JSON endpoints."""
+    filters = {
+        "state": get.get("state", ""),
+        "category": get.get("category", ""),
+        "status": get.get("status", ""),
+        "period": get.get("period", "90d"),
+    }
+    if filters["state"] not in dict(STATES):
+        filters["state"] = ""
+    if filters["category"] not in dict(Report.CATEGORIES):
+        filters["category"] = ""
+    if filters["status"] not in dict(Report.STATUS):
+        filters["status"] = ""
+    if filters["period"] not in PUBLIC_PERIODS:
+        filters["period"] = "90d"
+    return filters
+
+
 def trend_series(qs, period="90d"):
-    """Monthly counts for the last 12 months (or fewer for short periods)."""
-    months = 6 if period in ("30d", "90d") else 12
+    """Trend buckets aligned to the selected period.
+
+    Short windows use daily (30d) or weekly (90d) buckets; year/all views use
+    monthly buckets so the x-axis always matches the filter.
+    """
     now = timezone.now()
-    start = (now.replace(day=1) - timedelta(days=31 * (months - 1))).replace(day=1)
-    rows = (
-        qs.filter(created_at__gte=start)
-        .annotate(month=TruncMonth("created_at"))
-        .values("month")
-        .annotate(count=Count("id"))
-        .order_by("month")
-    )
-    counts = {row["month"].strftime("%Y-%m"): row["count"] for row in rows if row["month"]}
-    out = []
-    cursor = start
-    for _ in range(months):
-        key = cursor.strftime("%Y-%m")
-        out.append({"label": cursor.strftime("%b"), "key": key, "count": counts.get(key, 0)})
-        cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
+    if period == "30d":
+        start = (now - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
+        rows = (
+            qs.filter(created_at__gte=start)
+            .annotate(bucket=TruncDate("created_at"))
+            .values("bucket")
+            .annotate(count=Count("id"))
+            .order_by("bucket")
+        )
+        counts = {row["bucket"]: row["count"] for row in rows if row["bucket"]}
+        out = []
+        for offset in range(30):
+            day = (start + timedelta(days=offset)).date()
+            out.append(
+                {
+                    "label": day.strftime("%d %b"),
+                    "key": day.isoformat(),
+                    "count": counts.get(day, 0),
+                }
+            )
+    elif period == "90d":
+        start = (now - timedelta(days=89)).replace(hour=0, minute=0, second=0, microsecond=0)
+        start_day = start.date()
+        rows = (
+            qs.filter(created_at__gte=start)
+            .annotate(bucket=TruncDate("created_at"))
+            .values("bucket")
+            .annotate(count=Count("id"))
+            .order_by("bucket")
+        )
+        counts = {}
+        for row in rows:
+            if not row["bucket"]:
+                continue
+            week_index = min(12, (row["bucket"] - start_day).days // 7)
+            counts[week_index] = counts.get(week_index, 0) + row["count"]
+        out = []
+        for week_index in range(13):
+            day = start_day + timedelta(days=7 * week_index)
+            out.append(
+                {
+                    "label": day.strftime("%d %b"),
+                    "key": f"week-{week_index}",
+                    "count": counts.get(week_index, 0),
+                }
+            )
+    else:
+        months = 12
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        month_index = (month_start.month - 1) - (months - 1)
+        start = month_start.replace(
+            year=month_start.year + month_index // 12,
+            month=month_index % 12 + 1,
+        )
+        rows = (
+            qs.filter(created_at__gte=start)
+            .annotate(month=TruncMonth("created_at"))
+            .values("month")
+            .annotate(count=Count("id"))
+            .order_by("month")
+        )
+        counts = {row["month"].strftime("%Y-%m"): row["count"] for row in rows if row["month"]}
+        out = []
+        cursor = start
+        for _ in range(months):
+            key = cursor.strftime("%Y-%m")
+            out.append({"label": cursor.strftime("%b"), "key": key, "count": counts.get(key, 0)})
+            cursor = (cursor.replace(day=28) + timedelta(days=4)).replace(day=1)
     peak = max((row["count"] for row in out), default=0)
     for row in out:
         row["share"] = round(100 * row["count"] / peak) if peak else 0
@@ -171,12 +247,13 @@ def map_points(qs, limit=1500):
 
 
 def public_report_preview(report):
-    """Only fields that are safe to show on an anonymous page."""
-    image_url = ""
-    if report.image_thumb:
-        image_url = report.image_thumb.url
-    elif report.image:
-        image_url = report.image.url
+    """Only fields that are safe to show on an anonymous page.
+
+    Photo policy: public previews expose the derived 480px thumbnail only,
+    never the full-resolution upload (which may contain readable plates,
+    faces or documents). Reports without a thumbnail show no image.
+    """
+    image_url = report.image_thumb.url if report.image_thumb else ""
     return {
         "id": report.id,
         "title": report.title,
@@ -206,7 +283,7 @@ def public_dashboard_payload(state="", category="", status="", period="90d"):
         "points": map_points(qs),
         "filters": {"state": state, "category": category, "status": status, "period": period},
     }
-    cache.set(cache_key, payload, 90)
+    cache.set(cache_key, payload, getattr(settings, "CACHE_TIMEOUT", 300))
     return payload
 
 

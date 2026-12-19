@@ -10,9 +10,15 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
-RUN python manage.py collectstatic --noinput
+RUN DJANGO_DEBUG=True DJANGO_SECRET_KEY=build-only-secret \
+    python manage.py collectstatic --noinput \
+    && groupadd --system app \
+    && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app \
+    && mkdir -p /app/media \
+    && chmod +x /app/docker-entrypoint.sh \
+    && chown -R app:app /app
 
-RUN chmod +x /app/docker-entrypoint.sh
+USER app
 EXPOSE 8000
 
 ENTRYPOINT ["/app/docker-entrypoint.sh"]

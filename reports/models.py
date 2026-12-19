@@ -1,7 +1,10 @@
 from django.contrib.auth.models import User
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 
 from .constants import ROLES, STATES
+from .uploads import delete_stored_file
 
 
 class Report(models.Model):
@@ -64,8 +67,6 @@ class Report(models.Model):
     action_brief = models.TextField(blank=True)
     rating = models.PositiveSmallIntegerField(null=True, blank=True)
     rating_feedback = models.TextField(blank=True)
-    civic_points = models.PositiveIntegerField(default=0)
-    display_name_public = models.CharField(max_length=60, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -121,7 +122,6 @@ class Profile(models.Model):
     state = models.CharField(max_length=30, choices=STATES, blank=True)
     department = models.CharField(max_length=80, blank=True)
     points = models.PositiveIntegerField(default=0)
-    badges = models.JSONField(default=list, blank=True)
 
     def __str__(self):
         return f"{self.user.username} ({self.role})"
@@ -207,3 +207,10 @@ class Notification(models.Model):
 
     def __str__(self):
         return f"Notif for {self.user.username}: {self.message[:40]}"
+
+
+@receiver(post_delete, sender=Report)
+def _delete_report_uploaded_files(sender, instance, **kwargs):
+    delete_stored_file(instance.image)
+    delete_stored_file(instance.image_thumb)
+    delete_stored_file(instance.resolution_image)

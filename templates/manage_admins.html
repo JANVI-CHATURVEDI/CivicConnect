@@ -28,7 +28,7 @@
                                         {% if admin.user == request.user %}
                                             <span class="small muted">This is you</span>
                                         {% else %}
-                                            <form method="post" action="{% url 'demote_admin' admin.user.id %}" onsubmit="return confirm('Remove staff access for {{ admin.user.username|escapejs }}?');">
+                                            <form method="post" action="{% url 'demote_admin' admin.user.id %}" data-confirm="Remove staff access for {{ admin.user.username }}?">
                                                 {% csrf_token %}
                                                 <button class="btn-ghost btn-sm" style="color:var(--danger)" type="submit">Remove access</button>
                                             </form>
@@ -50,7 +50,7 @@
                 <div class="panel-head"><h2>Create a staff account</h2></div>
                 <div class="panel-body">
                     {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                    <form method="post" class="stack" id="staffCreateForm">
+                    <form method="post" class="stack" id="staffCreateForm" data-role-form>
                         {% csrf_token %}
                         <div class="form-row" style="margin:0">
                             <label class="form-label" for="{{ form.username.id_for_label }}">Username</label>
@@ -80,7 +80,7 @@
                                 {% for value, label in form.fields.role.choices %}<option value="{{ value }}" {% if form.role.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                             </select>
                         </div>
-                        <div id="scopeFields" class="stack">
+                        <div id="scopeFields" class="stack" data-scope-fields>
                             <div class="form-row" style="margin:0">
                                 <label class="form-label" for="{{ form.state.id_for_label }}">State</label>
                                 <select class="form-control" name="{{ form.state.html_name }}" id="{{ form.state.id_for_label }}">
@@ -104,18 +104,4 @@
         </aside>
     </div>
 </div>
-{% endblock %}
-
-{% block extra_js %}
-<script>
-(function () {
-  var role = document.getElementById("id_role");
-  var scope = document.getElementById("scopeFields");
-  function sync() {
-    if (!role || !scope) return;
-    scope.style.display = role.value === "superadmin" ? "none" : "";
-  }
-  if (role) { role.addEventListener("change", sync); sync(); }
-})();
-</script>
 {% endblock %}

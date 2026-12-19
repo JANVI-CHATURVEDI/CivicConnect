@@ -22,8 +22,10 @@ class ReportAdmin(admin.ModelAdmin):
     list_filter = ("category", "priority", "status", "department", "state")
     search_fields = ("title", "description", "address")
     date_hierarchy = "created_at"
-    list_editable = ("status",)
-    readonly_fields = ("image_preview",)
+    list_editable = ()
+    # Status/lifecycle fields must go through reports.lifecycle + StatusEvent,
+    # never a changelist or admin form bypass.
+    readonly_fields = ("image_preview", "status", "resolved_at", "sla_due", "assigned_to", "duplicate_of")
     list_per_page = 25
 
     def image_preview(self, obj):

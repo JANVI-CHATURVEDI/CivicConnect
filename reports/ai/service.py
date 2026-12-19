@@ -3,15 +3,34 @@
 import hashlib
 import time
 
+from ..constants import DEPARTMENTS
 from . import rule_engine
 from .duplicates import find_possible_duplicates
 from .gemini_client import gemini_analyze, last_failure_reason
+
+VALID_DEPARTMENTS = {code for code, _label in DEPARTMENTS if code}
 
 
 def content_hash(title="", description="", category="", lat=None, lon=None):
     h = hashlib.sha256()
     h.update(f"{title}|{description}|{category}|{lat}|{lon}".encode("utf-8", "ignore"))
     return h.hexdigest()
+
+
+def _normalise_department(department, category):
+    cleaned = (department or "").strip()[:80]
+    if cleaned in VALID_DEPARTMENTS:
+        return cleaned
+    return rule_engine.suggest_department(category or "other")
+
+
+def _combine_flags(rule_flag, model_flag):
+    """Rule-engine spam/vague signals always win over an optimistic model flag."""
+    if rule_flag == "spam" or model_flag == "spam":
+        return "spam"
+    if rule_flag == "vague" or model_flag == "vague":
+        return "vague"
+    return "ok"
 
 
 def analyze_report_full(
@@ -32,7 +51,6 @@ def analyze_report_full(
     if g:
         detected = g["category"]
         priority = g["priority"]
-        department = g.get("department") or rule_engine.suggest_department(category or detected)
         flag = g.get("flag", "ok")
         severity = g.get("severity", 60)
         confidence = g.get("confidence", 0.7)
@@ -44,6 +62,7 @@ def analyze_report_full(
         model_name = g.get("_model", "")
         language = rule_engine.detect_language(f"{title} {description}")
         urgency, hits, sensitive = rule_engine.text_urgency(title, description)
+        department = _normalise_department(g.get("department"), category or detected)
     else:
         detected = rule_engine.suggest_category(f"{title} {description}")
         urgency, hits, sensitive = rule_engine.text_urgency(title, description)
@@ -64,6 +83,8 @@ def analyze_report_full(
         priority = None
 
     eff_category = category or detected or "other"
+    department = _normalise_department(department, eff_category)
+    flag = _combine_flags(rule_engine.suggest_flag(title, description), flag)
     dups = find_possible_duplicates(eff_category, latitude, longitude, title, description, exclude_pk)
     density = len(dups)
     score, label, reasons = rule_engine.priority_score(
@@ -99,7 +120,7 @@ def analyze_report_full(
         "ai_source": source,
         "model": model_name,
         "failure_reason": failure_reason,
-        "analysis_version": "triage-v2",
+        "analysis_version": "triage-v3",
         "flag": flag,
         "confidence": confidence,
         "caption": caption,
@@ -108,7 +129,13 @@ def analyze_report_full(
         "latency_ms": latency_ms,
         "action_brief": draft_action_brief(eff_category, priority, caption or title),
         "duplicates": [
-            {"id": r.pk, "title": r.title, "status": r.get_status_display(), "distance_m": d, "similarity": s}
+            {
+                "id": r.pk,
+                "title": (r.title or "")[:80],
+                "status": r.get_status_display(),
+                "distance_m": d,
+                "similarity": s,
+            }
             for r, d, s in dups
         ],
     }
@@ -159,12 +186,3 @@ def draft_action_brief(category, priority, summary):
         "low": "1-2 weeks",
     }.get(priority, "3-5 days")
     return f"{summary or 'Inspect site'}. Dispatch {crew}. Est. effort: {effort}."
-
-
-def verify_resolution(original_caption, resolution_note=""):
-    t = (resolution_note or "").lower()
-    if any(w in t for w in ["resolved", "fixed", "cleared", "repaired", "done"]):
-        return "resolved", 0.7, "resolution note indicates completion"
-    if any(w in t for w in ["partial", "half", "ongoing", "progress"]):
-        return "partially", 0.5, "note suggests partial completion"
-    return "not resolved", 0.4, "insufficient evidence — flagged for admin review"

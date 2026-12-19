@@ -55,33 +55,41 @@ def allowed_transitions(report, user, profile):
 
 
 def transition_report(report, new_status, actor, profile, note=""):
-    """Apply a validated transition and write its audit event atomically."""
-    allowed = allowed_transitions(report, actor, profile)
-    if new_status not in allowed:
-        raise InvalidTransition(
-            f"Cannot change report #{report.id} from {report.get_status_display()} "
-            f"to {new_status.replace('_', ' ')}."
-        )
+    """Apply a validated transition and write its audit event atomically.
 
-    old_status = report.status
+    The report row is locked for the whole check-and-write so two concurrent
+    staff actions cannot both pass validation against the same old status.
+    """
+    from .models import Report, StatusEvent
+
     with transaction.atomic():
-        report.status = new_status
+        locked = Report.objects.select_for_update().get(pk=report.pk)
+        allowed = allowed_transitions(locked, actor, profile)
+        if new_status not in allowed:
+            raise InvalidTransition(
+                f"Cannot change report #{locked.id} from {locked.get_status_display()} "
+                f"to {new_status.replace('_', ' ')}."
+            )
+
+        old_status = locked.status
+        locked.status = new_status
         if new_status == "resolved":
             # Keep the first resolution timestamp if a resolution was reopened
             # and later resolved again only when it was cleared by the reopen.
-            report.resolved_at = report.resolved_at or timezone.now()
+            locked.resolved_at = locked.resolved_at or timezone.now()
         elif new_status != "confirmed":
-            report.resolved_at = None
+            locked.resolved_at = None
         if new_status in ("reopened", "reported"):
-            report.sla_due = sla_due_for(report.priority)
-        report.save(update_fields=["status", "resolved_at", "sla_due", "updated_at"])
-        from .models import StatusEvent
-
+            locked.sla_due = sla_due_for(locked.priority)
+        locked.save(update_fields=["status", "resolved_at", "sla_due", "updated_at"])
         StatusEvent.objects.create(
-            report=report,
+            report=locked,
             old_status=old_status,
             new_status=new_status,
             actor=actor,
             note=(note or "")[:255],
         )
+    # Keep the caller's in-memory instance in sync with the locked row.
+    for field in ("status", "resolved_at", "sla_due", "updated_at"):
+        setattr(report, field, getattr(locked, field))
     return report

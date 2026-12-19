@@ -6,8 +6,15 @@ __pycache__
 *.pyc
 db.sqlite3
 db_test.sqlite3
+*.sqlite3
 media
 staticfiles
 .env
 docs
 NOTES.md
+.agents
+.claude
+.freebuff
+.cloud-attachments
+shots
+skills-lock.json

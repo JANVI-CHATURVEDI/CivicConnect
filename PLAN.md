@@ -1,5 +1,7 @@
 # PLAN — CivicConnect AI Production MVP
 
+> Historical implementation plan; see `README.md` and `NOTES.md` for current behaviour, configuration and hardening details.
+
 ## Phase 0 — Security & correctness (KNOWN PROBLEMS 1-13)
 Files: `civicconnect/settings.py`, `reports/views.py`, `reports/urls.py`, `reports/ai_utils.py` → `reports/ai/`, `reports/models.py`, `reports/forms.py`, `reports/roles.py`, `reports/context_processors.py`, `templates/home.html`, `templates/*.html`, `static/*.css`
 - POST-only vote/comment with visibility checks; central `permissions.py`

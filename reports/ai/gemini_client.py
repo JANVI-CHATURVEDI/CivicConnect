@@ -3,6 +3,7 @@
 import base64
 import json
 import logging
+import re
 import threading
 import time
 
@@ -26,10 +27,18 @@ VALID_PHOTO_MATCH = {"match", "mismatch", "unclear"}
 MAX_CAPTION = 240
 MAX_HAZARDS = 8
 MAX_DEPARTMENT = 80
+_URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+
+
+def _clean_text(value, limit):
+    """Collapse whitespace, drop links/calls-to-action URLs, and cap length."""
+    text = _URL_RE.sub("", str(value or ""))
+    text = " ".join(text.split())
+    return text[:limit]
 
 
 def _model():
-    return getattr(settings, "GEMINI_MODEL", "gemini-2.0-flash")
+    return getattr(settings, "GEMINI_MODEL", "gemini-2.5-flash")
 
 
 def _timeout():
@@ -90,8 +99,9 @@ def gemini_analyze(title="", description="", image_bytes=None, image_mime_type=N
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
     }
     headers = {"x-goog-api-key": api_key, "Content-Type": "application/json"}
+    attempts = _attempts()
     last_reason = "unknown"
-    for attempt in range(_attempts()):
+    for attempt in range(attempts):
         try:
             response = requests.post(url, json=body, headers=headers, timeout=_timeout())
             response.raise_for_status()
@@ -99,26 +109,71 @@ def gemini_analyze(title="", description="", image_bytes=None, image_mime_type=N
             result = _parse_json(text)
             if result is None:
                 last_reason = "malformed_json"
+                if attempt + 1 < attempts:
+                    time.sleep(min(2.0, 0.4 * (2**attempt)))
                 continue
             normalized = _normalize(result)
             if normalized is None:
                 last_reason = "invalid_schema"
+                if attempt + 1 < attempts:
+                    time.sleep(min(2.0, 0.4 * (2**attempt)))
                 continue
             normalized["_model"] = _model()
             return normalized
+        except requests.HTTPError as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            last_reason = f"http_{status}" if isinstance(status, int) else "http_error"
+            retryable = status == 429 or (isinstance(status, int) and 500 <= status < 600)
+            log.warning(
+                "Gemini analysis attempt %s/%s failed (%s)",
+                attempt + 1,
+                attempts,
+                last_reason,
+            )
+            if retryable and attempt + 1 < attempts:
+                retry_after = _retry_after(exc)
+                delay = retry_after if retry_after is not None else 0.4 * (2**attempt)
+                time.sleep(min(2.0, max(0.0, delay)))
+                continue
+            break
+        except requests.Timeout:
+            last_reason = "timeout"
+            log.warning("Gemini analysis attempt %s/%s timed out", attempt + 1, attempts)
+            if attempt + 1 < attempts:
+                time.sleep(min(2.0, 0.4 * (2**attempt)))
+                continue
+            break
+        except requests.ConnectionError:
+            last_reason = "connection_error"
+            log.warning("Gemini analysis attempt %s/%s connection failed", attempt + 1, attempts)
+            if attempt + 1 < attempts:
+                time.sleep(min(2.0, 0.4 * (2**attempt)))
+                continue
+            break
         except (requests.RequestException, KeyError, IndexError, TypeError, ValueError) as exc:
             last_reason = type(exc).__name__
             log.warning(
                 "Gemini analysis attempt %s/%s failed (%s)",
                 attempt + 1,
-                _attempts(),
+                attempts,
                 type(exc).__name__,
             )
-            if attempt + 1 < _attempts():
-                time.sleep(min(2.0, 0.4 * (2**attempt)))
+            break
     log.warning("Gemini analysis unavailable; using deterministic rules (%s)", last_reason)
     _failure_reason.value = last_reason
     return None
+
+
+def _retry_after(exc):
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", None) or {}
+    value = headers.get("Retry-After")
+    if value is None:
+        return None
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def _parse_json(text):
@@ -157,15 +212,16 @@ def _normalize(result):
     hazards = result.get("hazards")
     if not isinstance(hazards, list):
         hazards = []
-    hazards = [str(hazard).strip()[:80] for hazard in hazards if str(hazard).strip()][:MAX_HAZARDS]
+    hazards = [_clean_text(hazard, 80) for hazard in hazards if str(hazard).strip()]
+    hazards = [hazard for hazard in hazards if hazard][:MAX_HAZARDS]
 
     return {
         "category": category,
         "priority": priority,
         "severity": severity,
-        "department": str(result.get("department") or "").strip()[:MAX_DEPARTMENT],
+        "department": _clean_text(result.get("department"), MAX_DEPARTMENT),
         "flag": flag,
-        "caption": str(result.get("caption") or "").strip()[:MAX_CAPTION],
+        "caption": _clean_text(result.get("caption"), MAX_CAPTION),
         "hazards": hazards,
         "photo_match": photo_match,
         "confidence": confidence,

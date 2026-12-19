@@ -66,6 +66,52 @@ def validate_and_clean_image(uploaded):
     return cleaned, gps, None
 
 
+def delete_stored_file(field_file):
+    """Best-effort removal of a stored upload; safe for empty/missing files."""
+    if not field_file:
+        return
+    name = getattr(field_file, "name", "")
+    if not name:
+        return
+    try:
+        field_file.storage.delete(name)
+    except Exception:
+        pass
+
+
+def is_public_media_path(path):
+    """Only derived thumbs for public reports may be served anonymously."""
+    if not path or not path.startswith("reports/thumbs/"):
+        return False
+    from .models import Report
+
+    return (
+        Report.objects.filter(image_thumb=path)
+        .exclude(needs_review=True)
+        .exclude(flag_reason="spam")
+        .exists()
+    )
+
+
+def media_allowed_for_user(user, path):
+    """Allow an upload only to signed-in users who can view its report."""
+    if not path or not getattr(user, "is_authenticated", False):
+        return False
+    from django.db.models import Q
+
+    from . import permissions as perm
+    from .models import Report
+
+    report = (
+        Report.objects.filter(Q(image=path) | Q(image_thumb=path) | Q(resolution_image=path))
+        .only("id", "citizen_id", "state", "assigned_to_id", "department")
+        .first()
+    )
+    if report is None:
+        return False
+    return perm.can_view_report(user, report)
+
+
 def make_thumbnail(image_field_file, size=(480, 480)):
     """Return a JPEG thumbnail, or ``None`` when the stored image is unreadable."""
     try:

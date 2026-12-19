@@ -966,3 +966,434 @@ class PageRenderingTests(TestCase):
         self.client.login(username="page_boss", password="Pass12345")
         for url in ("/console/", "/manage-admins/", "/analytics/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+@override_settings(GEMINI_API_KEY="")
+class DuplicatePrivacyAndFlagMergeTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.user = User.objects.create_user("dup_user", "du@e.com", "Pass12345")
+
+    def _report(self, title, **extra):
+        defaults = {
+            "citizen": self.user,
+            "description": "big deep pothole on the road",
+            "category": "road",
+            "state": "UP",
+            "latitude": 26.85,
+            "longitude": 80.95,
+        }
+        defaults.update(extra)
+        return Report.objects.create(title=title, **defaults)
+
+    def test_duplicate_hints_exclude_flagged_and_spam_reports(self):
+        from reports.ai.duplicates import find_possible_duplicates
+
+        public = self._report("Public pothole near school")
+        flagged = self._report("Flagged pothole", needs_review=True)
+        spam = self._report("Spam pothole", flag_reason="spam")
+        ids = [
+            match[0].id
+            for match in find_possible_duplicates(
+                "road", 26.8501, 80.9501, title="Pothole near school", description="big deep pothole"
+            )
+        ]
+        self.assertIn(public.id, ids)
+        self.assertNotIn(flagged.id, ids)
+        self.assertNotIn(spam.id, ids)
+
+    def test_duplicate_payload_is_bounded_and_safe(self):
+        from reports.ai.service import analyze_report_full
+
+        self._report("Pothole near school")
+        full = analyze_report_full(
+            title="Pothole near school",
+            description="big deep pothole on the road",
+            category="road",
+            latitude=26.8501,
+            longitude=80.9501,
+        )
+        self.assertTrue(full["duplicates"])
+        for duplicate in full["duplicates"]:
+            self.assertEqual(
+                set(duplicate),
+                {"id", "title", "status", "distance_m", "similarity"},
+            )
+            self.assertLessEqual(len(duplicate["title"]), 80)
+
+    def test_rule_engine_flag_overrides_optimistic_model(self):
+        from reports.ai.service import analyze_report_full
+
+        fake = {
+            "category": "road",
+            "priority": "low",
+            "severity": 10,
+            "department": "",
+            "flag": "ok",
+            "caption": "",
+            "hazards": [],
+            "photo_match": "unclear",
+            "confidence": 0.9,
+            "_model": "fake-model",
+        }
+        with patch("reports.ai.service.gemini_analyze", return_value=fake):
+            full = analyze_report_full(
+                title="Buy now",
+                description="click here free money http://x",
+                category="road",
+            )
+        self.assertEqual(full["ai_source"], "gemini")
+        self.assertEqual(full["flag"], "spam")
+
+
+@override_settings(GEMINI_API_KEY="")
+class StaffNotificationTests(TestCase):
+    def setUp(self):
+        self.citizen = User.objects.create_user("rn_cit", "rnc@e.com", "Pass12345")
+        self.admin = User.objects.create_user("rn_admin", "rna@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
+        self.report = Report.objects.create(
+            citizen=self.citizen,
+            title="Resolved leak on main road",
+            description="Water was leaking across the road",
+            category="water",
+            state="UP",
+            status="resolved",
+            resolved_at=timezone.now(),
+        )
+
+    def test_reopen_notifies_staff_not_citizen(self):
+        from reports.models import Notification
+
+        mail.outbox = []
+        self.client.login(username="rn_cit", password="Pass12345")
+        resp = self.client.post(f"/reports/{self.report.id}/reopen/")
+        self.assertEqual(resp.status_code, 302)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.status, "reopened")
+        self.assertFalse(Notification.objects.filter(user=self.citizen, report=self.report).exists())
+        self.assertTrue(Notification.objects.filter(user=self.admin, report=self.report).exists())
+        self.assertTrue(any("rna@e.com" in message.to for message in mail.outbox))
+        self.assertFalse(any("rnc@e.com" in message.to for message in mail.outbox))
+
+
+@override_settings(GEMINI_API_KEY="")
+class ConcurrencyAndBulkAuditTests(TestCase):
+    def setUp(self):
+        self.citizen = User.objects.create_user("cb_cit", "cbc@e.com", "Pass12345")
+        self.other = User.objects.create_user("cb_other", "cbo@e.com", "Pass12345")
+        self.admin = User.objects.create_user("cb_admin", "cba@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
+        self.report = Report.objects.create(
+            citizen=self.citizen,
+            title="Pothole outside gate",
+            description="A deep pothole outside the school gate",
+            category="road",
+            state="UP",
+        )
+
+    def test_vote_toggles_without_duplicates(self):
+        self.client.login(username="cb_other", password="Pass12345")
+        self.client.post(f"/reports/{self.report.id}/vote/")
+        self.assertEqual(Vote.objects.filter(report=self.report).count(), 1)
+        self.client.post(f"/reports/{self.report.id}/vote/")
+        self.assertEqual(Vote.objects.filter(report=self.report).count(), 0)
+
+    def test_bulk_priority_logs_event_and_updates_sla(self):
+        self.client.login(username="cb_admin", password="Pass12345")
+        before = timezone.now()
+        resp = self.client.post(
+            "/dashboard/bulk/",
+            {"ids": [self.report.id], "action": "priority:critical"},
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.priority, "critical")
+        self.assertGreater(self.report.sla_due, before)
+        self.assertTrue(
+            StatusEvent.objects.filter(report=self.report, note__contains="Bulk priority").exists()
+        )
+
+
+class HardeningTests(TestCase):
+    def test_admin_cannot_bypass_lifecycle_from_changelist(self):
+        from reports.admin import ReportAdmin
+
+        self.assertEqual(tuple(ReportAdmin.list_editable), ())
+        self.assertIn("status", ReportAdmin.readonly_fields)
+
+    def test_password_validators_reject_weak_passwords(self):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+
+        for weak in ("short", "12345678", "password123"):
+            with self.assertRaises(ValidationError):
+                validate_password(weak)
+        validate_password("V3ry-Str0ng-Pass!")
+
+    def test_security_headers_present(self):
+        resp = self.client.get("/")
+        csp = resp["Content-Security-Policy"]
+        self.assertIn("default-src 'self'", csp)
+        script_policy = csp.split("script-src", 1)[1].split(";", 1)[0]
+        self.assertNotIn("'unsafe-inline'", script_policy)
+        self.assertEqual(resp["X-Frame-Options"], "DENY")
+        self.assertIn("geolocation=(self)", resp["Permissions-Policy"])
+        self.assertEqual(resp["Referrer-Policy"], "same-origin")
+
+    def test_readyz_ok(self):
+        resp = self.client.get("/readyz")
+        self.assertEqual(resp.status_code, 200)
+        self.assertTrue(resp.json()["ok"])
+
+
+@override_settings(GEMINI_API_KEY="")
+class MediaAndSitemapTests(TestCase):
+    def setUp(self):
+        import shutil
+        import tempfile
+
+        from django.core.files.base import ContentFile
+
+        self.tmp = tempfile.mkdtemp()
+        self.override = override_settings(MEDIA_ROOT=self.tmp)
+        self.override.enable()
+        self.addCleanup(self.override.disable)
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.owner = User.objects.create_user("med_owner", "medo@e.com", "Pass12345")
+        self.other = User.objects.create_user("med_other", "medx@e.com", "Pass12345")
+        self.report = Report.objects.create(
+            citizen=self.owner,
+            title="Media pothole",
+            description="A pothole with a photo attached",
+            category="road",
+            state="UP",
+        )
+        self.report.image.save("photo.jpg", ContentFile(b"original-bytes"), save=True)
+        self.report.image_thumb.save("thumb.jpg", ContentFile(b"thumb-bytes"), save=True)
+        self.report.refresh_from_db()
+
+    def test_media_permissions_and_public_thumbnails(self):
+        import os
+
+        image_url = self.report.image.url
+        thumb_url = self.report.image_thumb.url
+        self.assertEqual(self.client.get(image_url).status_code, 404)
+        self.assertEqual(self.client.get(thumb_url).status_code, 200)
+        self.client.login(username="med_other", password="Pass12345")
+        self.assertEqual(self.client.get(image_url).status_code, 404)
+        self.client.login(username="med_owner", password="Pass12345")
+        self.assertEqual(self.client.get(image_url).status_code, 200)
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, self.report.image.name)))
+
+        self.report.needs_review = True
+        self.report.save(update_fields=["needs_review"])
+        self.client.logout()
+        self.assertEqual(self.client.get(thumb_url).status_code, 404)
+
+    def test_deleting_report_removes_stored_files(self):
+        import os
+
+        image_path = os.path.join(self.tmp, self.report.image.name)
+        thumb_path = os.path.join(self.tmp, self.report.image_thumb.name)
+        self.report.delete()
+        self.assertFalse(os.path.exists(image_path))
+        self.assertFalse(os.path.exists(thumb_path))
+
+    def test_sitemap_lists_only_public_reports(self):
+        flagged = Report.objects.create(
+            citizen=self.owner,
+            title="Flagged sitemap report",
+            description="Flagged",
+            category="road",
+            state="UP",
+            needs_review=True,
+        )
+        resp = self.client.get("/sitemap.xml")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode()
+        self.assertIn(f"/transparency/report/{self.report.id}/", body)
+        self.assertNotIn(f"/transparency/report/{flagged.id}/", body)
+        robots = self.client.get("/robots.txt").content.decode()
+        self.assertIn("Sitemap:", robots)
+
+
+@override_settings(GEMINI_API_KEY="")
+class RateLimitAndProxyTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.user = User.objects.create_user("rl_user", "rl@e.com", "Pass12345")
+
+    def test_ai_suggest_honors_configured_rate_limit(self):
+        with override_settings(AI_SUGGEST_RATE_LIMIT="2/h"):
+            self.client.login(username="rl_user", password="Pass12345")
+            for index in range(2):
+                resp = self.client.get("/api/ai-suggest/", {"title": f"Pothole number {index}"})
+                self.assertEqual(resp.status_code, 200)
+            resp = self.client.get("/api/ai-suggest/", {"title": "Pothole number three"})
+            self.assertEqual(resp.status_code, 429)
+
+    def test_login_rate_limit_returns_429(self):
+        with override_settings(LOGIN_RATE_LIMIT="2/5m"):
+            for _ in range(2):
+                self.client.post("/login/", {"username": "rl_user", "password": "wrong"})
+            resp = self.client.post("/login/", {"username": "rl_user", "password": "wrong"})
+            self.assertEqual(resp.status_code, 429)
+
+    def test_client_ip_only_trusts_proxy_when_enabled(self):
+        from django.test import RequestFactory
+
+        from reports.ratelimit import client_ip
+
+        request = RequestFactory().get("/", HTTP_X_FORWARDED_FOR="203.0.113.9, 10.0.0.1")
+        request.META["REMOTE_ADDR"] = "127.0.0.1"
+        with override_settings(TRUST_PROXY_HEADERS=False):
+            self.assertEqual(client_ip(request), "127.0.0.1")
+        with override_settings(TRUST_PROXY_HEADERS=True):
+            self.assertEqual(client_ip(request), "203.0.113.9")
+
+
+@override_settings(GEMINI_API_KEY="")
+class AdminEditAndCsvTests(TestCase):
+    def setUp(self):
+        self.boss = User.objects.create_superuser("ae_boss", "aeb@e.com", "Pass12345")
+        self.admin = User.objects.create_user("ae_admin", "aea@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
+        self.officer = User.objects.create_user("ae_off", "aeo@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(
+            user=self.officer, defaults={"role": "officer", "state": "UP", "department": "Roads"}
+        )
+
+    def test_edit_admin_updates_role_and_scope(self):
+        self.client.login(username="ae_boss", password="Pass12345")
+        self.assertEqual(self.client.get(f"/manage-admins/{self.officer.id}/edit/").status_code, 200)
+        resp = self.client.post(
+            f"/manage-admins/{self.officer.id}/edit/",
+            {"role": "admin", "state": "MH", "department": ""},
+        )
+        self.assertEqual(resp.status_code, 302)
+        profile = get_profile(self.officer)
+        profile.refresh_from_db()
+        self.assertEqual(profile.role, "admin")
+        self.assertEqual(profile.state, "MH")
+        self.assertEqual(profile.department, "")
+        self.assertFalse(self.officer.is_superuser)
+
+    def test_csv_export_neutralizes_formula_values(self):
+        Report.objects.create(
+            citizen=self.admin,
+            title="=HYPERLINK(1)",
+            description="Formula-like title",
+            category="road",
+            state="UP",
+        )
+        self.client.login(username="ae_admin", password="Pass12345")
+        resp = self.client.get("/dashboard/export/")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.content.decode()
+        self.assertIn("'=HYPERLINK(1)", body)
+
+
+@override_settings(GEMINI_API_KEY="")
+class ApiUnificationTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("au_user", "au@e.com", "Pass12345")
+
+    def test_api_rejects_unknown_state(self):
+        self.client.login(username="au_user", password="Pass12345")
+        resp = self.client.post(
+            "/api/reports/",
+            data=(
+                '{"title":"Bad state report","description":"Water leak on road",'
+                '"category":"water","state":"ZZ"}'
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("state", resp.json())
+
+    def test_api_list_is_paginated(self):
+        self.client.login(username="au_user", password="Pass12345")
+        resp = self.client.get("/api/reports/")
+        self.assertEqual(resp.status_code, 200)
+        data = resp.json()
+        self.assertIn("results", data)
+        self.assertIn("count", data)
+
+    def test_api_create_flags_spam_like_report(self):
+        self.client.login(username="au_user", password="Pass12345")
+        resp = self.client.post(
+            "/api/reports/",
+            data=(
+                '{"title":"Buy now","description":"click here free money http://x",'
+                '"category":"road","state":"UP"}'
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 201, resp.content)
+        report = Report.objects.get(title="Buy now")
+        self.assertTrue(report.needs_review)
+        self.assertEqual(report.flag_reason, "spam")
+
+
+@override_settings(GEMINI_API_KEY="")
+class PublicTrendAndPreviewTests(TestCase):
+    def test_trend_buckets_match_period(self):
+        from reports import public
+
+        user = User.objects.create_user("tr_user", "tr@e.com", "Pass12345")
+        Report.objects.create(
+            citizen=user,
+            title="Trend pothole",
+            description="A pothole for the trend chart",
+            category="road",
+            state="UP",
+        )
+        qs30 = public.apply_public_filters(public.public_reports(), period="30d")
+        trend30 = public.trend_series(qs30, "30d")
+        self.assertEqual(len(trend30), 30)
+        self.assertEqual(sum(point["count"] for point in trend30), 1)
+        qs90 = public.apply_public_filters(public.public_reports(), period="90d")
+        trend90 = public.trend_series(qs90, "90d")
+        self.assertEqual(len(trend90), 13)
+        self.assertEqual(sum(point["count"] for point in trend90), 1)
+        trend12 = public.trend_series(public.public_reports(), "all")
+        self.assertEqual(len(trend12), 12)
+        self.assertEqual(sum(point["count"] for point in trend12), 1)
+
+    def test_public_preview_never_returns_full_image(self):
+        from reports import public
+
+        user = User.objects.create_user("pv_user", "pv@e.com", "Pass12345")
+        report = Report.objects.create(
+            citizen=user,
+            title="Preview photo policy",
+            description="Photo preview should be thumbnail only",
+            category="road",
+            state="UP",
+        )
+        report.image.name = "reports/full.jpg"
+        report.image_thumb.name = "reports/thumbs/small.jpg"
+        payload = public.public_report_preview(report)
+        self.assertEqual(payload["image"], "/media/reports/thumbs/small.jpg")
+        report.image_thumb.name = ""
+        self.assertEqual(public.public_report_preview(report)["image"], "")
+
+
+class TemplateCspComplianceTests(TestCase):
+    def setUp(self):
+        self.boss = User.objects.create_superuser("tc_boss", "tcb@e.com", "Pass12345")
+        self.officer = User.objects.create_user("tc_off", "tco@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(
+            user=self.officer, defaults={"role": "officer", "state": "UP", "department": "Roads"}
+        )
+        self.client.login(username="tc_boss", password="Pass12345")
+
+    def test_staff_pages_have_no_inline_scripts_or_handlers(self):
+        for url in ("/manage-admins/", f"/manage-admins/{self.officer.id}/edit/"):
+            body = self.client.get(url).content.decode()
+            self.assertNotIn("<script>", body)
+            self.assertNotIn("onsubmit=", body)

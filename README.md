@@ -16,9 +16,9 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 | Reporting | Photo upload, category, description, map pin, address lookup, duplicate hints, AI suggestions shown *before* submission |
 | Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo, confirm/reopen with rating |
 | Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, service analytics |
-| Civic Pulse | Public map with marker clustering and density, filters, summary metrics, 6/12-month trend, accessible list of reports, public preview dialog |
-| Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server |
-| Operations | Docker entrypoint with DB wait, `/healthz` + `/readyz`, CI lint/test/migration gates, structured logging, security headers |
+| Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, accessible list of reports, public preview dialog |
+| Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; only derived thumbnails are public |
+| Operations | Docker entrypoint with DB wait, `/healthz` + `/readyz`, CI lint/test/migration gates (SQLite + PostgreSQL jobs), structured logging, CSP and security headers, configurable rate limits |
 
 ### Screenshots
 
@@ -82,7 +82,17 @@ stateDiagram-v2
     confirmed --> progress
 ```
 
-The transition table lives in `reports/lifecycle.py`; the role rules are layered on top by `allowed_transitions`. Every accepted change writes a `StatusEvent` inside the same database transaction as the status update, so the timeline cannot disagree with the report.
+**Lifecycle guarantees:** status transitions lock the report row inside a transaction (`select_for_update`) and write their `StatusEvent` in that same transaction, so the timeline cannot disagree with the report. Status/assignment fields are read-only in Django admin so the lifecycle cannot be bypassed there. Bulk updates lock each report and write audit events for priority changes too. Reopening notifies responsible staff (assigned officer, state admins, superadmins) — never the reporter — and status-change emails go to the reporter. Email delivery is best-effort and can be offloaded to a small bounded thread pool with `BACKGROUND_TASKS=True` (default synchronous).
+
+**Account security:** passwords use Django's four validators (`UserAttributeSimilarityValidator`, `MinimumLengthValidator` min 8, `CommonPasswordValidator`, `NumericPasswordValidator`). Session-authenticated web flows and the API share cache-backed rate limits for sign-in, sign-up, report creation, comments, AI suggestions and address lookup. API list responses are paginated (`API_PAGE_SIZE`, default 20).
+
+**Open redirects:** login honours only safe `next` URLs. CSV exports neutralise spreadsheet formula prefixes, and admin list editing cannot mutate lifecycle fields.
+
+**Infrastructure:** Docker runs as a non-root user with a persistent media volume and a healthcheck. Compose refuses to start without a real `DJANGO_SECRET_KEY`; a short or placeholder secret fails fast when `DEBUG=False`. Responses carry `Content-Security-Policy` with no inline-script allowance, `Permissions-Policy`, `Referrer-Policy: same-origin` and `Cross-Origin-Opener-Policy: same-origin`.
+
+Architecture notes: `reports/services.py` holds shared triage/persistence used by both web and API; `reports/notifications.py` owns email + notification fan-out; `reports/ratelimit.py`, `reports/middleware.py` and `reports/tasks.py` are small shared helpers. `/media/` is served by a permission-controlled view by default: report thumbnails for public reports are anonymous, while originals, resolution photos and flagged-report uploads require an authorised viewer. Set `SERVE_MEDIA=False` when Nginx/S3 serves media in front. Deleting a report removes its stored uploads.
+
+The transition table lives in `reports/lifecycle.py`; the role rules are layered on top by `allowed_transitions`. Shared triage/persistence lives in `reports/services.py`, so the web views and API apply the same validation and audit events.
 
 **SLA targets** (`reports/constants.py`): critical 24 h, high 48 h, medium 5 days, low 10 days. `sla_due` is set at creation and reset on reopen; `escalate_stale_reports` emails a digest of breached or stale high-priority reports.
 
@@ -98,7 +108,7 @@ flowchart LR
     AI -->|missing key / error / bad JSON| Rules[Deterministic rule engine]
     AI --> Report[(Report + AIAnalysis + StatusEvent)]
     Web --> Public[reports.public]
-    Public --> Cache[(Django cache, 5 min)]
+    Public --> Cache[(Django cache, CACHE_TIMEOUT)]
     Public --> Pulse[Civic Pulse map + metrics]
     Staff --> Web
     API[REST API /api] --> Lifecycle
@@ -110,8 +120,11 @@ flowchart LR
 - `reports/api.py` — DRF viewset sharing the same validation, triage and permissions.
 - `reports/lifecycle.py` — transition matrix and atomic status events.
 - `reports/permissions.py` — role/report scope, visibility, eligibility.
-- `reports/public.py` — public-safe queryset, filters, metrics, trends, caching.
-- `reports/uploads.py` — image validation, EXIF GPS extraction, metadata stripping, thumbnails.
+- `reports/public.py` – public-safe queryset, filters, metrics, trends, caching.
+- `reports/services.py` – shared analysis, apply/persist and AI provenance helpers.
+- `reports/notifications.py` / `reports/tasks.py` – citizen/staff notifications and optional bounded background email.
+- `reports/ratelimit.py` / `reports/middleware.py` – cache-backed rate limits and CSP/Permissions-Policy headers.
+- `reports/uploads.py` – image validation, EXIF GPS extraction, metadata stripping, thumbnails, media access policy.
 - `reports/ai/` — Gemini client, deterministic rule engine, duplicate detection, service layer.
 - `templates/` + `static/css/app.css` + `static/app.js` — one design system, no CSS framework.
 
@@ -121,7 +134,7 @@ Civic Pulse (`/transparency/`) is built from real report rows, not curated demo 
 
 **Included:** reports where `needs_review = False` and `flag_reason != "spam"`.
 
-**Public fields only:** id, title, category, status, state, rounded coordinates, created date, and whether a resolution exists. The JSON endpoints are tested to contain no reporter name, email, phone, street address, description, internal note, or exact coordinate.
+**Public fields only:** id, title, category, status, state, rounded coordinates, created date, and whether a resolution exists. The preview page also includes the derived thumbnail URL only. The JSON endpoints are tested to contain no reporter name, email, phone, street address, description, internal note, or exact coordinate.
 
 **Coordinate handling:** latitude and longitude are rounded to **three decimal places** (roughly 100 m at Indian latitudes) before release. Exact points stay available only to the reporter and authorised staff.
 
@@ -130,31 +143,31 @@ Civic Pulse (`/transparency/`) is built from real report rows, not curated demo 
 - total / resolved / open counts over the selected period;
 - resolved share and overdue share (open reports past `sla_due`);
 - median and average resolution hours (median computed in Python for SQLite compatibility, capped at 5,000 resolved rows);
-- monthly trend for the last 6 or 12 months;
+- trend aligned to the selected period: daily buckets for 30 days, weekly buckets for 90 days, and 12 monthly buckets for 12 months/all time;
 - category and status breakdowns.
 
-**Filters:** period (30 d, 90 d, 12 months, all time), state, category, status. The API applies the identical filters. The server renders an accessible text list of the same points so the map is not the only way to consume the data.
+**Filters:** period (30 d, 90 d, 12 months, all time), state, category, status. The page and JSON endpoints share one filter validator (`public.clean_public_filters`). The server renders an accessible text list of the same points so the map is not the only way to consume the data.
 
-**Caching:** the dashboard payload is cached for 5 minutes under a key derived from the filters. LocMem is the default; point `CACHE_BACKEND` at Redis or Memcached for multi-process deployments.
+**Caching:** the dashboard payload is cached under a key derived from the filters for `CACHE_TIMEOUT` seconds (default 300). LocMem is the default; point `CACHE_BACKEND`/`CACHE_LOCATION` at Redis or Memcached for multi-process deployments.
 
-**Density and clustering:** Leaflet marker clustering groups nearby points as you zoom out, and circle markers scale with local report density. The public preview dialog (`/transparency/report/<id>/`) returns a 404 for flagged or spam reports.
+**Density and clustering:** Leaflet marker clustering groups nearby points as you zoom out, and circle markers scale with local report density. The public preview dialog (`/transparency/report/<id>/`) returns a 404 for flagged or spam reports and only ever emits the thumbnail URL, never the full-resolution original. Public thumbnails are readable anonymously; other media paths require an authenticated user who can view the report.
 
 ## AI triage: transparent and optional
 
 `reports/ai/service.py::analyze_report_full` orchestrates:
 
-1. **Gemini** (optional) with structured JSON output, bounded retries (3 total attempts), timeout from `GEMINI_TIMEOUT_S`, and strict output normalisation: category must be known, priority must be one of four labels, severity is clamped to 0–100, hazards/caption are length-limited, and URLs are not accepted.
+1. **Gemini** (optional) with structured JSON output, bounded retries (`GEMINI_MAX_ATTEMPTS`, default 2; retries only timeouts, connection errors, 429s and 5xx responses with backoff and `Retry-After`), timeout from `GEMINI_TIMEOUT_S`, and strict output normalisation: category must be known, priority must be one of four labels, severity is clamped to 0–100, hazards/caption are length-limited, and URLs are not accepted.
 2. **Deterministic rule engine** as the fallback whenever the key is absent, the request fails, the response is malformed, or the schema is invalid.
 
-Both paths still run the rule engine for urgency, sensitivity, language detection, priority scoring, duplicate detection and department routing. Gemini can only shift the priority label when its own label is within one band of the computed score.
+Both paths still run the rule engine for urgency, sensitivity, language detection, priority scoring, duplicate detection and department routing. Gemini can only shift the priority label when its own label is within one band of the computed score. Rule-engine spam/vague signals always win over an optimistic model flag, and unrecognised department names fall back to deterministic routing.
 
-**Provenance is stored, not hidden.** Each `AIAnalysis` row records source (`gemini` or `rules`), model name, latency, confidence, the normalised payload, and a fallback reason such as `no_key_or_empty_input`, `http_429`, `timeout`, `bad_json` or `schema_mismatch`. The report detail page labels the block **"Suggestion only"** and shows the source, model, confidence and fallback reason.
+**Provenance is stored, not hidden.** Each `AIAnalysis` row records source (`gemini` or `rules`), model name, latency, confidence, the normalised payload, and a fallback reason such as `no_key_or_empty_input`, `http_429`, `timeout`, `connection_error`, `malformed_json`, `invalid_schema` or `model_unavailable`. The report detail page labels the block **"Suggestion only"** and shows the source, model, confidence and fallback reason.
 
 **Priority score** is 0–100, combining severity, keyword urgency, category weight, sensitive-content signals, upvotes, age and nearby duplicate density. The score and its reason list are stored on the report.
 
-**Duplicates** use a bounding-box prefilter, Haversine distance and token similarity; matches are surfaced as hints and never auto-merge reports.
+**Duplicates** use a bounding-box prefilter, Haversine distance and token similarity; only public-safe (non-flagged, non-spam) reports are eligible, and hints return bounded `id`, `title` (max 80 chars), `status`, `distance_m` and `similarity` fields. Matches are never auto-merged.
 
-**Rate limits:** `/api/ai-suggest/` uses `AI_SUGGEST_RATE_LIMIT` (default `30/h` per IP). Address lookup is login-only, GET-only, and separately rate-limited. Missing `GEMINI_API_KEY` is a supported mode, not an error: the demo works fully offline with deterministic rules.
+**Rate limits:** `/api/ai-suggest/` uses `AI_SUGGEST_RATE_LIMIT` (default `30/h` per signed-in user). Address lookup is login-only, GET-only, and separately rate-limited (`GEOCODE_RATE_LIMIT`, default `30/hour` per IP). Proxy headers are trusted only when `TRUST_PROXY_HEADERS=True`. Missing `GEMINI_API_KEY` is a supported mode, not an error: the demo works fully offline with deterministic rules.
 
 **Geocoding** uses free OpenStreetMap Nominatim first (no key), with optional Geoapify fallback via `GEOAPIFY_API_KEY`. Results are validated against coordinate ranges and the state list before being trusted.
 
@@ -167,7 +180,9 @@ Both paths still run the rule engine for urgency, sensitivity, language detectio
 - minimum 32 × 32 px and a 24-megapixel decompression limit;
 - EXIF GPS is extracted for the location pin **before** metadata is stripped;
 - images are re-encoded to JPEG, saved under a random UUID filename, and paired with a thumbnail;
-- a rejected upload produces a field error, never a partial report.
+- a rejected upload produces a field error, never a partial report;
+- replaced uploads and files belonging to a deleted report are removed from storage (best effort);
+- only derived thumbnails of public reports are served anonymously.
 
 ## REST API
 
@@ -175,7 +190,7 @@ Session-authenticated DRF endpoints; the browsable API is available at `/api/`.
 
 | Endpoint | Methods | Notes |
 |---|---|---|
-| `/api/reports/` | GET, POST | Citizens see their own; staff see their scope. POST applies triage, SLA, `StatusEvent`, and ignores client-supplied status/priority/department. |
+| `/api/reports/` | GET, POST | Paginated list (`API_PAGE_SIZE`, default 20). Citizens see their own; staff see their scope. POST applies the same shared triage, SLA, `StatusEvent`, and ignores client-supplied status/priority/department. `state` is validated against the state list. |
 | `/api/reports/<id>/` | GET | Scoped exactly like the web detail view. |
 | `/api/stats/` | GET | Public totals over the public-safe queryset. |
 | `/api/public-map-data/` | GET | Public Civic Pulse points with rounded coordinates. |
@@ -219,28 +234,40 @@ python manage.py runserver
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Every value has a safe local default.
+Copy `.env.example` to `.env`. The example enables local debug mode. Without a `.env`, the app defaults to `DJANGO_DEBUG=False` and refuses to boot with a missing/short/placeholder `DJANGO_SECRET_KEY`; the management test command defaults to debug when `DJANGO_DEBUG` is unset, and `manage.py check`/`collectstatic` run against `.env` or exported variables.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DJANGO_SECRET_KEY` | dev sentinel | Refuses to boot with `DEBUG=False` and a default key |
-| `DJANGO_DEBUG` | `True` | Debug mode |
-| `DJANGO_ALLOWED_HOSTS` | `*` in debug | Comma-separated hosts |
+| `DJANGO_SECRET_KEY` | dev sentinel | Refuses to boot with `DEBUG=False` and a placeholder or shorter than 32 chars |
+| `DJANGO_DEBUG` | `False` (test command: `True`) | Debug mode; keep `False` in production |
+| `DJANGO_ALLOWED_HOSTS` | `*` in debug, localhost otherwise | Comma-separated hosts |
+| `SITE_URL` | `http://localhost:8000` | Absolute links in email and `robots.txt` |
 | `CSRF_TRUSTED_ORIGINS` | empty | Required behind an HTTPS proxy |
 | `DATABASE_URL` | SQLite | Postgres URL; SSL auto-enabled for non-local hosts |
 | `GEMINI_API_KEY` | empty | Optional; empty selects rule-engine fallback |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Model identifier |
-| `GEMINI_TIMEOUT_S` | `12` | Per-request timeout |
-| `AI_SUGGEST_RATE_LIMIT` | `30/h` | Per-IP suggestion limit |
+| `GEMINI_TIMEOUT_S` / `GEMINI_MAX_ATTEMPTS` | `12` / `2` | Per-request timeout / attempts (retries transient errors only) |
+| `AI_SUGGEST_RATE_LIMIT` | `30/h` | Per-user AI suggestion limit |
+| `AI_SUGGEST_CACHE_TIMEOUT` | `600` | Cache lifetime for repeated suggestion payloads |
+| `GEOCODE_RATE_LIMIT` | `30/hour` | Per-IP address lookup limit |
+| `LOGIN_RATE_LIMIT` / `SIGNUP_RATE_LIMIT` | `20/5m` / `10/hour` | Sign-in and registration limits |
+| `REPORT_RATE_LIMIT` / `COMMENT_RATE_LIMIT` | `30/hour` / `20/hour` | Submission and comment limits |
 | `API_THROTTLE_USER` / `API_THROTTLE_ANON` | `300/hour` / `60/hour` | DRF throttles |
-| `CACHE_BACKEND` / `CACHE_TIMEOUT` | LocMem / `300` | Civic Pulse cache |
+| `API_PAGE_SIZE` | `20` | DRF list pagination size |
+| `CACHE_BACKEND` / `CACHE_LOCATION` / `CACHE_TIMEOUT` | LocMem / `civicconnect` / `300` | Civic Pulse and rate-limit cache |
 | `SENTRY_DSN` | empty | Optional error reporting, PII disabled |
-| `EMAIL_BACKEND` | console | SMTP settings for password reset and escalation digests |
+| `EMAIL_BACKEND` | console | SMTP backend for password reset, status and escalation email |
+| `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | empty / `587` / empty / empty | SMTP connection details |
+| `EMAIL_USE_TLS` / `EMAIL_TIMEOUT` | `True` / `10` | SMTP TLS and socket timeout |
+| `DEFAULT_FROM_EMAIL` | `CivicConnect <noreply@civicconnect.local>` | Sender address |
+| `BACKGROUND_TASKS` | `False` | `True` runs outbound email on a bounded 2-thread pool |
+| `SERVE_MEDIA` | `True` | Serve `/media/` through the permission-controlled view; disable behind Nginx/S3 |
+| `CSP_POLICY` | built-in policy | Override the Content-Security-Policy header |
+| `SECURE_PROXY_SSL_HEADER` / `USE_X_FORWARDED_HOST` / `TRUST_PROXY_HEADERS` | `False` | Trust proxy headers only when your proxy sets them |
 | `SEED_DEMO_DATA` | `0` | Docker entrypoint seeding switch |
 | `SEED_DEMO_COUNT` | `50` | Reports created when seeding is enabled |
-| `SECURE_PROXY_SSL_HEADER` / `USE_X_FORWARDED_HOST` | `False` | Trust proxy headers only when your proxy sets them |
 
-Security defaults: HSTS, secure cookies and SSL redirect activate when `DEBUG=False`; `X_FRAME_OPTIONS=DENY`, `nosniff`, same-origin referrer and opener policies are always on. File uploads are capped at 6 MB at the request layer and 5 MB in validation.
+Security defaults: HSTS, secure cookies and SSL redirect activate when `DEBUG=False`; CSP (no inline scripts), `Permissions-Policy`, `X_FRAME_OPTIONS=DENY`, `nosniff`, same-origin referrer and opener policies are always on. File uploads are capped at 6 MB at the request layer and 5 MB in validation. Passwords require at least 8 characters and are checked against common/numeric/similarity validators.
 
 ## Deployment
 
@@ -248,17 +275,21 @@ Security defaults: HSTS, secure cookies and SSL redirect activate when `DEBUG=Fa
 docker compose up --build
 ```
 
-`docker-compose.yml` runs Postgres 16 and the app, waits for a healthy database, applies migrations, optional seed data, then starts Gunicorn behind the app health check. The image collects static files at build time and serves them through WhiteNoise.
+`docker-compose.yml` runs Postgres 16 and the app as a non-root user with a persistent media volume. It waits for a healthy database, applies migrations, optionally seeds data, then starts Gunicorn behind the app health check. The image collects static files at build time and serves them through WhiteNoise. Compose requires a real `DJANGO_SECRET_KEY`; change the placeholder in `.env` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(50))"`) before starting.
 
 Before exposing it publicly:
 
-1. Set a strong `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, real `DJANGO_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
+1. Set a strong `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, real `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` and `SITE_URL`.
 2. Terminate TLS at your proxy and enable `SECURE_SSL_REDIRECT` / secure cookies.
-3. Use a managed Postgres `DATABASE_URL` and a shared cache backend if you run more than one process.
-4. Schedule `python manage.py escalate_stale_reports` hourly (cron, systemd timer, or Windows Task Scheduler).
-5. Keep `SEED_DEMO_DATA=0` in production.
+3. Serve `/media/` from Nginx/S3 and set `SERVE_MEDIA=False`; keep the media volume or object store backed up.
+4. Use a managed Postgres `DATABASE_URL` and a shared cache backend (`CACHE_BACKEND`/`CACHE_LOCATION`) if you run more than one process.
+5. Configure real SMTP (`EMAIL_BACKEND`, `EMAIL_HOST`, ...) and optionally `BACKGROUND_TASKS=True` so slow SMTP does not block requests.
+6. Schedule `python manage.py escalate_stale_reports` hourly (cron, systemd timer, or Windows Task Scheduler).
+7. Keep `SEED_DEMO_DATA=0` in production.
 
 ## Quality gates
+
+With `.env` copied from `.env.example` (or `DJANGO_DEBUG`/`DJANGO_SECRET_KEY` exported):
 
 ```bash
 python -m ruff check .
@@ -268,7 +299,7 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions, upload limits, public-field privacy, coordinate rounding, caching, API validation/triage, AI normalisation and page rendering for every role. 84 tests pass locally on SQLite; CI runs the same suite, and the Docker stack exercises Postgres at runtime.
+The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, notification routing, rate limits, CSP and page rendering for every role. 108 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
 
 `Makefile` shortcuts: `make install`, `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
@@ -279,14 +310,14 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - **Rules before models.** The deterministic engine is the baseline, so the app is testable, explainable and offline-capable. Gemini adds language and image understanding only when configured.
 - **Public by construction.** Public data is produced by a dedicated module and tested for field leakage, rather than filtering a full serializer at the last moment.
 - **Explicit lifecycle.** A single transition table prevents the UI, bulk actions and API from disagreeing about what a state change means.
-- **No background worker.** Escalation is a management command, keeping deployment small; production needs an external scheduler.
-- **SQLite locally, Postgres in Docker.** Keeps onboarding fast while exercising the real deployment path. Metric medians are computed in Python because SQLite lacks percentiles.
+- **No mandatory background worker.** Escalation is a management command, keeping deployment small; production needs an external scheduler. Outbound email can optionally run on a small in-process thread pool (`BACKGROUND_TASKS=True`) but is not a durable queue; keep the default synchronous mode if you need delivery failures surfaced inline.
+- **SQLite locally, Postgres in CI and Docker.** Keeps onboarding fast while exercising the real deployment path. Metric medians are computed in Python because SQLite lacks percentiles.
 
 ## Known limitations
 
-- Escalation is cron-driven, not a queue/worker; there are no retries or delivery receipts for email.
+- Escalation is cron-driven, not a durable queue/worker; `BACKGROUND_TASKS` only moves email to a small bounded thread pool, with no retries or delivery receipts.
 - Bulk actions are atomic per request but not resumable; very large selections should be split.
-- The public trend uses monthly buckets; it is a transparency view, not a statistical model.
+- The public trend uses daily buckets for 30 days, weekly buckets for 90 days and monthly buckets for 12 months/all time; it is a transparency view, not a statistical model.
 - Duplicate detection is heuristic and never merges reports automatically.
 - Gemini output is normalised and labelled as a suggestion, but it is still a third-party service: review its terms before sending citizen text or images in a real deployment.
 - Demo photos are procedurally generated placeholders, not real infrastructure photos.
@@ -296,21 +327,26 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 ## Repository map
 
 ```
-civicconnect/          settings, root URLs, WSGI
+civicconnect/          settings, root URLs (controlled media + sitemap), WSGI
 reports/
-  views.py             HTML workflows + public endpoints + health checks
-  api.py               DRF viewset and stats
+  views.py             HTML workflows + public endpoints + rate limits + health checks
+  api.py               DRF viewset (paginated, scoped) and stats
   lifecycle.py         transition matrix + atomic audit events
   permissions.py       role scope and eligibility
-  public.py            public-safe data, metrics, trends, caching
-  uploads.py           image validation and sanitisation
+  public.py            public-safe data, metrics, trends, caching, shared filter validation
+  services.py          shared triage, apply/persist and AI provenance helpers
+  notifications.py     citizen/staff notifications and best-effort email
+  ratelimit.py         cache-backed rate limits and proxy-aware client IP
+  middleware.py        CSP, Permissions-Policy and opener/referrer headers
+  tasks.py             optional bounded background email dispatcher
+  uploads.py           image validation, sanitisation, media access policy
   ai/                  Gemini client, rules, duplicates, service layer
   management/commands/ seed_demo_data, escalate_stale_reports
-templates/             one template set, no duplicated nav
-static/                tokens.css, css/app.css, app.js, images
+templates/             one template set, no duplicated nav, no inline scripts
+static/                tokens.css, css/app.css, app.js, js-init.js, images
 docs/screenshots/      README screenshots
-Dockerfile             python:3.12-slim + Gunicorn
+Dockerfile             python:3.12-slim, non-root app user, Gunicorn
 docker-entrypoint.sh   DB wait, migrate, opt-in seed, exec
-docker-compose.yml     Postgres + web with health checks
-.github/workflows/     lint, checks, migration drift, tests, collectstatic
+docker-compose.yml     Postgres + web + media volume + health checks
+.github/workflows/     lint, checks, migration drift, tests on SQLite + PostgreSQL
 ```
