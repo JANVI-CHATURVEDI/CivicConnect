@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Fix-time equity audit — CivicConnect{% endblock %}
+{% block description %}Aggregate comparison of fix times for the same kind of public infrastructure problem across states and coarse 0.05-degree grid cells.{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+
+{% block content %}
+<div class="shell page" id="equityAudit">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">Public data explorer</span>
+            <h1>Fix-time equity audit</h1>
+            <a class="small" href="{% url 'public_reports' %}">Back to Civic Pulse</a>
+        </div>
+    </div>
+
+    <section class="panel" style="margin-bottom:20px">
+        <div class="panel-body">
+            <p><strong>{{ explanation }}</strong></p>
+            <p class="small muted" style="margin-bottom:0">Ratios compare actual fix time with the typical expected time for the same kind of problem. A ratio of 1.00 is typical. Only areas with at least {{ minimum_reports }} resolved public reports in the last {{ window_months }} months are evaluated; areas below the minimum are hidden.</p>
+        </div>
+    </section>
+
+    <section class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h2>Neutral summary</h2>
+            {% if computed_at %}<span class="small muted">Computed {{ computed_at|date:"d M Y, H:i" }}</span>{% endif %}
+        </div>
+        <div class="panel-body">
+            <p class="equity-summary">{{ summary.text }}</p>
+            <p class="field-help">{% if summary.source == "gemini" %}AI-assisted summary of the computed numbers (numbers verified).{% else %}Template summary of the computed numbers.{% endif %} The summary describes these aggregate numbers only and does not explain why differences exist.</p>
+        </div>
+    </section>
+
+    <section class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h2>Evaluated grid cells</h2>
+            <span class="small muted">Coarse 0.05-degree grid; labels also appear in the table below</span>
+        </div>
+        <div class="equity-legend" role="group" aria-label="Equity label legend">
+            <span><i class="equity-swatch equity-swatch--slower" aria-hidden="true"></i>Slower than typical</span>
+            <span><i class="equity-swatch equity-swatch--faster" aria-hidden="true"></i>Faster than typical</span>
+            <span><i class="equity-swatch equity-swatch--no_clear" aria-hidden="true"></i>No clear difference</span>
+        </div>
+        <div id="equityMap" class="pulse-map" aria-label="Map of evaluated grid cells labelled by fix-time comparison"></div>
+        <div class="map-status">
+            <span id="equityMapStatus">Loading map…</span>
+        </div>
+    </section>
+
+    <section class="panel" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h2>Area results</h2>
+            <span class="small muted">Report counts shown behind every row</span>
+        </div>
+        <div class="panel-body">
+            {% include '_equity_tables.html' %}
+            <p class="field-help">Cells are coarse 0.05-degree grid squares (about 5 km). No individual report, reporter, officer or department data is shown. Areas with fewer than {{ minimum_reports }} resolved reports are never published.</p>
+        </div>
+    </section>
+</div>
+
+{{ cells|json_script:"equity-cells" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}

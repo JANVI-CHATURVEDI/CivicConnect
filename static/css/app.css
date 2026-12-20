@@ -2730,6 +2730,68 @@ table.data-table {
   z-index: 0;
 }
 
+.equity-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.equity-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.equity-swatch--slower {
+  background: #D55E00;
+}
+
+.equity-swatch--faster {
+  background: #0072B2;
+}
+
+.equity-swatch--no_clear {
+  background: #999999;
+}
+
+.equity-label {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-left-width: 5px;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.equity-label--slower {
+  border-left-color: #D55E00;
+}
+
+.equity-label--faster {
+  border-left-color: #0072B2;
+}
+
+.equity-label--no_clear {
+  border-left-color: #999999;
+}
+
+.equity-summary {
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
 .map-status {
   padding: 10px 12px;
   border: 1px solid var(--line);

@@ -3,6 +3,7 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
+from django.utils import timezone
 
 from .constants import ROLES, SAFETY_TYPES, STATES
 from .uploads import delete_stored_file
@@ -403,6 +404,38 @@ class HotspotSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.month.isoformat()} {self.cell_lat},{self.cell_lng} ({self.count})"
+
+
+class EquitySnapshot(models.Model):
+    """Aggregate fix-time comparison for one state or coarse 0.05-degree cell."""
+
+    SCOPE = [
+        ("state", "State"),
+        ("cell", "Grid cell"),
+    ]
+    LABELS = [
+        ("faster", "Faster than typical"),
+        ("no_clear", "No clear difference"),
+        ("slower", "Slower than typical"),
+    ]
+    computed_at = models.DateTimeField(default=timezone.now)
+    scope = models.CharField(max_length=10, choices=SCOPE)
+    key = models.CharField(max_length=64)
+    n_reports = models.PositiveIntegerField()
+    ratio = models.FloatField()
+    ci_low = models.FloatField(null=True, blank=True)
+    ci_high = models.FloatField(null=True, blank=True)
+    label = models.CharField(max_length=10, choices=LABELS)
+
+    class Meta:
+        ordering = ["-computed_at", "scope", "key"]
+        indexes = [
+            models.Index(fields=["computed_at"]),
+            models.Index(fields=["scope", "key"]),
+        ]
+
+    def __str__(self):
+        return f"{self.scope}:{self.key} ({self.label}, n={self.n_reports})"
 
 
 class TextTranslation(models.Model):

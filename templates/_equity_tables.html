@@ -1,0 +1,59 @@
+{% if states %}
+<div class="table-wrap">
+    <table class="data-table data-table--compact">
+        <caption class="small muted" style="text-align:left;padding:6px 0">State-level comparison</caption>
+        <thead>
+            <tr>
+                <th>State</th>
+                <th>Reports</th>
+                <th>Median ratio</th>
+                <th>95% interval</th>
+                <th>Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in states %}
+                <tr>
+                    <td><strong>{{ row.state_label }}</strong></td>
+                    <td>{{ row.n_reports }}</td>
+                    <td>{{ row.ratio|floatformat:2 }}&times;</td>
+                    <td>{% if row.ci_low is not None %}{{ row.ci_low|floatformat:2 }} to {{ row.ci_high|floatformat:2 }}{% else %}Not available{% endif %}</td>
+                    <td><span class="equity-label equity-label--{{ row.label }}">{{ row.label_display }}</span></td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="small muted">No state-level area has enough resolved reports to evaluate yet.</p>
+{% endif %}
+
+{% if cells %}
+<div class="table-wrap" style="margin-top:16px">
+    <table class="data-table data-table--compact">
+        <caption class="small muted" style="text-align:left;padding:6px 0">Grid-cell comparison (0.05-degree cells)</caption>
+        <thead>
+            <tr>
+                <th>Area</th>
+                <th>Reports</th>
+                <th>Median ratio</th>
+                <th>95% interval</th>
+                <th>Result</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in cells %}
+                <tr>
+                    <td><strong>{{ row.state_label }}</strong> cell {{ row.cell_lat|floatformat:2 }}, {{ row.cell_lng|floatformat:2 }}</td>
+                    <td>{{ row.n_reports }}</td>
+                    <td>{{ row.ratio|floatformat:2 }}&times;</td>
+                    <td>{% if row.ci_low is not None %}{{ row.ci_low|floatformat:2 }} to {{ row.ci_high|floatformat:2 }}{% else %}Not available{% endif %}</td>
+                    <td><span class="equity-label equity-label--{{ row.label }}">{{ row.label_display }}</span></td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<p class="small muted" style="margin-top:16px">No grid cell has enough resolved reports to evaluate yet.</p>
+{% endif %}

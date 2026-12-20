@@ -73,6 +73,19 @@
             </section>
             {% endif %}
 
+            {% if equity_enabled %}
+            <section class="panel" id="equityPanel">
+                <div class="panel-head">
+                    <h2>Fix-time equity audit</h2>
+                    <a class="small" href="{% url 'equity_transparency' %}">Public view</a>
+                </div>
+                <div class="panel-body">
+                    {% include '_equity_tables.html' with states=equity_states cells=equity_cells %}
+                    <p class="field-help">Same public aggregate table shown on the transparency page. Areas with fewer than 30 resolved reports are hidden; no individual report, officer or department data is shown. Run the compute_equity management command to refresh.</p>
+                </div>
+            </section>
+            {% endif %}
+
             <section class="panel">
                 <div class="panel-head"><h2>Recent audit trail</h2></div>
                 <div class="panel-body">

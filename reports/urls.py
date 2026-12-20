@@ -64,6 +64,7 @@ urlpatterns = [
     path("dashboard/map-data/", views.dashboard_map_data, name="dashboard_map_data"),
     path("analytics/", views.analytics, name="analytics"),
     path("transparency/", views.civic_pulse, name="public_reports"),
+    path("transparency/equity/", views.equity_transparency, name="equity_transparency"),
     path("transparency/report/<int:pk>/", views.public_report_preview, name="public_report_preview"),
     path("api/public-map-data/", views.public_map_data, name="public_map_data"),
     path("api/analyst/", views.analyst_api, name="analyst_api"),

@@ -1137,6 +1137,84 @@
     );
   }
 
+  /* ---------- fix-time equity map ---------- */
+  var equityMap = $("#equityMap");
+
+  if (equityMap) {
+    var equityCellsNode = $("#equity-cells");
+    var equityCells = [];
+
+    try {
+      equityCells = equityCellsNode ? JSON.parse(equityCellsNode.textContent) : [];
+    } catch (error) {
+      equityCells = [];
+    }
+
+    var equityMapStatus = $("#equityMapStatus");
+    var equityColors = {
+      slower: "#D55E00",
+      faster: "#0072B2",
+      no_clear: "#999999",
+    };
+
+    if (typeof L === "undefined") {
+      if (equityMapStatus) {
+        equityMapStatus.textContent = "The map library did not load. Use the area table below.";
+      }
+    } else {
+      var equityLayer = L.map(equityMap, { scrollWheelZoom: false }).setView([22.9734, 78.6569], 5);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19,
+        attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+      }).addTo(equityLayer);
+
+      if (!equityCells.length) {
+        if (equityMapStatus) {
+          equityMapStatus.textContent = "No evaluated grid cells to map yet.";
+        }
+      } else {
+        var equityBounds = [];
+        var plotted = 0;
+
+        equityCells.forEach(function (cell) {
+          var lat = Number(cell.cell_lat);
+          var lng = Number(cell.cell_lng);
+          if (!isFinite(lat) || !isFinite(lng)) return;
+          var color = equityColors[cell.label] || "#999999";
+          var cellBounds = [[lat, lng], [lat + 0.05, lng + 0.05]];
+          var rectangle = L.rectangle(cellBounds, {
+            color: color,
+            weight: 1,
+            fillColor: color,
+            fillOpacity: 0.45,
+          });
+          var tooltip = document.createElement("span");
+          tooltip.textContent =
+            String(cell.label_display || cell.label) +
+            " - " +
+            String(cell.n_reports) +
+            " reports, ratio " +
+            Number(cell.ratio).toFixed(2);
+          rectangle.bindTooltip(tooltip, { sticky: true });
+          rectangle.addTo(equityLayer);
+          equityBounds.push(cellBounds);
+          plotted += 1;
+        });
+
+        if (equityBounds.length) {
+          equityLayer.fitBounds(equityBounds, { padding: [20, 20], maxZoom: 10 });
+        }
+        if (equityMapStatus) {
+          equityMapStatus.textContent =
+            plotted +
+            " evaluated grid cell" +
+            (plotted === 1 ? "" : "s") +
+            " shown. Labels and report counts are listed in the table below.";
+        }
+      }
+    }
+  }
+
   /* ---------- public preview dialog ---------- */
   var previewDialog = $("#reportPreview");
   

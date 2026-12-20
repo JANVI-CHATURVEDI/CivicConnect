@@ -14,7 +14,7 @@ from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
 from django.db.models.functions import TruncDate
-from django.http import HttpResponse, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -25,6 +25,7 @@ from . import analyst as analyst_ai
 from . import (
     clustering,
     copilot_routes,
+    equity,
     geocode,
     prediction,
     privacy_blur,
@@ -1330,7 +1331,30 @@ def civic_pulse(request):
             "analyst_enabled": analyst_enabled,
             "safety_enabled": feature_enabled("SAFETY_LANE"),
             "clustering_enabled": feature_enabled("CLUSTERING"),
+            "equity_enabled": feature_enabled("EQUITY"),
             "latest_briefing": latest_briefing,
+        },
+    )
+
+
+@require_GET
+def equity_transparency(request):
+    if not feature_enabled("EQUITY"):
+        raise Http404("Equity audit is not enabled.")
+    snapshots = equity.latest_snapshots()
+    states, cells = equity.public_rows(snapshots)
+    summary = equity.summary_for(snapshots)
+    return render(
+        request,
+        "equity.html",
+        {
+            "states": states,
+            "cells": cells,
+            "summary": summary,
+            "explanation": equity.EXPLANATION,
+            "minimum_reports": equity.MIN_AREA_REPORTS,
+            "window_months": equity.WINDOW_MONTHS,
+            "computed_at": snapshots[0].computed_at if snapshots else None,
         },
     )
 
@@ -2303,6 +2327,10 @@ def console(request):
     }
     prediction_enabled = feature_enabled("PREDICTION")
     hotspots = list(HotspotSnapshot.objects.all()[:20]) if prediction_enabled else []
+    equity_enabled = feature_enabled("EQUITY")
+    equity_states, equity_cells = (
+        equity.public_rows() if equity_enabled else ([], [])
+    )
     audit = StatusEvent.objects.select_related("report", "actor").order_by("-created_at")[:30]
     return render(
         request,
@@ -2315,6 +2343,9 @@ def console(request):
             "audit": audit,
             "prediction_enabled": prediction_enabled,
             "hotspots": hotspots,
+            "equity_enabled": equity_enabled,
+            "equity_states": equity_states,
+            "equity_cells": equity_cells,
         },
     )
 
