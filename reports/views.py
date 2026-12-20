@@ -419,7 +419,10 @@ def connect_telegram(request):
     from django.shortcuts import redirect
     from django.utils import timezone
 
-    from reports.channels.models import ChannelLinkCode
+    from reports.models import ChannelLinkCode
+
+    if not feature_enabled("CHANNELS"):
+        raise Http404("Telegram linking is not enabled.")
 
     # Rate limiting: 5 per hour per user
     rate_key = f"telegram:connect_code:{request.user.id}"

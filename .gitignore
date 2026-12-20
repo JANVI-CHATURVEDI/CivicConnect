@@ -20,3 +20,7 @@ staticfiles/
 .cloud-attachments/
 shots/
 skills-lock.json
+
+.coverage
+coverage.json
+htmlcov/

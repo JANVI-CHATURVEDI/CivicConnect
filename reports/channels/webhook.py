@@ -22,6 +22,10 @@ from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFoun
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from reports.ai.flags import feature_enabled
+from reports.channels.core import process_webhook_update
+from reports.channels.telegram import extract_chat_id, send_message
+
 log = logging.getLogger(__name__)
 
 
@@ -36,12 +40,18 @@ def telegram_webhook(request, webhook_path_secret: str):
     expected_secret = getattr(
         settings, "TELEGRAM_WEBHOOK_SECRET", ""
     )
-    if not expected_secret:
+    if (
+        not feature_enabled("CHANNELS")
+        or not getattr(settings, "TELEGRAM_BOT_TOKEN", "")
+        or not expected_secret
+    ):
         return HttpResponseNotFound("Telegram webhook not configured")
 
-    # Verify the secret token from the header
+    # Verify the secret token from the header and the one in the URL path
     header_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-    if not hmac.compare_digest(header_secret, expected_secret):
+    if not hmac.compare_digest(header_secret, expected_secret) or not hmac.compare_digest(
+        webhook_path_secret, expected_secret
+    ):
         return HttpResponseForbidden("Invalid webhook secret")
 
     # Parse the update body
@@ -64,14 +74,13 @@ def telegram_webhook(request, webhook_path_secret: str):
     # Process the update through the core state machine
     replies = process_webhook_update(update_body)
 
-    # If there are replies, we would send them back via the adapter.
-    # For now, just log them. The actual sending is handled by the
-    # conversation flow state machine which enqueues outbound messages.
+    # Send each reply back to the chat; a send failure must not fail the webhook.
     if replies:
+        chat_id = extract_chat_id(update_body)
         for reply in replies:
-            log.info("Telegram reply for update %s: %s", update_id, reply)
+            send_message(chat_id, reply)
 
-    # Always return 200 immediately (work is enqueued)
+    # Always return 200 immediately
     return HttpResponse("OK", status=200)
 
 
