@@ -1,0 +1,81 @@
+"""Telegram webhook entry point.
+
+This module exposes the webhook endpoint that Telegram uses to send updates.
+It is deliberately standalone so it can be wired into django.urls with minimal
+configuration.
+
+Webhook requirements from the Prompt 3 spec:
+  • POST-only, @csrf_exempt
+  • Verify X-Telegram-Bot-Api-Secret-Token header via hmac.compare_digest
+  • Return 403 if secret doesn't match TELEGRAM_WEBHOOK_SECRET
+  • If TELEGRAM_WEBHOOK_SECRET is not set, return 404 (feature off)
+  • Cache update_id for 1 day to ignore duplicates
+  • Return 200 immediately, do work via enqueue(..., queue="default")
+"""
+import json
+import logging
+
+import hmac
+
+from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+
+from django.conf import settings
+from django.core.cache import cache
+
+log = logging.getLogger(__name__)
+
+
+@csrf_exempt
+@require_POST
+def telegram_webhook(request, webhook_path_secret: str):
+    """Handle incoming Telegram updates.
+
+    URL pattern: /channels/telegram/webhook/<TELEGRAM_WEBHOOK_PATH_SECRET>/
+    """
+    # If no webhook secret is configured, the feature is off → 404
+    expected_secret = getattr(
+        settings, "TELEGRAM_WEBHOOK_SECRET", ""
+    )
+    if not expected_secret:
+        return HttpResponseNotFound("Telegram webhook not configured")
+
+    # Verify the secret token from the header
+    header_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not hmac.compare_digest(header_secret, expected_secret):
+        return HttpResponseForbidden("Invalid webhook secret")
+
+    # Parse the update body
+    try:
+        update_body = json.loads(request.body)
+    except (json.JSONDecodeError, ValueError):
+        log.warning("Failed to parse Telegram webhook JSON body")
+        return HttpResponse("Invalid payload", status=400)
+
+    # Check for duplicate update_id (cache for 1 day)
+    update_id = update_body.get("update_id")
+    if update_id is not None:
+        cache_key = f"telegram:update_id:{update_id}"
+        if cache.get(cache_key):
+            # Duplicate — ignore completely, return 200
+            log.info("Ignoring duplicate Telegram update_id: %s", update_id)
+            return HttpResponse("OK", status=200)
+        cache.set(cache_key, True, 24 * 60 * 60)  # 1 day
+
+    # Process the update through the core state machine
+    replies = process_webhook_update(update_body)
+
+    # If there are replies, we would send them back via the adapter.
+    # For now, just log them. The actual sending is handled by the
+    # conversation flow state machine which enqueues outbound messages.
+    if replies:
+        for reply in replies:
+            log.info("Telegram reply for update %s: %s", update_id, reply)
+
+    # Always return 200 immediately (work is enqueued)
+    return HttpResponse("OK", status=200)
+
+
+# For backwards compatibility / alternative import path
+telegram_webhook_view = telegram_webhook

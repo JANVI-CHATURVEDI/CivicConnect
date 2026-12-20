@@ -408,6 +408,79 @@ def profile(request):
 
 
 @login_required
+def connect_telegram(request):
+    """Handle the 'Connect Telegram' button on the profile page.
+
+    Creates a one-time linking code (rate limited to 5 per hour per user)
+    and shows the Telegram start URL. POST-only with CSRF protection.
+    """
+    from django.contrib import messages
+    from django.http import JsonResponse, HttpResponse
+    from django.shortcuts import redirect
+    from django.utils import timezone
+
+    from reports.channels.models import ChannelLink, ChannelLinkCode
+
+    # Rate limiting: 5 per hour per user
+    rate_key = f"telegram:connect_code:{request.user.id}"
+    code_count = cache.get(rate_key, 0)
+    if code_count >= 5:
+        return JsonResponse(
+            {"success": False, "error": "Too many connection attempts. Try again later."},
+            status=429,
+        )
+
+    if request.method == "POST":
+        # Generate 8-character code
+        import random
+        import string
+
+        code = "".join(random.choices(string.ascii_lowercase + string.digits, k=8))
+        expires_at = timezone.now() + timezone.timedelta(minutes=10)
+
+        # Check for existing unused code and delete it
+        ChannelLinkCode.objects.filter(
+            user=request.user, used=False
+        ).delete()
+
+        code_obj = ChannelLinkCode.objects.create(
+            user=request.user, code=code, expires_at=expires_at
+        )
+
+        # Increment rate limit counter
+        cache.set(rate_key, code_count + 1, 60 * 60)  # 1 hour
+
+        # Build the Telegram start URL
+        bot_username = getattr(settings, "TELEGRAM_BOT_USERNAME", "")
+        site_url = getattr(settings, "SITE_URL", "http://localhost:8000")
+
+        if bot_username:
+            start_url = f"https://t.me/{bot_username}?start={code}"
+        else:
+            start_url = f"https://t.me/civicconnect_bot?start={code}"
+
+        # Return the URL (for AJAX use) or redirect
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return JsonResponse(
+                {
+                    "success": True,
+                    "start_url": start_url,
+                    "code": code,
+                }
+            )
+        else:
+            messages.success(
+                request,
+                f"A one-time code has been generated. Visit: {start_url}",
+            )
+            return redirect("profile")
+
+    # GET request — just show the button page
+    # Rate limit already checked above for non-POST
+    return redirect("profile")
+
+
+@login_required
 def detail(request, pk):
     report = get_object_or_404(
         Report.objects.select_related("citizen", "assigned_to").prefetch_related(

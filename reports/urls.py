@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 
 from . import views
 from .api import ReportViewSet, StatsView
+from .channels.webhook import telegram_webhook
 
 router = DefaultRouter()
 router.register(r"reports", ReportViewSet, basename="api-reports")
@@ -17,6 +18,17 @@ urlpatterns = [
     path("reports/", views.mine, name="mine"),
     path("profile/", views.profile, name="profile"),
     path("reports/<int:pk>/", views.detail, name="detail"),
+    # Telegram channel endpoints
+    path(
+        "channels/telegram/connect/",
+        views.connect_telegram,
+        name="connect_telegram",
+    ),
+    path(
+        "channels/telegram/webhook/<str:webhook_path_secret>/",
+        telegram_webhook,
+        name="telegram_webhook",
+    ),
     path("reports/<int:pk>/summary/", views.report_summary, name="report_summary"),
     path("reports/<int:pk>/edit/", views.edit_report, name="edit_report"),
     path(

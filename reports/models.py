@@ -576,6 +576,85 @@ class Notification(models.Model):
         return f"Notif for {self.user.username}: {self.message[:40]}"
 
 
+class ChannelLink(models.Model):
+    """Link between a Django user and a Telegram chat identifier."""
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="telegram_links"
+    )
+    channel = models.CharField(max_length=32, default="telegram")
+    external_id = models.CharField(max_length=64)  # Telegram chat_id
+    linked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "channel", "external_id"],
+                name="unique_user_channel_external",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["external_id"]),
+            models.Index(fields=["user"]),
+        ]
+
+    def __str__(self):
+        return f"Telegram link for {self.user.username} (chat {self.external_id})"
+
+
+class ChannelLinkCode(models.Model):
+    """One-time linking code for Telegram account verification."""
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="telegram_link_codes"
+    )
+    code = models.CharField(max_length=8)  # 8 random characters
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "code"],
+                name="unique_user_link_code",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["expires_at"]),
+            models.Index(fields=["used"]),
+        ]
+
+    def __str__(self):
+        return f"Link code for {self.user.username}: {self.code}"
+
+
+class ChannelSession(models.Model):
+    """Conversation state session for a Telegram user."""
+
+    channel = models.CharField(max_length=32, default="telegram")
+    external_id = models.CharField(max_length=64)  # Telegram chat_id
+    state = models.CharField(max_length=32, default="start")
+    draft = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["channel", "external_id"],
+                name="unique_channel_session",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["channel", "external_id"]),
+            models.Index(fields=["state"]),
+            models.Index(fields=["updated_at"]),
+        ]
+
+    def __str__(self):
+        return f"Session for chat {self.external_id} state={self.state}"
+
+
 @receiver(post_delete, sender=Report)
 def _delete_report_uploaded_files(sender, instance, **kwargs):
     delete_stored_file(instance.image)
