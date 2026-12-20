@@ -135,6 +135,14 @@
                     {% endif %}
                 </div>
 
+                {% if repair_estimate %}
+                    <div class="detail-section" id="repairEstimate">
+                        <h2>Expected fix time</h2>
+                        <p>Similar reports are usually fixed in about {{ repair_estimate.days_low }} to {{ repair_estimate.days_high }} days (based on {{ repair_estimate.sample_size }} past reports).</p>
+                        <p class="field-help">This is an estimate, not a promise.</p>
+                    </div>
+                {% endif %}
+
                 <div class="detail-section">
                     <h2>Triage and routing</h2>
                     <div class="score-line" role="img" aria-label="Priority score {{ report.priority_score }} out of 100"><span style="width:{{ report.priority_score }}%"></span></div>

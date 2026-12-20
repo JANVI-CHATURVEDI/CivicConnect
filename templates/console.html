@@ -43,6 +43,36 @@
                 </div>
             </section>
 
+            {% if prediction_enabled %}
+            <section class="panel" id="hotspotPanel">
+                <div class="panel-head">
+                    <h2>Seasonal hotspots</h2>
+                    <span class="small muted">Historical pattern, not a forecast.</span>
+                </div>
+                <div class="panel-body">
+                    {% if hotspots %}
+                        <div class="table-wrap">
+                            <table class="data-table data-table--compact">
+                                <thead><tr><th>Month</th><th>Grid cell (0.01°)</th><th>Reports</th></tr></thead>
+                                <tbody>
+                                    {% for spot in hotspots %}
+                                        <tr>
+                                            <td>{{ spot.month|date:"M Y" }}</td>
+                                            <td>{{ spot.cell_lat|floatformat:2 }}, {{ spot.cell_lng|floatformat:2 }}</td>
+                                            <td>{{ spot.count }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        <p class="field-help">Drainage and waterlogging reports grouped by 0.01-degree grid cell and month over the previous 3 years. Cells with fewer than 5 reports are skipped.</p>
+                    {% else %}
+                        <p class="small muted">No historical hotspots computed yet. Run the compute_hotspots management command.</p>
+                    {% endif %}
+                </div>
+            </section>
+            {% endif %}
+
             <section class="panel">
                 <div class="panel-head"><h2>Recent audit trail</h2></div>
                 <div class="panel-body">

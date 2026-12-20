@@ -21,7 +21,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from . import analyst as analyst_ai
-from . import copilot_routes, geocode, privacy_blur, public, resolution_verify, services
+from . import copilot_routes, geocode, prediction, privacy_blur, public, resolution_verify, services
 from . import notifications as notifier
 from . import permissions as perm
 from .ai import copilot as copilot_ai
@@ -36,6 +36,7 @@ from .models import (
     AIJob,
     Comment,
     CopilotDraft,
+    HotspotSnapshot,
     Notification,
     Profile,
     PublicBriefing,
@@ -392,6 +393,8 @@ def detail(request, pk):
         messages.error(request, "You don't have access to that report.")
         return redirect("mine")
     profile = get_profile(request.user)
+    prediction_enabled = feature_enabled("PREDICTION")
+    repair_estimate = prediction.eta_days(report) if prediction_enabled else None
     status_labels = dict(Report.STATUS)
     transitions = [
         {"code": code, "label": status_labels.get(code, code.replace("_", " ").title())}
@@ -434,6 +437,8 @@ def detail(request, pk):
                 "RESOLUTION_VERIFY"
             ),
             "copilot_enabled": feature_enabled("COPILOT"),
+            "prediction_enabled": prediction_enabled,
+            "repair_estimate": repair_estimate,
             "comments": comments,
             "profile": profile,
             "officers": officers,
@@ -704,6 +709,9 @@ def dashboard(request):
     qs = (
         _apply_common_filters(perm.staff_scope(profile), request)
     )
+    risk_enabled = feature_enabled("PREDICTION")
+    risk_filter = risk_enabled and request.GET.get("risk") == "high"
+    risk_tables = prediction.PredictionTables.load() if risk_enabled else None
     escalation_cutoff = timezone.now() - timedelta(hours=ESCALATION_HOURS)
     counts = qs.aggregate(
         total=Count("id"),
@@ -724,7 +732,19 @@ def dashboard(request):
         .annotate(vote_count=Count("votes", distinct=True))
         .order_by("-created_at")
     )
-    page = Paginator(page_qs, 25).get_page(request.GET.get("page"))
+    if risk_filter:
+        filtered = []
+        for report in page_qs:
+            report.sla_risk = prediction.breach_risk(report, tables=risk_tables)
+            if prediction.is_high_risk(report.sla_risk):
+                filtered.append(report)
+        page = Paginator(filtered, 25).get_page(request.GET.get("page"))
+    else:
+        page = Paginator(page_qs, 25).get_page(request.GET.get("page"))
+    if risk_enabled:
+        for report in page:
+            if not hasattr(report, "sla_risk"):
+                report.sla_risk = prediction.breach_risk(report, tables=risk_tables)
     status_labels = dict(Report.STATUS)
     page_ids = [report.pk for report in page]
     latest_verdicts = {}
@@ -757,6 +777,8 @@ def dashboard(request):
             "escalation_hours": ESCALATION_HOURS,
             "escalation_cutoff": escalation_cutoff,
             "escalated_count": escalated_count,
+            "risk_enabled": risk_enabled,
+            "risk_filter": risk_filter,
             "needs_review_count": counts["review"],
             "overdue_count": counts["overdue"],
             "briefing": _daily_briefing(qs),
@@ -1517,11 +1539,23 @@ def my_tasks(request):
     profile = get_profile(request.user)
     if profile.role != "officer":
         return redirect("dashboard" if perm.is_staff_role(request.user) else "mine")
-    reports = (
+    reports = list(
         Report.objects.filter(assigned_to=request.user)
         .select_related("citizen", "duplicate_of")
         .order_by(F("sla_due").asc(nulls_last=True), "-priority_score", "-created_at")
     )
+    prediction_enabled = feature_enabled("PREDICTION")
+    risk_filter = prediction_enabled and request.GET.get("risk") == "high"
+    if prediction_enabled:
+        tables = prediction.PredictionTables.load()
+        for report in reports:
+            report.sla_risk = prediction.breach_risk(report, tables=tables)
+        if risk_filter:
+            reports = [
+                report
+                for report in reports
+                if prediction.is_high_risk(report.sla_risk)
+            ]
     return render(
         request,
         "my_tasks.html",
@@ -1529,6 +1563,8 @@ def my_tasks(request):
             "reports": reports,
             "profile": profile,
             "copilot_enabled": feature_enabled("COPILOT"),
+            "prediction_enabled": prediction_enabled,
+            "risk_filter": risk_filter,
         },
     )
 
@@ -1754,11 +1790,21 @@ def console(request):
         "reopened": Report.objects.filter(status="reopened").count(),
         "needs_review": Report.objects.filter(needs_review=True).count(),
     }
+    prediction_enabled = feature_enabled("PREDICTION")
+    hotspots = list(HotspotSnapshot.objects.all()[:20]) if prediction_enabled else []
     audit = StatusEvent.objects.select_related("report", "actor").order_by("-created_at")[:30]
     return render(
         request,
         "console.html",
-        {"profile": profile, "rows": rows, "ai": ai, "queue": queue, "audit": audit},
+        {
+            "profile": profile,
+            "rows": rows,
+            "ai": ai,
+            "queue": queue,
+            "audit": audit,
+            "prediction_enabled": prediction_enabled,
+            "hotspots": hotspots,
+        },
     )
 
 

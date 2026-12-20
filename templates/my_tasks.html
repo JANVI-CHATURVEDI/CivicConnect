@@ -11,6 +11,16 @@
         <a class="btn-secondary" href="{% url 'dashboard' %}">All operations</a>
     </div>
 
+    {% if prediction_enabled %}
+    <form class="filter-bar" method="get" aria-label="Filter assigned reports">
+        <label class="checkbox-row"><input type="checkbox" name="risk" value="high" {% if risk_filter %}checked{% endif %}> High risk</label>
+        <div class="filter-actions">
+            <button class="btn-primary btn-sm" type="submit">Apply</button>
+            <a class="btn-ghost btn-sm" href="{% url 'my_tasks' %}">Reset</a>
+        </div>
+    </form>
+    {% endif %}
+
     {% if copilot_enabled %}
     <section class="panel route-planner" id="routePlanner" data-url="{% url 'copilot_my_route_api' %}">
         <div class="panel-head"><h2>Route planner</h2></div>
@@ -36,6 +46,13 @@
                     </span>
                 </span>
                 <span class="cluster">
+                    {% if prediction_enabled %}
+                        {% if report.sla_risk %}
+                            <span class="tag{% if report.sla_risk.label == 'High' or report.sla_risk.label == 'Breached' %} tag-warning{% endif %}">SLA risk: {{ report.sla_risk.label }} {{ report.sla_risk.percent|floatformat:"-1" }}%</span>
+                        {% else %}
+                            <span class="tag">SLA risk: not enough data</span>
+                        {% endif %}
+                    {% endif %}
                     {% if report.is_overdue %}<span class="tag" style="color:var(--danger);border-color:#dcb2ad">Overdue</span>{% endif %}
                     <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
                 </span>

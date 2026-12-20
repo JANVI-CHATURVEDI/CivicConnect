@@ -14,8 +14,8 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 | Area | Behaviour |
 |---|---|
 | Reporting | Photo upload, category, description, map pin, address lookup, duplicate hints, AI suggestions shown *before* submission |
-| Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo with optional automated verification, confirm/reopen with rating |
-| Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, service analytics |
+| Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo with optional automated verification, confirm/reopen with rating, expected fix-time range from past similar reports |
+| Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, SLA risk column/high-risk filter, early-warning command, service analytics, national seasonal hotspot snapshots |
 | Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, accessible list of reports, public preview dialog |
 | Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; public photos are blurred versions only when ready |
 | Operations | Docker entrypoint with DB wait, `/healthz` + `/readyz`, CI lint/test/migration gates (SQLite + PostgreSQL jobs), structured logging, CSP and security headers, configurable rate limits |
@@ -120,7 +120,8 @@ flowchart LR
 - `reports/api.py` — DRF viewset sharing the same validation, triage and permissions.
 - `reports/lifecycle.py` — transition matrix and atomic status events.
 - `reports/permissions.py` — role/report scope, visibility, eligibility.
-- `reports/public.py` – public-safe queryset, filters, metrics, trends, caching.
+- `reports/public.py` — public-safe queryset, filters, metrics, trends, caching.
+- `reports/prediction.py` — plain-statistics SLA estimates, breach risk, ETA ranges and historical hotspot grouping (no ML libraries).
 - `reports/services.py` – shared analysis, apply/persist and AI provenance helpers.
 - `reports/notifications.py` / `reports/tasks.py` – citizen/staff notifications and optional bounded background email.
 - `reports/ratelimit.py` / `reports/middleware.py` — cache-backed rate limits and CSP/Permissions-Policy headers.
@@ -178,6 +179,8 @@ Both paths still run the rule engine for urgency, sensitivity, language detectio
 **Officer copilot (`AI_FEATURE_COPILOT`).** Staff can request suggestions from a report detail page: `POST /api/copilot/<report_id>/summary/`, `/reply/` and `/resolution-note/`. They require a staff role, check `permissions.can_view_report` (outside-scope reports return 404 and citizens 403), are POST-only with CSRF, and are limited per user by `COPILOT_RATE_LIMIT` (default `20/hour`). Input is bounded to report fields, the last 20 comments (including staff-only notes because the caller is staff) and 20 timeline events; every text field is scrubbed with `scrub_text()`, the reporter's account identifiers are stripped, the context is framed as untrusted `report_data`, and the prompt never includes the reporter's name, email, phone or other identity. Through the shared gateway feature `copilot`, a summary returns up to 6 bullets (what happened, what is pending, next action), a reply is written in the detected report language (at most 120 words, plain words, no date promises unless an SLA date exists), and a resolution note is at most 80 words and includes `[add what was done]` when the record has no facts. With no key, a timeout or invalid output, deterministic templates filled with status, SLA date, category and bounded record facts return a draft labelled `source: template` ("Template"). Each draft is stored in `CopilotDraft`; `used` is set when the officer submits the prefilled comment or status form. Nothing is posted or sent automatically. On the detail page, three buttons insert reply text into `#commentText` and resolution text into `#statusNote`, show "AI draft: review before sending", and put the summary in a collapsible box; the officer still submits the normal form. `GET /api/copilot/my-route/` is for field officers only (rate-limited by `COPILOT_ROUTE_RATE_LIMIT`, default `60/hour`): pure-Python rules order the officer's open assigned reports that have coordinates, with overdue and critical stops first and the rest by nearest-neighbour from optional `start_lat`/`start_lng` (or the first stop), returning distances and a Google Maps directions URL built from coordinates with no API key or tracking. My Tasks has a "Plan my route" button that renders the ordered list and link.
 
 **Civic Pulse analyst and weekly briefing (`AI_FEATURE_ANALYST`).** `POST /api/analyst/` lets anyone ask a plain-language question about public aggregate data (CSRF protected, 300 character maximum, per-IP limits `ANALYST_RATE_LIMIT` default `6/minute` and `ANALYST_DAILY_RATE_LIMIT` default `60/day`, plus the gateway's global daily cap). The model only maps the scrubbed question to a strict intent (metric, group_by, state/category/period filters, optional comparison filters) and later phrases the computed result in one or two sentences; every number is computed by Python from `reports/public.py` (public, non-flagged reports only), and a sentence is rejected unless every number in it appears in the data after rounding. With no key, a timeout, a bad response or a failed number check, a keyword matcher builds the intent and a Python template writes the answer. Groups with fewer than 5 public reports are suppressed (not enough data), the response contains only labels, values, units, aggregate sample size, intent and the fixed note "Based on public aggregate data only", and never report ids, titles, descriptions or coordinates. The Civic Pulse page shows an "Ask Civic Pulse" panel with example chips, an accessible chart (inline SVG built by `static/app.js`) and a text table. `python manage.py generate_weekly_briefing` (also accepts `--week-start YYYY-MM-DD`) computes this week versus last week from public aggregates (volume, resolution rate, median resolution hours, and best/worst category by median hours with the 5-report minimum), asks the gateway for 4–6 neutral sentences, verifies the numbers and falls back to a deterministic template. `PublicBriefing` is unique on `week_start`, so rerunning the command updates that week's single row. The latest briefing is shown on Civic Pulse, and when `AI_FEATURE_ANALYST` is off the endpoint returns 404 and the panel/briefing are hidden.
+
+**SLA prediction and seasonal hotspots (`AI_FEATURE_PREDICTION`).** `reports/prediction.py` uses plain statistics on CivicConnect's own resolved history; no machine-learning libraries and no Gemini calls are involved. History is resolved or confirmed reports from the last 365 days, excluding spam and `needs_review`, with duration measured from `created_at` to `resolved_at`. `estimate(report)` tries `(state, category, priority)`, `(state, category)`, `(category, priority)`, `(category)`, then all history, and uses the first group with at least 20 samples; `confidence` is `min(1, sample_size / 100)` and `level` records the group used. Percentiles are `percentile_cont` on PostgreSQL and the same linear-interpolation definition in Python on SQLite; each group result is cached for 1 hour in the shared cache. When even global history has fewer than 20 samples, no estimate is returned. For open reports, the ETA range subtracts elapsed hours from the p50/p80 values with a 4-hour floor. The report detail page shows "Similar reports are usually fixed in about X to Y days (based on N past reports)." plus "This is an estimate, not a promise." only when an estimate exists; it never promises a calendar date. `breach_risk(report)` uses the same 365-day history, keeps historical durations longer than the report's elapsed hours, returns `None` with fewer than 10 comparable cases, labels under 30% **Low**, 30–60% **Medium**, over 60% **High**, and marks already-overdue open reports **Breached**. Staff dashboards and My Tasks load the history group tables once per request, show an **SLA risk** column/tag with label and percentage, and offer a **High risk** filter. `python manage.py notify_sla_risk` notifies the assigned officer, or state admins when unassigned, once per open report at 70% or higher risk; `Report.risk_notified_at` prevents repeats, and notifications/emails are written after the row update. Schedule it daily, for example with cron `15 7 * * * cd /app && python manage.py notify_sla_risk` or Windows Task Scheduler. `python manage.py compute_hotspots` counts drainage/waterlogging reports (category `water` or drain/waterlog/flood/sewer/storm-water keywords) per 0.01-degree grid cell per month over the last 3 years, skips cells with fewer than 5 reports, and replaces the top 20 rows in `HotspotSnapshot`. Superadmins see them on the national console with the note "Historical pattern, not a forecast." Both commands are no-ops when `AI_FEATURE_PREDICTION` is off, and the related UI, filters and estimates are hidden.
 
 ## AI infrastructure
 
@@ -326,7 +329,8 @@ Before exposing it publicly:
 4. Use a managed Postgres `DATABASE_URL` and a shared cache backend (`CACHE_BACKEND`/`CACHE_LOCATION`) if you run more than one process.
 5. Configure real SMTP (`EMAIL_BACKEND`, `EMAIL_HOST`, ...) and optionally `BACKGROUND_TASKS=True` so slow SMTP does not block requests.
 6. Schedule `python manage.py escalate_stale_reports` hourly (cron, systemd timer, or Windows Task Scheduler).
-7. Keep `SEED_DEMO_DATA=0` in production.
+7. Schedule `python manage.py notify_sla_risk` daily (for example `15 7 * * *`) and `python manage.py compute_hotspots` weekly or monthly; both respect `AI_FEATURE_PREDICTION` and have no built-in scheduler.
+8. Keep `SEED_DEMO_DATA=0` in production.
 
 ## Quality gates
 
@@ -340,7 +344,7 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, notification routing, rate limits, CSP and page rendering for every role. 210 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
+The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, prediction percentiles/fallbacks/risk boundaries/hotspots, notification routing, rate limits, CSP and page rendering for every role. 228 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
 
 `Makefile` shortcuts: `make install`, `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
@@ -367,6 +371,8 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - Quick draft is a suggestion, not a submission: model output is clamped, unknown categories fall back to rules, and image-only requests need AI for a draft. EXIF GPS can be missing or altered, reverse geocoding depends on Nominatim (or Geoapify) availability, and browser voice input depends on the Web Speech API and is governed by that browser's audio handling. Quick-draft photos are not kept or attached to the report by the draft step.
 - Staff copilot drafts are suggestions only and are never sent automatically. Templates fill in known fields but reply templates are localised only for Hindi and English, and summaries do not verify facts beyond the report thread.
 - Route planning orders only open assigned reports with coordinates using straight-line distance and one nearest-neighbour pass; it does not know live traffic, road closures or travel time, and the Google Maps link opens whichever maps app or browser the officer uses.
+- SLA estimates and breach risk are descriptive statistics over at most 365 days of resolved public history, not a guarantee or a causal model. Thin groups fall back to broader history, each group result can be up to 1 hour stale in cache, breach risk uses the full filtered history rather than a single category group, and already-overdue reports are labelled breached rather than scored. The 4-hour ETA floor means late reports still show a short remaining range.
+- Seasonal hotspots are historical counts from the last 3 years (current month excluded), based on category `water` or drainage/waterlogging keywords, and are not a forecast. `notify_sla_risk` and `compute_hotspots` rely on an external scheduler (cron/Task Scheduler) and the shared cache must be configured for multi-process deployments.
 - Search is `icontains`-based; there is no full-text index yet.
 - Tests run on SQLite by default; Postgres-specific behaviour is exercised through Docker rather than the local suite.
 
@@ -380,6 +386,7 @@ reports/
   lifecycle.py         transition matrix + atomic audit events
   permissions.py       role scope and eligibility
   public.py            public-safe data, metrics, trends, caching, shared filter validation
+  prediction.py        plain-statistics SLA estimates, breach risk, ETA and hotspots
   services.py          shared triage, apply/persist and AI provenance helpers
   notifications.py     citizen/staff notifications and best-effort email
   ratelimit.py         cache-backed rate limits and proxy-aware client IP
@@ -387,7 +394,7 @@ reports/
   tasks.py             optional bounded background email dispatcher
   uploads.py           image validation, sanitisation, media access policy
   ai/                  Gemini client, rules, duplicates, service layer
-  management/commands/ seed_demo_data, escalate_stale_reports
+  management/commands/ seed_demo_data, escalate_stale_reports, notify_sla_risk, compute_hotspots
 templates/             one template set, no duplicated nav, no inline scripts
 static/                tokens.css, css/app.css, app.js, js-init.js, images
 docs/screenshots/      README screenshots

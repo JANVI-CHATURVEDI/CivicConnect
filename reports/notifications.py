@@ -117,6 +117,62 @@ def notify_suspicious_resolution(check):
             enqueue(_send_suspicious_resolution_email, admin_user.email, admin_user.username, context)
 
 
+def _send_sla_risk_email(email, username, report):
+    _safe_send_mail(
+        subject=f"Report #{report['id']} is at {report['label'].lower()} SLA risk",
+        message=(
+            f"Hi {username},\n\n"
+            f"Report #{report['id']} \"{report['title']}\" is predicted to have a "
+            f"{report['percent']}% risk of breaching its SLA target ({report['label']}).\n\n"
+            f"Review it at {settings.SITE_URL}/reports/{report['id']}/\n\nCivicConnect"
+        ),
+        recipient_list=[email],
+    )
+
+
+def sla_risk_recipients(report):
+    """Assigned officer, or state admins when the report is unassigned."""
+    if report.assigned_to_id:
+        officer = (
+            User.objects.filter(pk=report.assigned_to_id)
+            .only("id", "username", "email")
+            .first()
+        )
+        return [officer] if officer else []
+    if not report.state:
+        return []
+    return list(
+        User.objects.filter(profile__role="admin", profile__state=report.state)
+        .distinct()
+        .only("id", "username", "email")
+    )
+
+
+def notify_sla_risk(report, recipients, risk):
+    """Create in-app notifications and best-effort emails after commit."""
+    label = risk.get("label", "High")
+    percent = risk.get("percent", 0)
+    message = f"Report #{report.id} has {label.lower()} SLA risk ({percent}%)."
+    if len(message) > 255:
+        message = message[:255]
+    notifications = [
+        Notification(user=user, report=report, message=message)
+        for user in recipients
+        if user is not None
+    ]
+    if notifications:
+        Notification.objects.bulk_create(notifications)
+    context = {
+        "id": report.id,
+        "title": report.title[:120],
+        "label": label,
+        "percent": percent,
+    }
+    for user in recipients:
+        if user is not None and user.email:
+            enqueue(_send_sla_risk_email, user.email, user.username, context)
+
+
 def notify_reopen_staff(report, actor=None):
     """Notify responsible staff (not the reporter) that a report was reopened."""
     targets = {}

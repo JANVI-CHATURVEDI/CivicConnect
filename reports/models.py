@@ -65,6 +65,7 @@ class Report(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     sla_due = models.DateTimeField(null=True, blank=True)
+    risk_notified_at = models.DateTimeField(null=True, blank=True)
 
     department = models.CharField(max_length=80, blank=True)
     assigned_to = models.ForeignKey(
@@ -96,6 +97,7 @@ class Report(models.Model):
             models.Index(fields=["status", "sla_due"]),
             models.Index(fields=["needs_review"]),
             models.Index(fields=["public_image_status"]),
+            models.Index(fields=["risk_notified_at"]),
         ]
         constraints = [
             models.CheckConstraint(
@@ -338,6 +340,26 @@ class PublicBriefing(models.Model):
 
     def __str__(self):
         return f"Public briefing {self.week_start.isoformat()} ({self.source})"
+
+
+class HotspotSnapshot(models.Model):
+    """Top 0.01-degree cell/month drainage or waterlogging counts."""
+
+    month = models.DateField()
+    cell_lat = models.DecimalField(max_digits=6, decimal_places=2)
+    cell_lng = models.DecimalField(max_digits=6, decimal_places=2)
+    count = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-count", "month", "cell_lat", "cell_lng"]
+        indexes = [
+            models.Index(fields=["month"]),
+            models.Index(fields=["-count"]),
+        ]
+
+    def __str__(self):
+        return f"{self.month.isoformat()} {self.cell_lat},{self.cell_lng} ({self.count})"
 
 
 class Notification(models.Model):
