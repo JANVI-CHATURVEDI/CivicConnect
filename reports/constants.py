@@ -28,3 +28,13 @@ SLA_HOURS = {
     "medium": 5 * 24,
     "low": 10 * 24,
 }
+
+SAFETY_TYPES = [
+    ("open_manhole", "Open manhole"),
+    ("exposed_wire", "Exposed live wire"),
+    ("gas_leak", "Gas leak"),
+    ("fallen_tree", "Fallen tree"),
+    ("deep_flooding", "Deep flooding"),
+    ("structural_risk", "Structural collapse risk"),
+    ("sinkhole", "Sinkhole"),
+]

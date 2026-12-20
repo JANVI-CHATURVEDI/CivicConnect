@@ -66,6 +66,15 @@ COPILOT_ROUTE_RATE_LIMIT = os.getenv("COPILOT_ROUTE_RATE_LIMIT", "60/hour")
 ANALYST_RATE_LIMIT = os.getenv("ANALYST_RATE_LIMIT", "6/minute")
 ANALYST_DAILY_RATE_LIMIT = os.getenv("ANALYST_DAILY_RATE_LIMIT", "60/day")
 SITE_URL = os.getenv("SITE_URL", "http://localhost:8000").rstrip("/")
+SAFETY_SLA_HOURS = float(os.getenv("SAFETY_SLA_HOURS", "4"))
+SAFETY_ACK_MINUTES = float(os.getenv("SAFETY_ACK_MINUTES", "30"))
+STAFF_ALERT_TELEGRAM_CHAT_ID = os.getenv("STAFF_ALERT_TELEGRAM_CHAT_ID", "")
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+SMS_BACKEND = os.getenv("SMS_BACKEND", "console")
+SMS_HTTP_URL = os.getenv("SMS_HTTP_URL", "")
+SAFETY_ACK_RATE_LIMIT = os.getenv("SAFETY_ACK_RATE_LIMIT", "60/hour")
+SAFETY_DOWNGRADE_RATE_LIMIT = os.getenv("SAFETY_DOWNGRADE_RATE_LIMIT", "30/hour")
+SAFETY_KEYWORDS_FILE = os.getenv("SAFETY_KEYWORDS_FILE", "")
 
 # Shared Redis cache / RQ worker. Without REDIS_URL the app stays on LocMem
 # and runs background work inline, which is the supported local mode.

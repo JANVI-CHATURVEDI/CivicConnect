@@ -101,6 +101,8 @@ class CreateAdminForm(UserCreationForm):
     )
     state = forms.ChoiceField(choices=[("", "Select a state"), *list(STATES)], required=False)
     department = forms.ChoiceField(choices=DEPARTMENTS, required=False)
+    phone = forms.CharField(max_length=20, required=False)
+    sms_opt_in = forms.BooleanField(required=False)
 
     class Meta:
         model = User
@@ -125,6 +127,9 @@ class CreateAdminForm(UserCreationForm):
             cleaned_data["state"] = ""
             cleaned_data["department"] = ""
         cleaned_data["department"] = department
+        cleaned_data["phone"] = (cleaned_data.get("phone") or "").strip()
+        if cleaned_data.get("sms_opt_in") and not cleaned_data["phone"]:
+            self.add_error("phone", "Add a phone number before opting in to SMS alerts.")
         return cleaned_data
 
 
@@ -136,6 +141,8 @@ class EditAdminForm(forms.Form):
     )
     state = forms.ChoiceField(choices=[("", "Select a state"), *list(STATES)], required=False)
     department = forms.ChoiceField(choices=DEPARTMENTS, required=False)
+    phone = forms.CharField(max_length=20, required=False)
+    sms_opt_in = forms.BooleanField(required=False)
 
     def clean(self):
         cleaned_data = super().clean()
@@ -150,4 +157,7 @@ class EditAdminForm(forms.Form):
             cleaned_data["state"] = ""
             cleaned_data["department"] = ""
         cleaned_data["department"] = department
+        cleaned_data["phone"] = (cleaned_data.get("phone") or "").strip()
+        if cleaned_data.get("sms_opt_in") and not cleaned_data["phone"]:
+            self.add_error("phone", "Add a phone number before opting in to SMS alerts.")
         return cleaned_data

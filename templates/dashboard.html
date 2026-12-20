@@ -25,6 +25,13 @@
         </div>
     </div>
 
+    {% if safety_enabled and safety_unacked_count %}
+        <div class="safety-banner" role="alert">
+            <strong>{{ safety_unacked_count }} safety-critical report{{ safety_unacked_count|pluralize }} awaiting acknowledgement.</strong>
+            <a href="{% url 'dashboard' %}?safety=critical">Show safety-critical reports</a>
+        </div>
+    {% endif %}
+
     <div class="stat-grid">
         <div class="stat"><span class="stat-label">In scope</span><strong class="stat-value">{{ stats.total }}</strong><span class="stat-detail">Reports visible to you</span></div>
         <div class="stat"><span class="stat-label">Awaiting action</span><strong class="stat-value">{{ stats.reported }}</strong><span class="stat-detail">Status: reported</span></div>
@@ -82,6 +89,9 @@
         </select>
         {% if risk_enabled %}
             <label class="checkbox-row"><input type="checkbox" name="risk" value="high" {% if risk_filter %}checked{% endif %}> High risk</label>
+        {% endif %}
+        {% if safety_enabled %}
+            <label class="checkbox-row"><input type="checkbox" name="safety" value="critical" {% if request.GET.safety == 'critical' %}checked{% endif %}> Safety critical</label>
         {% endif %}
         <div class="filter-actions">
             <button class="btn-primary btn-sm" type="submit">Apply</button>
@@ -148,8 +158,9 @@
                                     <div class="issue-copy">
                                         <a class="issue-link" href="{% url 'detail' report.id %}">#{{ report.id }} · {{ report.title|truncatechars:58 }}</a>
                                         <span class="small muted">{{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:36 }}{% endif %}</span>
-                                        {% if report.needs_review or report.duplicate_of or report.latest_verdict == "suspicious" %}
+                                        {% if safety_enabled and report.safety_critical or report.needs_review or report.duplicate_of or report.latest_verdict == "suspicious" %}
                                             <span class="issue-flags">
+                                                {% if safety_enabled and report.safety_critical %}<span class="safety-badge">Safety critical</span>{% endif %}
                                                 {% if report.needs_review %}<span class="tag">Review</span>{% endif %}
                                                 {% if report.duplicate_of %}<span class="tag">Possible duplicate</span>{% endif %}
                                                 {% if report.latest_verdict == "suspicious" and report.status == "resolved" or report.latest_verdict == "suspicious" and report.status == "confirmed" %}<span class="tag tag-warning">Unverified resolution</span>{% endif %}

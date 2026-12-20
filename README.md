@@ -16,6 +16,7 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 | Reporting | Photo upload, category, description, map pin, address lookup, duplicate hints, AI suggestions shown *before* submission |
 | Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo with optional automated verification, confirm/reopen with rating, expected fix-time range from past similar reports |
 | Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, SLA risk column/high-risk filter, early-warning command, service analytics, national seasonal hotspot snapshots |
+| Safety lane | Rule- and AI-hazard detection promotes a report to critical with a short SLA, alerts the right officers in-app/email plus optional Telegram/SMS, records acknowledgement, escalates unacknowledged reports and supports an audited false-alarm downgrade |
 | Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, accessible list of reports, public preview dialog |
 | Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; public photos are blurred versions only when ready |
 | Operations | Docker entrypoint with DB wait, `/healthz` + `/readyz`, CI lint/test/migration gates (SQLite + PostgreSQL jobs), structured logging, CSP and security headers, configurable rate limits |
@@ -182,6 +183,19 @@ Both paths still run the rule engine for urgency, sensitivity, language detectio
 
 **SLA prediction and seasonal hotspots (`AI_FEATURE_PREDICTION`).** `reports/prediction.py` uses plain statistics on CivicConnect's own resolved history; no machine-learning libraries and no Gemini calls are involved. History is resolved or confirmed reports from the last 365 days, excluding spam and `needs_review`, with duration measured from `created_at` to `resolved_at`. `estimate(report)` tries `(state, category, priority)`, `(state, category)`, `(category, priority)`, `(category)`, then all history, and uses the first group with at least 20 samples; `confidence` is `min(1, sample_size / 100)` and `level` records the group used. Percentiles are `percentile_cont` on PostgreSQL and the same linear-interpolation definition in Python on SQLite; each group result is cached for 1 hour in the shared cache. When even global history has fewer than 20 samples, no estimate is returned. For open reports, the ETA range subtracts elapsed hours from the p50/p80 values with a 4-hour floor. The report detail page shows "Similar reports are usually fixed in about X to Y days (based on N past reports)." plus "This is an estimate, not a promise." only when an estimate exists; it never promises a calendar date. `breach_risk(report)` uses the same 365-day history, keeps historical durations longer than the report's elapsed hours, returns `None` with fewer than 10 comparable cases, labels under 30% **Low**, 30–60% **Medium**, over 60% **High**, and marks already-overdue open reports **Breached**. Staff dashboards and My Tasks load the history group tables once per request, show an **SLA risk** column/tag with label and percentage, and offer a **High risk** filter. `python manage.py notify_sla_risk` notifies the assigned officer, or state admins when unassigned, once per open report at 70% or higher risk; `Report.risk_notified_at` prevents repeats, and notifications/emails are written after the row update. Schedule it daily, for example with cron `15 7 * * * cd /app && python manage.py notify_sla_risk` or Windows Task Scheduler. `python manage.py compute_hotspots` counts drainage/waterlogging reports (category `water` or drain/waterlog/flood/sewer/storm-water keywords) per 0.01-degree grid cell per month over the last 3 years, skips cells with fewer than 5 reports, and replaces the top 20 rows in `HotspotSnapshot`. Superadmins see them on the national console with the note "Historical pattern, not a forecast." Both commands are no-ops when `AI_FEATURE_PREDICTION` is off, and the related UI, filters and estimates are hidden.
 
+### Safety-critical fast lane (`AI_FEATURE_SAFETY_LANE`)
+
+Some reports describe immediate danger: an open manhole, a live wire on the road, a gas leak, a fallen tree, deep flooding, structural collapse risk or a sinkhole. When the flag is on, `reports/safety.py::detect_safety(text, hazards)` checks two independent sources and treats either as enough (OR):
+
+- **Rules.** `reports/safety_keywords.json` holds an extendable keyword list per hazard type in English, Hindi and Hinglish, plus negative phrases for common harmless/fixed wording. Point `SAFETY_KEYWORDS_FILE` at another JSON file with the same shape to extend it without a deploy.
+- **AI hazards.** The hazards already returned by triage or the vision step. The model can only add a hazard; it can never clear a rules-based critical flag.
+
+When a report is created or edited, detection runs in the same transaction as the save. On a hit the report gets `safety_critical=True`, `safety_type`, the highest priority and a short SLA of `SAFETY_SLA_HOURS` (default 4). After commit, `reports/notifications.py` alerts the assigned officer, or every officer in the matching state **and** department when unassigned, plus state admins, in-app and by best-effort email. If `STAFF_ALERT_TELEGRAM_CHAT_ID` and `TELEGRAM_BOT_TOKEN` are set a short Telegram alert is sent; opted-in staff with a `Profile.phone` can also receive an SMS through `reports/sms.py`. Alerts contain only the report id, hazard label and a link — never the citizen's text, name or contact details.
+
+Staff in scope see a red banner with the count of unacknowledged critical reports at the top of the dashboard, red row/detail badges, and a **Safety critical** filter. They can POST **I have seen this** to set `safety_ack_at`/`safety_ack_by`, or downgrade a false alarm with a mandatory reason, which clears `safety_critical` and writes an audited `StatusEvent` without deleting history. `python manage.py escalate_safety` (schedule every 5 minutes) notifies state admins and superadmins once when a report is still unacknowledged after `SAFETY_ACK_MINUTES` (default 30), and superadmins once more after double that time. Citizens see a fixed line, "Please stay away from the danger. In an emergency call 112.", which is not presented as an AI result. Civic Pulse may show only the aggregate count of critical reports resolved within their SLA — no locations.
+
+**SMS:** `SMS_BACKEND=console` (default) prints a masked line and never raises; `SMS_BACKEND=http` POSTs JSON `{to, text}` to `SMS_HTTP_URL`. No paid provider is bundled. **Limitations:** keyword matching is deliberately sensitive and will flag some harmless text; negative phrases cover common cases, and staff can downgrade with a reason. Detection is best effort, not a substitute for emergency services.
+
 ## AI infrastructure
 
 Every AI feature shares the foundation in `reports/ai/`:
@@ -294,6 +308,11 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `COPILOT_RATE_LIMIT` | `20/hour` | Per-user staff copilot draft limit |
 | `COPILOT_ROUTE_RATE_LIMIT` | `60/hour` | Per-officer route planning limit |
 | `ANALYST_RATE_LIMIT` / `ANALYST_DAILY_RATE_LIMIT` | `6/minute` / `60/day` | Per-IP Civic Pulse analyst question limits |
+| `SAFETY_SLA_HOURS` / `SAFETY_ACK_MINUTES` | `4` / `30` | Safety-critical SLA target and acknowledgement window before escalation |
+| `SAFETY_ACK_RATE_LIMIT` / `SAFETY_DOWNGRADE_RATE_LIMIT` | `60/hour` / `30/hour` | Per-user safety acknowledgement and false-alarm downgrade limits |
+| `SAFETY_KEYWORDS_FILE` | empty (bundled JSON) | Optional extended keyword data file for safety detection |
+| `STAFF_ALERT_TELEGRAM_CHAT_ID` / `TELEGRAM_BOT_TOKEN` | empty | Optional Telegram staff alert for safety-critical reports |
+| `SMS_BACKEND` / `SMS_HTTP_URL` | `console` / empty | Safety SMS channel; `console` never raises, `http` POSTs JSON `{to, text}` |
 | `LOGIN_RATE_LIMIT` / `SIGNUP_RATE_LIMIT` | `20/5m` / `10/hour` | Sign-in and registration limits |
 | `REPORT_RATE_LIMIT` / `COMMENT_RATE_LIMIT` | `30/hour` / `20/hour` | Submission and comment limits |
 | `API_THROTTLE_USER` / `API_THROTTLE_ANON` | `300/hour` / `60/hour` | DRF throttles |
@@ -330,7 +349,8 @@ Before exposing it publicly:
 5. Configure real SMTP (`EMAIL_BACKEND`, `EMAIL_HOST`, ...) and optionally `BACKGROUND_TASKS=True` so slow SMTP does not block requests.
 6. Schedule `python manage.py escalate_stale_reports` hourly (cron, systemd timer, or Windows Task Scheduler).
 7. Schedule `python manage.py notify_sla_risk` daily (for example `15 7 * * *`) and `python manage.py compute_hotspots` weekly or monthly; both respect `AI_FEATURE_PREDICTION` and have no built-in scheduler.
-8. Keep `SEED_DEMO_DATA=0` in production.
+8. Schedule `python manage.py escalate_safety` every 5 minutes (for example `*/5 * * * *`); it respects `AI_FEATURE_SAFETY_LANE` and has no built-in scheduler.
+9. Keep `SEED_DEMO_DATA=0` in production.
 
 ## Quality gates
 
@@ -344,7 +364,7 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, prediction percentiles/fallbacks/risk boundaries/hotspots, notification routing, rate limits, CSP and page rendering for every role. 228 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
+The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, prediction percentiles/fallbacks/risk boundaries/hotspots, safety detection tables/OR logic/alerts/escalation, notification routing, rate limits, CSP and page rendering for every role. 257 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
 
 `Makefile` shortcuts: `make install`, `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
@@ -373,6 +393,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - Route planning orders only open assigned reports with coordinates using straight-line distance and one nearest-neighbour pass; it does not know live traffic, road closures or travel time, and the Google Maps link opens whichever maps app or browser the officer uses.
 - SLA estimates and breach risk are descriptive statistics over at most 365 days of resolved public history, not a guarantee or a causal model. Thin groups fall back to broader history, each group result can be up to 1 hour stale in cache, breach risk uses the full filtered history rather than a single category group, and already-overdue reports are labelled breached rather than scored. The 4-hour ETA floor means late reports still show a short remaining range.
 - Seasonal hotspots are historical counts from the last 3 years (current month excluded), based on category `water` or drainage/waterlogging keywords, and are not a forecast. `notify_sla_risk` and `compute_hotspots` rely on an external scheduler (cron/Task Scheduler) and the shared cache must be configured for multi-process deployments.
+- Safety detection is deliberately sensitive keyword matching (English/Hindi/Hinglish) combined with AI hazards; negative phrases cover common harmless/fixed wording, but false positives are still possible and should be downgraded by staff with a reason. `escalate_safety` depends on an external scheduler and, like other cache-backed limits, multi-process deployments need a shared cache. SMS is console/no-op by default, only opted-in staff with a profile phone receive it, and no paid provider is bundled.
 - Search is `icontains`-based; there is no full-text index yet.
 - Tests run on SQLite by default; Postgres-specific behaviour is exercised through Docker rather than the local suite.
 
@@ -389,12 +410,15 @@ reports/
   prediction.py        plain-statistics SLA estimates, breach risk, ETA and hotspots
   services.py          shared triage, apply/persist and AI provenance helpers
   notifications.py     citizen/staff notifications and best-effort email
+  safety.py            safety detection, SLA/priority enforcement, escalation hooks
+  safety_keywords.json extendable English/Hindi/Hinglish hazard keywords + negatives
+  sms.py               console/generic-HTTP SMS interface (never raises)
   ratelimit.py         cache-backed rate limits and proxy-aware client IP
   middleware.py        CSP, Permissions-Policy and opener/referrer headers
   tasks.py             optional bounded background email dispatcher
   uploads.py           image validation, sanitisation, media access policy
   ai/                  Gemini client, rules, duplicates, service layer
-  management/commands/ seed_demo_data, escalate_stale_reports, notify_sla_risk, compute_hotspots
+  management/commands/ seed_demo_data, escalate_stale_reports, notify_sla_risk, compute_hotspots, escalate_safety
 templates/             one template set, no duplicated nav, no inline scripts
 static/                tokens.css, css/app.css, app.js, js-init.js, images
 docs/screenshots/      README screenshots

@@ -5366,3 +5366,71 @@ textarea:focus {
     width: 100%;
   }
 }
+
+.safety-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0;
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid #b3261e;
+  border-left: 6px solid #b3261e;
+  border-radius: var(--radius-sm);
+  background: #fdecea;
+  color: #7a1712;
+  font-size: 0.9rem;
+}
+
+.safety-banner a {
+  color: #7a1712;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.safety-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid #b3261e;
+  border-radius: 999px;
+  background: #b3261e;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.safety-notice {
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid #b3261e;
+  border-left: 6px solid #b3261e;
+  border-radius: var(--radius-sm);
+  background: #fdecea;
+  color: #7a1712;
+  font-size: 0.95rem;
+}
+
+.safety-staff-actions {
+  display: grid;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.safety-downgrade summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin-bottom: var(--sp-2);
+}
+
+.safety-downgrade form {
+  display: grid;
+  gap: var(--sp-2);
+}

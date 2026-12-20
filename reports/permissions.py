@@ -118,3 +118,10 @@ def is_staff_role(user):
     if not user.is_authenticated:
         return False
     return get_profile(user).role in ("admin", "officer", "superadmin")
+
+
+def can_handle_safety(user, report):
+    """Staff in scope may acknowledge or downgrade a safety-critical report."""
+    if not is_staff_role(user):
+        return False
+    return can_view_report(user, report)

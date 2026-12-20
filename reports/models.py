@@ -3,7 +3,7 @@ from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 
-from .constants import ROLES, STATES
+from .constants import ROLES, SAFETY_TYPES, STATES
 from .uploads import delete_stored_file
 
 
@@ -66,6 +66,18 @@ class Report(models.Model):
     resolved_at = models.DateTimeField(null=True, blank=True)
     sla_due = models.DateTimeField(null=True, blank=True)
     risk_notified_at = models.DateTimeField(null=True, blank=True)
+    safety_critical = models.BooleanField(default=False, db_index=True)
+    safety_type = models.CharField(max_length=24, choices=SAFETY_TYPES, blank=True)
+    safety_ack_at = models.DateTimeField(null=True, blank=True)
+    safety_ack_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="safety_ack_reports",
+    )
+    safety_escalated_at = models.DateTimeField(null=True, blank=True)
+    safety_escalated_again_at = models.DateTimeField(null=True, blank=True)
 
     department = models.CharField(max_length=80, blank=True)
     assigned_to = models.ForeignKey(
@@ -98,6 +110,7 @@ class Report(models.Model):
             models.Index(fields=["needs_review"]),
             models.Index(fields=["public_image_status"]),
             models.Index(fields=["risk_notified_at"]),
+            models.Index(fields=["safety_critical", "safety_ack_at"]),
         ]
         constraints = [
             models.CheckConstraint(
@@ -137,6 +150,8 @@ class Profile(models.Model):
     role = models.CharField(max_length=12, choices=ROLES, default="citizen")
     state = models.CharField(max_length=30, choices=STATES, blank=True)
     department = models.CharField(max_length=80, blank=True)
+    phone = models.CharField(max_length=20, blank=True)
+    sms_opt_in = models.BooleanField(default=False)
     points = models.PositiveIntegerField(default=0)
 
     def __str__(self):

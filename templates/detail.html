@@ -21,6 +21,7 @@
                         <div class="cluster">
                             <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
                             <span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }} priority</span>
+                            {% if safety_enabled and report.safety_critical %}<span class="safety-badge">Safety critical</span>{% endif %}
                             {% if latest_check.verdict == "suspicious" %}<span class="tag tag-warning">Unverified resolution</span>{% endif %}
                             {% if report.is_overdue %}<span class="tag" style="color:var(--danger);border-color:#dcb2ad">Past SLA target</span>{% endif %}
                             {% if report.needs_review %}<span class="tag">Needs staff review</span>{% endif %}
@@ -31,6 +32,14 @@
                         </p>
                     </div>
                 </header>
+
+                {% if safety_enabled and report.safety_critical and profile.role == "citizen" %}
+                    <div class="detail-section">
+                        <div class="safety-notice" role="alert">
+                            <strong>Safety warning:</strong> Please stay away from the danger. In an emergency call 112.
+                        </div>
+                    </div>
+                {% endif %}
 
                 {% if report.duplicate_of %}
                     <div class="detail-section">
@@ -252,6 +261,7 @@
                         <div><dt>Status</dt><dd>{{ report.get_status_display }}</dd></div>
                         <div><dt>Category</dt><dd>{{ report.get_category_display }}</dd></div>
                         <div><dt>Priority</dt><dd>{{ report.get_priority_display }}</dd></div>
+                        {% if safety_enabled and report.safety_critical %}<div><dt>Safety lane</dt><dd>{{ report.get_safety_type_display|default:"Safety critical" }}</dd></div>{% endif %}
                         <div><dt>Assigned officer</dt><dd>{{ report.assigned_to.username|default:"Not assigned" }}</dd></div>
                         <div><dt>State</dt><dd>{{ report.get_state_display|default:"Not recorded" }}</dd></div>
                     </dl>
@@ -296,10 +306,33 @@
                 </section>
             {% endif %}
 
-            {% if allowed_statuses or can_assign or can_change_status %}
+            {% if allowed_statuses or can_assign or can_change_status or can_handle_safety and report.safety_critical %}
                 <section class="panel">
                     <div class="panel-head"><h2>Staff actions</h2></div>
                     <div class="panel-body stack">
+                        {% if can_handle_safety and report.safety_critical %}
+                            <div class="safety-staff-actions">
+                                {% if report.safety_ack_at %}
+                                    <p class="small muted" style="margin:0">Acknowledged{% if report.safety_ack_by %} by {{ report.safety_ack_by.username }}{% endif %} at {{ report.safety_ack_at|date:"d M Y, H:i" }}.</p>
+                                {% else %}
+                                    <form method="post" action="{% url 'safety_ack' report.id %}" class="action-form">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.path }}">
+                                        <button class="btn-primary btn-sm" type="submit">I have seen this</button>
+                                    </form>
+                                {% endif %}
+                                <details class="safety-downgrade">
+                                    <summary>False alarm? Downgrade</summary>
+                                    <form method="post" action="{% url 'safety_downgrade' report.id %}" class="action-form">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="next" value="{{ request.path }}">
+                                        <label class="form-label" for="safetyDowngradeReason">Reason (required)</label>
+                                        <input class="form-control" id="safetyDowngradeReason" name="reason" maxlength="200" required placeholder="Why is this not a safety emergency?">
+                                        <button class="btn-secondary btn-sm" type="submit">Downgrade false alarm</button>
+                                    </form>
+                                </details>
+                            </div>
+                        {% endif %}
                         {% if allowed_statuses %}
                             <form method="post" action="{% url 'update_status' report.id %}" class="action-form" enctype="multipart/form-data" id="statusForm">
                                 {% csrf_token %}

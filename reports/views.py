@@ -21,7 +21,16 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from . import analyst as analyst_ai
-from . import copilot_routes, geocode, prediction, privacy_blur, public, resolution_verify, services
+from . import (
+    copilot_routes,
+    geocode,
+    prediction,
+    privacy_blur,
+    public,
+    resolution_verify,
+    safety,
+    services,
+)
 from . import notifications as notifier
 from . import permissions as perm
 from .ai import copilot as copilot_ai
@@ -446,6 +455,9 @@ def detail(request, pk):
             "allowed_statuses": transitions,
             "can_assign": perm.can_assign(request.user, report),
             "can_change_status": perm.can_change_status(request.user, report),
+            "can_handle_safety": feature_enabled("SAFETY_LANE")
+            and perm.can_handle_safety(request.user, report),
+            "safety_enabled": feature_enabled("SAFETY_LANE"),
             "has_voted": report.votes.filter(user=request.user).exists(),
         },
     )
@@ -532,6 +544,72 @@ def vote_report(request, pk):
 
 def notify_status_change(report):
     notifier.notify_status_change(report)
+
+
+@login_required
+@require_POST
+def safety_ack(request, pk):
+    report = get_object_or_404(Report, pk=pk)
+    if not feature_enabled("SAFETY_LANE"):
+        return HttpResponse(status=404)
+    if not perm.can_handle_safety(request.user, report):
+        return HttpResponseForbidden("You don't have permission to acknowledge this report.")
+    if exceeded(
+        f"safety_ack:{request.user.id}",
+        getattr(settings, "SAFETY_ACK_RATE_LIMIT", "60/hour"),
+    ):
+        messages.error(request, "You're sending too many acknowledgements. Try again later.")
+        return _redirect_after_action(request, report)
+    if not report.safety_critical:
+        messages.error(request, "This report is not flagged safety-critical.")
+        return _redirect_after_action(request, report)
+    with transaction.atomic():
+        locked = Report.objects.select_for_update().get(pk=report.pk)
+        if locked.safety_ack_at is None:
+            locked.safety_ack_at = timezone.now()
+            locked.safety_ack_by = request.user
+            locked.save(update_fields=["safety_ack_at", "safety_ack_by", "updated_at"])
+            messages.success(request, "Safety alert acknowledged.")
+        else:
+            messages.info(request, "This safety alert was already acknowledged.")
+    return _redirect_after_action(request, report)
+
+
+@login_required
+@require_POST
+def safety_downgrade(request, pk):
+    report = get_object_or_404(Report, pk=pk)
+    if not feature_enabled("SAFETY_LANE"):
+        return HttpResponse(status=404)
+    if not perm.can_handle_safety(request.user, report):
+        return HttpResponseForbidden("You don't have permission to downgrade this report.")
+    if exceeded(
+        f"safety_downgrade:{request.user.id}",
+        getattr(settings, "SAFETY_DOWNGRADE_RATE_LIMIT", "30/hour"),
+    ):
+        messages.error(request, "You're sending too many requests. Try again later.")
+        return _redirect_after_action(request, report)
+    reason = (request.POST.get("reason") or "").strip()[:200]
+    if not reason:
+        messages.error(request, "A reason is required to downgrade a safety-critical report.")
+        return _redirect_after_action(request, report)
+    with transaction.atomic():
+        locked = Report.objects.select_for_update().get(pk=report.pk)
+        if not locked.safety_critical:
+            messages.info(request, "This report is not flagged safety-critical.")
+            return _redirect_after_action(request, report)
+        old_status = locked.status
+        locked.safety_critical = False
+        locked.save(update_fields=["safety_critical", "updated_at"])
+        StatusEvent.objects.create(
+            report=locked,
+            old_status=old_status,
+            new_status=old_status,
+            actor=request.user,
+            note=f"Safety-critical downgraded: {reason}"[:255],
+        )
+    messages.success(request, "Safety-critical flag cleared and the reason was recorded.")
+    return _redirect_after_action(request, report)
 
 
 @login_required
@@ -698,6 +776,8 @@ def _apply_common_filters(qs, request):
             .alias(_latest_verdict=resolution_verify.latest_verdict_subquery())
             .filter(_latest_verdict="suspicious")
         )
+    if request.GET.get("safety") == "critical":
+        qs = qs.filter(safety_critical=True)
     return qs
 
 
@@ -709,6 +789,15 @@ def dashboard(request):
     qs = (
         _apply_common_filters(perm.staff_scope(profile), request)
     )
+    safety_enabled = feature_enabled("SAFETY_LANE")
+    safety_unacked_count = 0
+    if safety_enabled:
+        safety_unacked_count = (
+            perm.staff_scope(profile)
+            .filter(safety_critical=True, safety_ack_at__isnull=True)
+            .exclude(status__in=("resolved", "confirmed"))
+            .count()
+        )
     risk_enabled = feature_enabled("PREDICTION")
     risk_filter = risk_enabled and request.GET.get("risk") == "high"
     risk_tables = prediction.PredictionTables.load() if risk_enabled else None
@@ -779,6 +868,8 @@ def dashboard(request):
             "escalated_count": escalated_count,
             "risk_enabled": risk_enabled,
             "risk_filter": risk_filter,
+            "safety_enabled": safety_enabled,
+            "safety_unacked_count": safety_unacked_count,
             "needs_review_count": counts["review"],
             "overdue_count": counts["overdue"],
             "briefing": _daily_briefing(qs),
@@ -830,6 +921,7 @@ def civic_pulse(request):
             "statuses": Report.STATUS,
             "periods": public.PUBLIC_PERIODS.items(),
             "analyst_enabled": analyst_enabled,
+            "safety_enabled": feature_enabled("SAFETY_LANE"),
             "latest_briefing": latest_briefing,
         },
     )
@@ -997,6 +1089,8 @@ def manage_admins(request):
                     "role": role,
                     "state": form.cleaned_data.get("state", "") if role in ("admin", "officer") else "",
                     "department": form.cleaned_data.get("department", "") if role == "officer" else "",
+                    "phone": form.cleaned_data.get("phone", ""),
+                    "sms_opt_in": bool(form.cleaned_data.get("sms_opt_in")),
                 },
             )
         role_label = dict(CreateAdminForm.base_fields["role"].choices).get(role, role)
@@ -1030,6 +1124,8 @@ def edit_admin(request, user_id):
         form.fields["department"].initial = (
             target_profile.department if target_profile.role == "officer" else ""
         )
+        form.fields["phone"].initial = target_profile.phone
+        form.fields["sms_opt_in"].initial = target_profile.sms_opt_in
 
     if request.method == "POST" and form.is_valid():
         role = form.cleaned_data["role"]
@@ -1040,7 +1136,11 @@ def edit_admin(request, user_id):
             target_profile.role = role
             target_profile.state = form.cleaned_data.get("state", "") if role in ("admin", "officer") else ""
             target_profile.department = form.cleaned_data.get("department", "") if role == "officer" else ""
-            target_profile.save(update_fields=["role", "state", "department"])
+            target_profile.phone = form.cleaned_data.get("phone", "")
+            target_profile.sms_opt_in = bool(form.cleaned_data.get("sms_opt_in"))
+            target_profile.save(
+                update_fields=["role", "state", "department", "phone", "sms_opt_in"]
+            )
         role_label = dict(EditAdminForm.base_fields["role"].choices).get(role, role)
         messages.success(request, f"{target.username} updated as {role_label}.")
         return redirect("manage_admins")
@@ -1119,8 +1219,11 @@ def edit_report(request, pk):
             updated.blur_count = 0
         analysis = _run_analysis_and_apply(updated, *_read_upload(cleaned), exclude_pk=updated.pk)
         with transaction.atomic():
+            safety_changed = safety.apply_safety(updated, (analysis or {}).get("hazards", []))
             updated.save()
             services.record_analysis(updated, analysis)
+            if safety_changed:
+                safety.schedule_notify(updated.pk)
         if cleaned:
             # Replace thumbnail only after the new image is stored; remove
             # fresh files, not the previous image that was already deleted.

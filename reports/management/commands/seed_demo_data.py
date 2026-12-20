@@ -321,6 +321,7 @@ class Command(BaseCommand):
         Comment.objects.bulk_create(comments)
         Vote.objects.bulk_create(votes, ignore_conflicts=True)
         self._hero(citizens[0], sup)
+        self._safety_demo(citizens[0])
         self.stdout.write(self.style.SUCCESS(f"Seeded {n} reports + 3 heroes. Password: {DEMO_PASSWORD}"))
         self.stdout.write("  Super Admin : demo_superadmin / DemoPass123!")
         self.stdout.write("  State admins: demo_admin_<state> / DemoPass123!")
@@ -444,3 +445,34 @@ class Command(BaseCommand):
                 confidence=full.get("confidence", 0.0),
                 payload=full,
             )
+
+    def _safety_demo(self, citizen):
+        """Seeded safety-critical report for the Prompt 10 done-when check."""
+        now = timezone.now()
+        title = "nanga taar road par gira hai"
+        description = (
+            "Nanga taar road par gira hai near the crossing. The live wire is sparking "
+            "and pedestrians are at risk."
+        )
+        officer = User.objects.filter(username="demo_off_up").first()
+        report = Report.objects.create(
+            citizen=citizen,
+            title=title,
+            description=description,
+            category="road",
+            priority="critical",
+            priority_score=95,
+            priority_reasons=["Safety-critical hazard detected by rules"],
+            status="reported",
+            state="UP",
+            address="Hazratganj, Lucknow",
+            department="Roads & Infrastructure Dept.",
+            assigned_to=officer,
+            ai_source="rules",
+            sla_due=now + timedelta(hours=4),
+            safety_critical=True,
+            safety_type="exposed_wire",
+        )
+        StatusEvent.objects.create(
+            report=report, old_status="", new_status="reported", actor=citizen, note="submitted"
+        )

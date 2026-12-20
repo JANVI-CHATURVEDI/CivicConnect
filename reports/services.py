@@ -5,6 +5,7 @@ import logging
 from django.conf import settings
 from django.db import transaction
 
+from . import safety
 from .ai.service import analyze_report_full, content_hash
 from .lifecycle import sla_due_for
 from .models import AIAnalysis, StatusEvent
@@ -74,6 +75,7 @@ def persist_new_report(report, *, actor, analysis, note="Report submitted", awar
     from .roles import get_profile
 
     with transaction.atomic():
+        safety_changed = safety.apply_safety(report, (analysis or {}).get("hazards", []))
         report.save()
         record_analysis(report, analysis)
         StatusEvent.objects.create(
@@ -87,4 +89,6 @@ def persist_new_report(report, *, actor, analysis, note="Report submitted", awar
             profile = get_profile(actor)
             profile.points = (profile.points or 0) + 10
             profile.save(update_fields=["points"])
+        if safety_changed:
+            safety.schedule_notify(report.pk)
     return report

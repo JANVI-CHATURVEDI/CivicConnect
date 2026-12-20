@@ -85,12 +85,22 @@ def summary_metrics(qs):
         .filter(_latest_verdict="verified")
         .count()
     )
+    safety_resolved_within_sla = (
+        qs.filter(
+            safety_critical=True,
+            status__in=("resolved", "confirmed"),
+            resolved_at__isnull=False,
+            sla_due__isnull=False,
+            resolved_at__lte=F("sla_due"),
+        ).count()
+    )
     return {
         "total": total,
         "resolved": resolved,
         "resolved_share": round(100 * resolved / total) if total else None,
         "verified": verified,
         "verified_share": round(100 * verified / resolved) if resolved else None,
+        "safety_resolved_within_sla": safety_resolved_within_sla,
         "open": open_count,
         "overdue": overdue,
         "overdue_share": round(100 * overdue / open_count) if open_count else None,
@@ -283,7 +293,7 @@ def public_report_preview(report):
 
 
 def public_dashboard_payload(state="", category="", status="", period="90d"):
-    cache_key = f"civic-pulse:v2:{state}:{category}:{status}:{period}"
+    cache_key = f"civic-pulse:v3:{state}:{category}:{status}:{period}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached

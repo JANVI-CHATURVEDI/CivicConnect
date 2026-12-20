@@ -80,6 +80,12 @@
                                 {% for value, label in form.fields.role.choices %}<option value="{{ value }}" {% if form.role.value == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
                             </select>
                         </div>
+                        <div class="form-row" style="margin:0">
+                            <label class="form-label" for="{{ form.phone.id_for_label }}">Alert phone (optional)</label>
+                            <input class="form-control" type="tel" name="{{ form.phone.html_name }}" id="{{ form.phone.id_for_label }}" maxlength="20" value="{{ form.phone.value|default:'' }}">
+                            {% if form.phone.errors %}<div class="errorlist">{{ form.phone.errors }}</div>{% endif %}
+                        </div>
+                        <label class="checkbox-row"><input type="checkbox" name="{{ form.sms_opt_in.html_name }}" value="1" {% if form.sms_opt_in.value %}checked{% endif %}> Opt in to safety-critical SMS alerts</label>
                         <div id="scopeFields" class="stack" data-scope-fields>
                             <div class="form-row" style="margin:0">
                                 <label class="form-label" for="{{ form.state.id_for_label }}">State</label>

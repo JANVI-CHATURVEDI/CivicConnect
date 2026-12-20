@@ -2,11 +2,14 @@
 
 import logging
 
+import requests
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
 
-from .models import Notification
+from . import sms as sms_service
+from .constants import SAFETY_TYPES
+from .models import Notification, Profile
 from .tasks import enqueue
 
 log = logging.getLogger(__name__)
@@ -205,3 +208,174 @@ def notify_reopen_staff(report, actor=None):
     for user in targets.values():
         if user.email:
             enqueue(_send_staff_email, user.email, user.username, context)
+
+
+def _safety_alert_context(report):
+    labels = dict(SAFETY_TYPES)
+    label = labels.get(report.safety_type, "") or "Safety hazard"
+    return {
+        "id": report.id,
+        "type_label": label,
+        "url": f"{settings.SITE_URL}/reports/{report.id}/",
+    }
+
+
+def safety_alert_recipients(report):
+    """Assigned officer, or matching department officers in state, plus state admins."""
+    targets = {}
+    if report.assigned_to_id:
+        assigned = (
+            User.objects.filter(pk=report.assigned_to_id)
+            .only("id", "username", "email")
+            .first()
+        )
+        if assigned:
+            targets[assigned.id] = assigned
+    elif report.state:
+        officers = User.objects.filter(
+            profile__role="officer",
+            profile__state=report.state,
+        )
+        if report.department:
+            officers = officers.filter(profile__department=report.department)
+        for officer in officers.only("id", "username", "email"):
+            targets[officer.id] = officer
+    if report.state:
+        for admin_user in User.objects.filter(
+            profile__role="admin",
+            profile__state=report.state,
+        ).only("id", "username", "email"):
+            targets[admin_user.id] = admin_user
+    targets.pop(report.citizen_id, None)
+    return list(targets.values())
+
+
+def _send_safety_alert_email(email, username, context):
+    _safe_send_mail(
+        subject=f"Safety-critical report #{context['id']} needs acknowledgement",
+        message=(
+            f"Hi {username},\n\n"
+            f"Report #{context['id']} was flagged safety-critical "
+            f"({context['type_label']}) and needs immediate acknowledgement.\n\n"
+            f"Open it at {context['url']}\n\n"
+            'Open the report and press "I have seen this" to acknowledge.\n\n'
+            "CivicConnect"
+        ),
+        recipient_list=[email],
+    )
+
+
+def send_staff_telegram_alert(context):
+    """Short staff alert with no citizen data: report id, hazard type and link."""
+    chat_id = getattr(settings, "STAFF_ALERT_TELEGRAM_CHAT_ID", "")
+    token = getattr(settings, "TELEGRAM_BOT_TOKEN", "")
+    if not chat_id or not token:
+        return False
+    text = f"Safety-critical report #{context['id']} ({context['type_label']}): {context['url']}"
+    try:
+        response = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": text},
+            timeout=5,
+        )
+        return 200 <= int(getattr(response, "status_code", 0)) < 300
+    except Exception:
+        log.warning("Telegram staff alert failed for report #%s", context.get("id"))
+        return False
+
+
+def _send_safety_sms(recipients, context):
+    user_ids = [user.id for user in recipients if getattr(user, "id", None)]
+    if not user_ids:
+        return
+    profiles = (
+        Profile.objects.filter(
+            user_id__in=user_ids,
+            sms_opt_in=True,
+            role__in=("officer", "admin", "superadmin"),
+        )
+        .exclude(phone="")
+        .only("phone")
+    )
+    text = (
+        f"CivicConnect safety alert: report #{context['id']} "
+        f"({context['type_label']}) needs acknowledgement. {context['url']}"
+    )
+    for profile in profiles:
+        sms_service.send_sms(profile.phone, text)
+
+
+def notify_safety_critical(report):
+    """In-app + email alerts to the right staff, optional Telegram and SMS."""
+    recipients = safety_alert_recipients(report)
+    context = _safety_alert_context(report)
+    message = (
+        f"Safety-critical report #{report.id} ({context['type_label']}) needs acknowledgement."
+    )[:255]
+    if recipients:
+        Notification.objects.bulk_create(
+            [Notification(user=user, report=report, message=message) for user in recipients]
+        )
+        for user in recipients:
+            if user.email:
+                enqueue(
+                    _send_safety_alert_email,
+                    user.email,
+                    user.username,
+                    context,
+                )
+    send_staff_telegram_alert(context)
+    _send_safety_sms(recipients, context)
+
+
+def safety_escalation_recipients(report, stage):
+    targets = {}
+    if stage == 1 and report.state:
+        for admin_user in User.objects.filter(
+            profile__role="admin",
+            profile__state=report.state,
+        ).only("id", "username", "email"):
+            targets[admin_user.id] = admin_user
+    for superadmin in User.objects.filter(profile__role="superadmin").only(
+        "id", "username", "email"
+    ):
+        targets[superadmin.id] = superadmin
+    targets.pop(report.citizen_id, None)
+    return list(targets.values())
+
+
+def _send_safety_escalation_email(email, username, context):
+    _safe_send_mail(
+        subject=f"ESCALATED: safety-critical report #{context['id']} is still unacknowledged",
+        message=(
+            f"Hi {username},\n\n"
+            f"Report #{context['id']} ({context['type_label']}) is still unacknowledged "
+            f"after the safety time limit (escalation stage {context['stage']}).\n\n"
+            f"Open it at {context['url']}\n\nCivicConnect"
+        ),
+        recipient_list=[email],
+    )
+
+
+def notify_safety_escalation(report, stage):
+    """Escalate an unacknowledged safety report once per stage."""
+    recipients = safety_escalation_recipients(report, stage)
+    if not recipients:
+        return
+    context = _safety_alert_context(report)
+    context["stage"] = stage
+    message = (
+        f"ESCALATED: safety-critical report #{report.id} ({context['type_label']}) "
+        f"is still unacknowledged (stage {stage})."
+    )[:255]
+    Notification.objects.bulk_create(
+        [Notification(user=user, report=report, message=message) for user in recipients]
+    )
+    for user in recipients:
+        if user.email:
+            enqueue(
+                _send_safety_escalation_email,
+                user.email,
+                user.username,
+                context,
+            )

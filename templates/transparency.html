@@ -59,6 +59,13 @@
             <strong class="stat-value">{{ summary.overdue }}</strong>
             <span class="stat-detail">{% if summary.overdue_share is not None %}{{ summary.overdue_share }}% of open reports{% else %}No open reports{% endif %}</span>
         </div>
+        {% if safety_enabled %}
+        <div class="stat">
+            <span class="stat-label">Safety-critical resolved in SLA</span>
+            <strong class="stat-value">{{ summary.safety_resolved_within_sla }}</strong>
+            <span class="stat-detail">Count only; no locations shown</span>
+        </div>
+        {% endif %}
     </div>
 
     {% if analyst_enabled %}
