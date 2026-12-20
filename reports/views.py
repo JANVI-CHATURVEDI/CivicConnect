@@ -415,11 +415,11 @@ def connect_telegram(request):
     and shows the Telegram start URL. POST-only with CSRF protection.
     """
     from django.contrib import messages
-    from django.http import JsonResponse, HttpResponse
+    from django.http import JsonResponse
     from django.shortcuts import redirect
     from django.utils import timezone
 
-    from reports.channels.models import ChannelLink, ChannelLinkCode
+    from reports.channels.models import ChannelLinkCode
 
     # Rate limiting: 5 per hour per user
     rate_key = f"telegram:connect_code:{request.user.id}"

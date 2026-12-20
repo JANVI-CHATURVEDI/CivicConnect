@@ -14,6 +14,12 @@ log = logging.getLogger(__name__)
 
 
 def analyze_for_report(report, image_bytes=None, image_mime_type=None, exclude_pk=None):
+    """Run AI triage on a report and return an analysis dict.
+
+    Delegates to :func:`analyze_report_full` with the report's fields.
+    The result includes suggested priority, department, action brief,
+    flag reason, duplicate hints, and SLA due date.
+    """
     return analyze_report_full(
         title=report.title,
         description=report.description,

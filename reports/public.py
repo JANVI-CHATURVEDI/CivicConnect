@@ -57,6 +57,11 @@ def _duration_expression():
 
 
 def summary_metrics(qs):
+    """Return public-safe summary metrics for the given queryset.
+
+    Includes total, resolved share, verified share, safety resolved within SLA,
+    open/overdue counts, and median/avg resolution hours.
+    """
     total = qs.count()
     resolved = qs.filter(status__in=("resolved", "confirmed")).count()
     now = timezone.now()
@@ -211,6 +216,7 @@ def trend_series(qs, period="90d"):
 
 
 def category_breakdown(qs):
+    """Return category breakdown counts and shares for the given queryset."""
     rows = qs.values("category").annotate(count=Count("id")).order_by("-count")
     labels = dict(Report.CATEGORIES)
     total = sum(row["count"] for row in rows)
@@ -226,6 +232,7 @@ def category_breakdown(qs):
 
 
 def status_breakdown(qs):
+    """Return status breakdown counts and shares for the given queryset."""
     rows = qs.values("status").annotate(count=Count("id")).order_by("status")
     labels = dict(Report.STATUS)
     total = sum(row["count"] for row in rows)

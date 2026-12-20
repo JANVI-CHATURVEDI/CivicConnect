@@ -115,6 +115,7 @@ def staff_scope(profile):
 
 
 def is_staff_role(user):
+    """Return True if the user has a staff role (admin, officer, or superadmin)."""
     if not user.is_authenticated:
         return False
     return get_profile(user).role in ("admin", "officer", "superadmin")
@@ -147,6 +148,7 @@ def cluster_scope(profile):
 
 
 def can_view_cluster(user, cluster):
+    """Return True if the user has staff scope access to the given cluster."""
     if not is_staff_role(user):
         return False
     if cluster is None:

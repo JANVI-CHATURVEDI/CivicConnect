@@ -36,11 +36,13 @@ class InvalidTransition(ValueError):
 
 
 def sla_due_for(priority, base=None):
+    """Return the SLA due datetime for a given priority, relative to *base*."""
     base = base or timezone.now()
     return base + timedelta(hours=SLA_HOURS.get(priority, 120))
 
 
 def allowed_transitions(report, user, profile):
+    """Return the set of status transitions allowed for *user* with *profile* on *report*."""
     if not user or not user.is_authenticated:
         return set()
     if report.citizen_id == user.id:

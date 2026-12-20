@@ -251,7 +251,11 @@
                             <td><input type="checkbox" name="ids" value="{{ report.id }}" class="rowcheck" aria-label="Select report {{ report.id }}"></td>
                             <td class="cell-issue">
                                 <div class="issue-cell">
-                                    {% if report.image_thumb %}<img class="row-thumb" src="{{ report.image_thumb.url }}" alt="" loading="lazy">{% elif report.image %}<img class="row-thumb" src="{{ report.image.url }}" alt="" loading="lazy">{% endif %}
+                                    {% if report.public_image_status == "ready" and report.public_image %}
+                                                <img class="row-thumb" src="{{ report.public_image.url }}" alt="Blurred photo for report #{{ report.id }}" loading="lazy">
+                                            {% else %}
+                                                <span class="category-icon {{ report.get_category_display|lower }}"></span>
+                                            {% endif %}
                                     <div class="issue-copy">
                                         <a class="issue-link" href="{% url 'detail' report.id %}">#{{ report.id }} · {{ report.title|truncatechars:58 }}</a>
                                         <span class="small muted">{{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:36 }}{% endif %}</span>

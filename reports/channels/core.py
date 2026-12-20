@@ -231,11 +231,35 @@ def handle_incoming(
     if state == "awaiting_location":
         return _handle_awaiting_location(session, text, location)
 
+    if state == "awaiting_location":
+        # Location received after photo+caption; store and show summary
+        return _handle_awaiting_location(session, location)
+
     if state == "summary":
         return _handle_summary(session, callback_data)
 
     # Fallback
     return ["I didn't understand that. Type /help for available commands."]
+
+
+def _handle_awaiting_location(session: ChannelSession, location: Optional[Dict[str, float]]) -> List[str]:
+    """Handle input when waiting for location after photo+caption."""
+    return _handle_location_received(session, location)
+
+
+def _handle_summary(
+    session: ChannelSession, callback_data: Optional[str]
+) -> List[str]:
+    """Handle summary state — button presses (Confirm, Change category, Cancel)."""
+    if callback_data == "confirm":
+        return _handle_confirm(session)
+    elif callback_data == "change_category":
+        return _handle_change_category(session)
+    elif callback_data == "cancel":
+        return _handle_cancel(session)
+    else:
+        # Unknown button, redisplay summary
+        return _re_display_summary(session)
 
 
 # ── Command handlers ───────────────────────────────────────────────────────
