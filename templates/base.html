@@ -37,6 +37,7 @@
             {% if user.is_authenticated %}
                 <a href="{% url 'new' %}" {% if request.resolver_match.url_name == 'new' %}aria-current="page"{% endif %}>Report an issue</a>
                 <a href="{% url 'mine' %}" {% if request.resolver_match.url_name == 'mine' %}aria-current="page"{% endif %}>My reports</a>
+                <a href="{% url 'profile' %}" {% if request.resolver_match.url_name == 'profile' %}aria-current="page"{% endif %}>Profile</a>
                 {% if user_profile.role != 'citizen' %}
                     <a href="{% url 'dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Operations</a>
                 {% endif %}

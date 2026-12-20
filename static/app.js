@@ -2119,3 +2119,339 @@
     }
   );
 })();
+
+(function () {
+  var endpoint = "/api/translate/";
+  var NOTICE = "Translation not available right now.";
+
+  function csrfToken() {
+    var input = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (input && input.value) return input.value;
+    var match = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+
+  function postTranslate(payload) {
+    var body = new URLSearchParams();
+    Object.keys(payload).forEach(function (key) {
+      if (payload[key] !== undefined && payload[key] !== null) {
+        body.set(key, String(payload[key]));
+      }
+    });
+    var token = csrfToken();
+    if (token) body.set("csrfmiddlewaretoken", token);
+    return fetch(endpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+        "X-CSRFToken": token
+      },
+      body: body.toString()
+    }).then(function (response) {
+      return response
+        .json()
+        .catch(function () {
+          return { success: false };
+        })
+        .then(function (data) {
+          return { ok: response.ok, data: data || {} };
+        });
+    });
+  }
+
+  function showNotice(controls, message) {
+    if (!controls) return;
+    var label = controls.querySelector("[data-translation-label]");
+    var toggle = controls.querySelector("[data-translation-toggle]");
+    var notice = controls.querySelector("[data-translation-notice]");
+    controls.hidden = false;
+    if (label) label.hidden = true;
+    if (toggle) {
+      toggle.hidden = true;
+      toggle.setAttribute("aria-pressed", "false");
+    }
+    if (notice) {
+      notice.hidden = false;
+      notice.textContent = message || NOTICE;
+    }
+  }
+
+  function bindCommentToggle(scope, controls, body, sourceLabel, originalText, translatedText) {
+    var label = controls.querySelector("[data-translation-label]");
+    var toggle = controls.querySelector("[data-translation-toggle]");
+    var notice = controls.querySelector("[data-translation-notice]");
+    var showingTranslated = true;
+    controls.hidden = false;
+    if (notice) notice.hidden = true;
+    if (label) {
+      label.hidden = false;
+      label.textContent = "Translated from " + sourceLabel;
+    }
+    if (toggle) {
+      toggle.hidden = false;
+      toggle.textContent = "Show original";
+      toggle.setAttribute("aria-pressed", "true");
+    }
+    body.textContent = translatedText;
+    if (toggle && !toggle.getAttribute("data-translation-bound")) {
+      toggle.setAttribute("data-translation-bound", "1");
+      toggle.addEventListener("click", function () {
+        if (showingTranslated) {
+          body.textContent = originalText;
+          showingTranslated = false;
+          toggle.textContent = "Show translation";
+          toggle.setAttribute("aria-pressed", "false");
+          if (label) label.textContent = "Showing original";
+        } else {
+          body.textContent = translatedText;
+          showingTranslated = true;
+          toggle.textContent = "Show original";
+          toggle.setAttribute("aria-pressed", "true");
+          if (label) label.textContent = "Translated from " + sourceLabel;
+        }
+      });
+    }
+  }
+
+  function translateComment(scope, button) {
+    var controls = scope.querySelector('[data-translation-controls="comment"]');
+    var body = scope.querySelector('[data-translate-field="body"]');
+    if (!controls || !body) return;
+    var sourceLabel = scope.getAttribute("data-source-label") || "";
+    var originalNode = scope.querySelector("[data-original-body]");
+    var originalText = originalNode ? originalNode.textContent : body.textContent;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Translating\u2026";
+    }
+    postTranslate({ comment_id: scope.getAttribute("data-comment-id") })
+      .then(function (result) {
+        var data = result.data || {};
+        if (!result.ok || data.success === false) {
+          showNotice(controls, NOTICE);
+          return;
+        }
+        if (data.translated && data.text) {
+          bindCommentToggle(
+            scope,
+            controls,
+            body,
+            data.source_label || sourceLabel,
+            data.original || originalText,
+            data.text
+          );
+          var wrap = button ? button.closest(".comment-translate") : null;
+          if (wrap) wrap.hidden = true;
+          else if (button) button.hidden = true;
+        } else {
+          showNotice(controls, data.notice || NOTICE);
+        }
+      })
+      .catch(function () {
+        showNotice(controls, NOTICE);
+      })
+      .finally(function () {
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Translate";
+        }
+      });
+  }
+
+  function bindReportToggle(scope, controls, data) {
+    var titleNode = scope.querySelector('[data-translate-field="title"]');
+    var descNode = scope.querySelector('[data-translate-field="description"]');
+    var label = controls.querySelector("[data-translation-label]");
+    var toggle = controls.querySelector("[data-translation-toggle]");
+    var notice = controls.querySelector("[data-translation-notice]");
+    var fields = data.fields || {};
+    var originalTitle = titleNode ? titleNode.textContent : "";
+    var originalDescription = descNode ? descNode.textContent : "";
+    var translatedTitle = fields.title && fields.title.translated ? fields.title.text : null;
+    var translatedDescription =
+      fields.description && fields.description.translated ? fields.description.text : null;
+    var sourceLabel = data.source_label || scope.getAttribute("data-source-label") || "";
+    var showingTranslated = true;
+    controls.hidden = false;
+    if (notice) notice.hidden = true;
+    if (label) {
+      label.hidden = false;
+      label.textContent = "Translated from " + sourceLabel;
+    }
+    if (toggle) {
+      toggle.hidden = false;
+      toggle.textContent = "Show original";
+      toggle.setAttribute("aria-pressed", "true");
+    }
+    if (titleNode && translatedTitle !== null) titleNode.textContent = translatedTitle;
+    if (descNode && translatedDescription !== null) {
+      descNode.textContent = translatedDescription;
+    }
+    if (toggle && !toggle.getAttribute("data-translation-bound")) {
+      toggle.setAttribute("data-translation-bound", "1");
+      toggle.addEventListener("click", function () {
+        if (showingTranslated) {
+          if (titleNode) titleNode.textContent = originalTitle;
+          if (descNode) descNode.textContent = originalDescription;
+          showingTranslated = false;
+          toggle.textContent = "Show translation";
+          toggle.setAttribute("aria-pressed", "false");
+          if (label) label.textContent = "Showing original";
+        } else {
+          if (titleNode && translatedTitle !== null) titleNode.textContent = translatedTitle;
+          if (descNode && translatedDescription !== null) {
+            descNode.textContent = translatedDescription;
+          }
+          showingTranslated = true;
+          toggle.textContent = "Show original";
+          toggle.setAttribute("aria-pressed", "true");
+          if (label) label.textContent = "Translated from " + sourceLabel;
+        }
+      });
+    }
+  }
+
+  function translateReport(scope) {
+    var controls = scope.querySelector('[data-translation-controls="report"]');
+    if (!controls) return;
+    postTranslate({ report_id: scope.getAttribute("data-report-id") })
+      .then(function (result) {
+        var data = result.data || {};
+        if (!result.ok || data.success === false) {
+          showNotice(controls, NOTICE);
+          return;
+        }
+        if (data.translated) {
+          bindReportToggle(scope, controls, data);
+        } else {
+          showNotice(controls, data.notice || NOTICE);
+        }
+      })
+      .catch(function () {
+        showNotice(controls, NOTICE);
+      });
+  }
+
+  var reportScope = document.querySelector('[data-translation-scope="report"]');
+  if (reportScope && reportScope.getAttribute("data-auto-translate") === "1") {
+    translateReport(reportScope);
+  }
+
+  Array.prototype.forEach.call(
+    document.querySelectorAll('[data-translation-scope="comment"]'),
+    function (scope) {
+      var controls = scope.querySelector('[data-translation-controls="comment"]');
+      var body = scope.querySelector('[data-translate-field="body"]');
+      var sourceLabel = scope.getAttribute("data-source-label") || "";
+      if (scope.getAttribute("data-translated") === "1" && controls && body) {
+        var originalNode = scope.querySelector("[data-original-body]");
+        var originalText = originalNode ? originalNode.textContent : body.textContent;
+        bindCommentToggle(scope, controls, body, sourceLabel, originalText, body.textContent);
+      } else if (scope.getAttribute("data-auto-translate") === "1") {
+        translateComment(scope, null);
+      }
+      var button = scope.querySelector("[data-translate-comment]");
+      if (button) {
+        button.addEventListener("click", function () {
+          translateComment(scope, button);
+        });
+      }
+    }
+  );
+
+  var previewBtn = document.getElementById("previewTranslationBtn");
+  var previewBox = document.getElementById("translationPreview");
+  var previewText = document.getElementById("translationPreviewText");
+  var previewNotice = document.getElementById("translationPreviewNotice");
+  var commentText = document.getElementById("commentText");
+  var translateCheck = document.getElementById("translateComment");
+  var internalOnlyCheck = document.getElementById("internalOnly");
+  var replyTranslationOptions = document.getElementById("replyTranslationOptions");
+
+  function hidePreview() {
+    if (previewBox) previewBox.hidden = true;
+  }
+
+  if (internalOnlyCheck) {
+    internalOnlyCheck.addEventListener("change", function () {
+      var internal = internalOnlyCheck.checked;
+      if (replyTranslationOptions) replyTranslationOptions.hidden = internal;
+      if (internal && translateCheck) translateCheck.checked = false;
+      hidePreview();
+    });
+  }
+
+  if (previewBtn) {
+    if (commentText) commentText.addEventListener("input", hidePreview);
+    if (translateCheck) translateCheck.addEventListener("change", hidePreview);
+    previewBtn.addEventListener("click", function () {
+      var text = commentText ? commentText.value.trim() : "";
+      if (!text) {
+        if (commentText) commentText.focus();
+        hidePreview();
+        return;
+      }
+      var url = previewBtn.getAttribute("data-url") || endpoint;
+      var body = new URLSearchParams();
+      body.set("action", "preview");
+      body.set("text", text);
+      if (internalOnlyCheck && internalOnlyCheck.checked) {
+        body.set("internal_only", "1");
+      }
+      var token = csrfToken();
+      if (token) body.set("csrfmiddlewaretoken", token);
+      previewBtn.disabled = true;
+      previewBtn.textContent = "Translating\u2026";
+      fetch(url, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+          "X-Requested-With": "XMLHttpRequest",
+          "X-CSRFToken": token
+        },
+        body: body.toString()
+      })
+        .then(function (response) {
+          return response
+            .json()
+            .catch(function () {
+              return { success: false };
+            })
+            .then(function (data) {
+              return { ok: response.ok, data: data || {} };
+            });
+        })
+        .then(function (result) {
+          if (!previewBox || !previewText || !previewNotice) return;
+          var data = result.data || {};
+          previewBox.hidden = false;
+          previewText.textContent = data.text || text;
+          if (!result.ok || data.success === false) {
+            previewNotice.hidden = false;
+            previewNotice.textContent = NOTICE;
+          } else if (data.fallback || data.notice) {
+            previewNotice.hidden = false;
+            previewNotice.textContent = data.notice || NOTICE;
+          } else {
+            previewNotice.hidden = true;
+          }
+        })
+        .catch(function () {
+          if (!previewBox || !previewText || !previewNotice) return;
+          previewBox.hidden = false;
+          previewText.textContent = text;
+          previewNotice.hidden = false;
+          previewNotice.textContent = NOTICE;
+        })
+        .finally(function () {
+          previewBtn.disabled = false;
+          previewBtn.textContent = "Preview translation";
+        });
+    });
+  }
+})();

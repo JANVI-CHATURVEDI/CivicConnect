@@ -1,4 +1,5 @@
 import csv
+import json
 import logging
 from datetime import timedelta
 
@@ -35,10 +36,11 @@ from . import notifications as notifier
 from . import permissions as perm
 from .ai import copilot as copilot_ai
 from .ai import quick_draft as quick_draft_ai
+from .ai import translate as translate_ai
 from .ai.flags import feature_enabled
 from .ai.service import content_hash
 from .constants import STATES
-from .forms import CreateAdminForm, EditAdminForm, ReportForm, SignupForm
+from .forms import CreateAdminForm, EditAdminForm, ProfileForm, ReportForm, SignupForm
 from .lifecycle import InvalidTransition, allowed_transitions, sla_due_for, transition_report
 from .models import (
     AIAnalysis,
@@ -391,6 +393,17 @@ def assign_reason(report):
 
 
 @login_required
+def profile(request):
+    user_profile = get_profile(request.user)
+    form = ProfileForm(request.POST or None, instance=user_profile)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Preferred language updated.")
+        return redirect("profile")
+    return render(request, "profile.html", {"form": form, "profile": user_profile})
+
+
+@login_required
 def detail(request, pk):
     report = get_object_or_404(
         Report.objects.select_related("citizen", "assigned_to").prefetch_related(
@@ -401,6 +414,10 @@ def detail(request, pk):
     if not perm.can_view_report(request.user, report):
         messages.error(request, "You don't have access to that report.")
         return redirect("mine")
+    return render(request, "detail.html", _detail_context(request, report))
+
+
+def _detail_context(request, report):
     profile = get_profile(request.user)
     prediction_enabled = feature_enabled("PREDICTION")
     repair_estimate = prediction.eta_days(report) if prediction_enabled else None
@@ -409,14 +426,47 @@ def detail(request, pk):
         {"code": code, "label": status_labels.get(code, code.replace("_", " ").title())}
         for code in sorted(allowed_transitions(report, request.user, profile))
     ]
-    comments = report.comments.select_related("user").order_by("created_at")
-    if not perm.is_staff_role(request.user):
-        comments = comments.filter(internal_only=False)
-    latest_check = None
-    if perm.is_staff_role(request.user):
-        latest_check = (
-            report.resolution_checks.order_by("-created_at", "-id").first()
+    translation_enabled = feature_enabled("TRANSLATION")
+    is_staff = perm.is_staff_role(request.user)
+    viewer_language = translate_ai.preferred_language(profile)
+    report_language = translate_ai.report_language(report)
+    comments_qs = report.comments.select_related("user", "user__profile").order_by("created_at")
+    if not is_staff:
+        comments_qs = comments_qs.filter(internal_only=False)
+    comments = list(comments_qs)
+    for comment in comments:
+        comment.detected_lang = translate_ai.detect_language(comment.original_text)
+        comment.source_lang_label = translate_ai.language_name(comment.detected_lang)
+        comment.auto_translate = bool(
+            translation_enabled
+            and is_staff
+            and comment.detected_lang != viewer_language
         )
+        comment.show_stored_translation = bool(
+            translation_enabled
+            and not is_staff
+            and comment.body_translated
+            and comment.body_translated_lang == viewer_language
+            and comment.body_translated != comment.original_text
+        )
+        author_profile = getattr(comment.user, "profile", None)
+        author_is_staff = bool(
+            author_profile and getattr(author_profile, "role", "citizen") != "citizen"
+        )
+        comment.show_translate_button = bool(
+            translation_enabled
+            and not is_staff
+            and not comment.internal_only
+            and author_is_staff
+            and not comment.show_stored_translation
+            and comment.detected_lang != viewer_language
+        )
+    staff_translate_report = bool(
+        translation_enabled and is_staff and report_language != viewer_language
+    )
+    latest_check = None
+    if is_staff:
+        latest_check = report.resolution_checks.order_by("-created_at", "-id").first()
     officers = User.objects.none()
     assign_note = None
     if perm.can_assign(request.user, report):
@@ -435,32 +485,36 @@ def detail(request, pk):
                 )
         if not officers.exists():
             assign_note = assign_reason(report)
-    return render(
-        request,
-        "detail.html",
-        {
-            "report": report,
-            "analysis": report.analyses.order_by("-created_at").first(),
-            "latest_check": latest_check,
-            "resolution_verify_enabled": resolution_verify.feature_enabled(
-                "RESOLUTION_VERIFY"
-            ),
-            "copilot_enabled": feature_enabled("COPILOT"),
-            "prediction_enabled": prediction_enabled,
-            "repair_estimate": repair_estimate,
-            "comments": comments,
-            "profile": profile,
-            "officers": officers,
-            "assign_note": assign_note,
-            "allowed_statuses": transitions,
-            "can_assign": perm.can_assign(request.user, report),
-            "can_change_status": perm.can_change_status(request.user, report),
-            "can_handle_safety": feature_enabled("SAFETY_LANE")
-            and perm.can_handle_safety(request.user, report),
-            "safety_enabled": feature_enabled("SAFETY_LANE"),
-            "has_voted": report.votes.filter(user=request.user).exists(),
-        },
-    )
+    return {
+        "report": report,
+        "analysis": report.analyses.order_by("-created_at").first(),
+        "latest_check": latest_check,
+        "resolution_verify_enabled": resolution_verify.feature_enabled(
+            "RESOLUTION_VERIFY"
+        ),
+        "copilot_enabled": feature_enabled("COPILOT"),
+        "prediction_enabled": prediction_enabled,
+        "repair_estimate": repair_estimate,
+        "comments": comments,
+        "profile": profile,
+        "officers": officers,
+        "assign_note": assign_note,
+        "allowed_statuses": transitions,
+        "can_assign": perm.can_assign(request.user, report),
+        "can_change_status": perm.can_change_status(request.user, report),
+        "can_handle_safety": feature_enabled("SAFETY_LANE")
+        and perm.can_handle_safety(request.user, report),
+        "safety_enabled": feature_enabled("SAFETY_LANE"),
+        "has_voted": report.votes.filter(user=request.user).exists(),
+        "translation_enabled": translation_enabled,
+        "viewer_language": viewer_language,
+        "report_language": report_language,
+        "report_language_label": translate_ai.language_name(report_language),
+        "citizen_language_label": translate_ai.language_name(
+            translate_ai.preferred_language(report.citizen)
+        ),
+        "staff_translate_report": staff_translate_report,
+    }
 
 
 @login_required
@@ -502,7 +556,9 @@ def add_comment(request, pk):
     if not perm.can_comment(request.user, report):
         messages.error(request, "You can't comment on that report.")
         return redirect("mine")
-    if exceeded(
+    action = (request.POST.get("action") or "").strip()
+    preview_requested = action == "preview"
+    if not preview_requested and exceeded(
         f"comment:{request.user.id}",
         getattr(settings, "COMMENT_RATE_LIMIT", "20/hour"),
     ):
@@ -510,16 +566,343 @@ def add_comment(request, pk):
         return redirect("detail", pk=pk)
     text = (request.POST.get("text") or "").strip()
     if not text:
+        if preview_requested and _wants_json(request):
+            return JsonResponse(
+                {"success": False, "error": "Write a comment before previewing."}, status=400
+            )
         messages.error(request, "Write a comment before posting.")
         return redirect("detail", pk=pk)
     if len(text) > 2000:
+        if preview_requested and _wants_json(request):
+            return JsonResponse(
+                {"success": False, "error": "Comments are limited to 2,000 characters."},
+                status=400,
+            )
         messages.error(request, "Comments are limited to 2,000 characters.")
         return redirect("detail", pk=pk)
+    if preview_requested:
+        if not perm.is_staff_role(request.user) or not feature_enabled("TRANSLATION"):
+            if _wants_json(request):
+                return JsonResponse(
+                    {"success": False, "error": "Translation is not available."}, status=404
+                )
+            messages.error(request, "Translation is not available.")
+            return redirect("detail", pk=pk)
+        if exceeded(
+            f"translate:{request.user.id}",
+            getattr(settings, "TRANSLATION_RATE_LIMIT", "60/hour"),
+        ):
+            if _wants_json(request):
+                return JsonResponse(
+                    {"success": False, "error": "Too many translation requests. Try again later."},
+                    status=429,
+                )
+            messages.error(request, "Too many translation requests. Try again later.")
+            return redirect("detail", pk=pk)
+        if request.POST.get("internal_only") == "1":
+            source = translate_ai.detect_language(text)
+            target = translate_ai.preferred_language(report.citizen)
+            preview = {
+                "success": True,
+                "original": text,
+                "text": text,
+                "translated": False,
+                "fallback": False,
+                "already_target": source == target,
+                "notice": "",
+                "source_lang": source,
+                "source_label": translate_ai.language_name(source),
+                "detected_lang": source,
+                "target_lang": target,
+                "target_label": translate_ai.language_name(target),
+                "source": "original",
+            }
+        else:
+            preview = _comment_translation_preview(report, text)
+        if _wants_json(request):
+            return JsonResponse(preview)
+        context = _detail_context(request, report)
+        context.update(
+            {
+                "translation_preview": preview,
+                "preview_text": text,
+                "preview_translate_checked": True,
+            }
+        )
+        return render(request, "detail.html", context)
     internal = request.POST.get("internal_only") == "1" and perm.is_staff_role(request.user)
-    Comment.objects.create(report=report, user=request.user, text=text, internal_only=internal)
+    comment_fields = {
+        "report": report,
+        "user": request.user,
+        "text": text,
+        "internal_only": internal,
+    }
+    translate_reply = (
+        request.POST.get("translate_comment") == "1"
+        and perm.is_staff_role(request.user)
+        and feature_enabled("TRANSLATION")
+        and not internal
+    )
+    if translate_reply:
+        preview = _comment_translation_preview(report, text)
+        comment_fields["body_original"] = text
+        comment_fields["body_translated"] = preview.get("text") or text
+        if preview.get("translated"):
+            comment_fields["body_translated_lang"] = preview.get("target_lang") or ""
+        if preview.get("fallback") or preview.get("notice"):
+            messages.info(
+                request, preview.get("notice") or translate_ai.NOT_AVAILABLE_NOTICE
+            )
+    Comment.objects.create(**comment_fields)
     _mark_copilot_draft_used(request, report)
     messages.success(request, "Comment posted.")
     return redirect("detail", pk=pk)
+
+
+def _safe_translate(text, target_lang, source_lang=None):
+    original = str(text or "")
+    try:
+        return translate_ai.translate(
+            original, target_lang, source_lang=source_lang
+        )
+    except Exception:
+        log.warning("Translation failed; returning original text")
+        return {
+            "text": original,
+            "original": original,
+            "detected_lang": translate_ai.detect_language(original),
+            "source_lang": translate_ai.detect_language(original),
+            "target_lang": target_lang,
+            "translated": False,
+            "already_target": False,
+            "cached": False,
+            "source": "fallback",
+            "fallback": True,
+            "notice": translate_ai.NOT_AVAILABLE_NOTICE,
+        }
+
+
+def _comment_translation_preview(report, text):
+    target = translate_ai.preferred_language(report.citizen)
+    source = translate_ai.detect_language(text)
+    result = _safe_translate(text, target, source_lang=source)
+    return {
+        "success": True,
+        "original": str(text or ""),
+        "text": result.get("text") or str(text or ""),
+        "translated": bool(result.get("translated")),
+        "fallback": bool(result.get("fallback")),
+        "already_target": bool(result.get("already_target")),
+        "notice": result.get("notice") or "",
+        "source_lang": result.get("source_lang") or source,
+        "source_label": translate_ai.language_name(result.get("source_lang") or source),
+        "detected_lang": result.get("detected_lang") or source,
+        "target_lang": target,
+        "target_label": translate_ai.language_name(target),
+        "source": result.get("source") or "original",
+    }
+
+
+def _translation_field_payload(original, result, fallback_lang):
+    return {
+        "original": str(original or ""),
+        "text": result.get("text") if result.get("text") is not None else str(original or ""),
+        "translated": bool(result.get("translated")),
+        "fallback": bool(result.get("fallback")),
+        "already_target": bool(result.get("already_target")),
+        "notice": result.get("notice") or "",
+        "source_lang": result.get("source_lang") or fallback_lang,
+        "target_lang": result.get("target_lang") or "",
+        "detected_lang": result.get("detected_lang") or fallback_lang,
+        "source": result.get("source") or "original",
+    }
+
+
+def _wants_json(request):
+    accept = (request.headers.get("Accept") or "").lower()
+    return (
+        "application/json" in accept
+        or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+        or request.POST.get("format") == "json"
+    )
+
+
+def _translation_request_data(request):
+    if request.content_type == "application/json":
+        try:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+        except (UnicodeDecodeError, ValueError, TypeError):
+            return None
+        return data if isinstance(data, dict) else None
+    return {
+        key: value
+        for key, value in request.POST.items()
+        if key not in ("csrfmiddlewaretoken",)
+    }
+
+
+def _positive_int(value):
+    if isinstance(value, bool):
+        return None
+    try:
+        number = int(str(value).strip())
+    except (TypeError, ValueError):
+        return None
+    return number if number > 0 else None
+
+
+def _translation_error(message, status=400):
+    return JsonResponse({"success": False, "error": message}, status=status)
+
+
+@login_required
+@require_POST
+def translate_api(request):
+    """Translate a report or comment for the signed-in viewer by object reference."""
+    if not feature_enabled("TRANSLATION"):
+        return _translation_error("Translation is not available.", status=404)
+    data = _translation_request_data(request)
+    if data is None:
+        return _translation_error("Send JSON with report_id or comment_id.")
+    keys = {str(key) for key in data if str(key) != "csrfmiddlewaretoken"}
+    if "text" in keys or not keys.issubset({"report_id", "comment_id"}):
+        return _translation_error(
+            "Only report_id or comment_id object references are accepted."
+        )
+    has_report = "report_id" in keys and str(data.get("report_id", "")).strip() != ""
+    has_comment = "comment_id" in keys and str(data.get("comment_id", "")).strip() != ""
+    if has_report == has_comment:
+        return _translation_error("Provide exactly one of report_id or comment_id.")
+    if has_report:
+        object_id = _positive_int(data.get("report_id"))
+        if object_id is None:
+            return _translation_error("Provide a valid report_id.")
+    else:
+        object_id = _positive_int(data.get("comment_id"))
+        if object_id is None:
+            return _translation_error("Provide a valid comment_id.")
+    profile = get_profile(request.user)
+    is_staff = perm.is_staff_role(request.user)
+    target_lang = translate_ai.preferred_language(profile)
+    if has_report:
+        report = (
+            Report.objects.select_related("citizen", "assigned_to")
+            .filter(pk=object_id)
+            .first()
+        )
+        if report is None:
+            return _translation_error("Report not found.", status=404)
+        if not perm.can_view_report(request.user, report):
+            if not is_staff:
+                return _translation_error("You don't have access to that report.", status=403)
+            return _translation_error("Report not found.", status=404)
+        if exceeded(
+            f"translate:{request.user.id}",
+            getattr(settings, "TRANSLATION_RATE_LIMIT", "60/hour"),
+        ):
+            return _translation_error(
+                "Too many translation requests. Try again later.", status=429
+            )
+        source_lang = translate_ai.report_language(report)
+        title_result = _safe_translate(
+            report.title, target_lang, source_lang=source_lang
+        )
+        description_result = _safe_translate(
+            report.description, target_lang, source_lang=source_lang
+        )
+        title_payload = _translation_field_payload(
+            report.title, title_result, source_lang
+        )
+        description_payload = _translation_field_payload(
+            report.description, description_result, source_lang
+        )
+        fields = {"title": title_payload, "description": description_payload}
+        fields_with_results = [title_payload, description_payload]
+        notice = next((item["notice"] for item in fields_with_results if item["notice"]), "")
+        payload = {
+            "success": True,
+            "object": "report",
+            "report_id": report.id,
+            "source_lang": source_lang,
+            "source_label": translate_ai.language_name(source_lang),
+            "target_lang": target_lang,
+            "target_label": translate_ai.language_name(target_lang),
+            "detected_lang": source_lang,
+            "translated": any(item["translated"] for item in fields_with_results),
+            "fallback": any(item["fallback"] for item in fields_with_results),
+            "notice": notice,
+            "text": title_payload["text"],
+            "title": title_payload["text"],
+            "original_title": report.title,
+            "description": description_payload["text"],
+            "original_description": report.description,
+            "original": {"title": report.title, "description": report.description},
+            "fields": fields,
+        }
+        return JsonResponse(payload)
+    comment = (
+        Comment.objects.select_related("report", "user")
+        .filter(pk=object_id)
+        .first()
+    )
+    if comment is None:
+        return _translation_error("Comment not found.", status=404)
+    if comment.internal_only and not is_staff:
+        return _translation_error("Comment not found.", status=404)
+    if not perm.can_view_report(request.user, comment.report):
+        if not is_staff:
+            return _translation_error("You don't have access to that report.", status=403)
+        return _translation_error("Comment not found.", status=404)
+    if exceeded(
+        f"translate:{request.user.id}",
+        getattr(settings, "TRANSLATION_RATE_LIMIT", "60/hour"),
+    ):
+        return _translation_error(
+            "Too many translation requests. Try again later.", status=429
+        )
+    original = comment.original_text
+    source_lang = translate_ai.detect_language(original)
+    if (
+        comment.body_translated
+        and comment.body_translated_lang == target_lang
+        and source_lang != target_lang
+    ):
+        result = {
+            "text": comment.body_translated,
+            "original": original,
+            "detected_lang": source_lang,
+            "source_lang": source_lang,
+            "target_lang": target_lang,
+            "translated": True,
+            "already_target": False,
+            "cached": True,
+            "source": "stored",
+            "fallback": False,
+            "notice": "",
+        }
+    else:
+        result = _safe_translate(original, target_lang, source_lang=source_lang)
+    payload = {
+        "success": True,
+        "object": "comment",
+        "comment_id": comment.id,
+        "report_id": comment.report_id,
+        "source_lang": result.get("source_lang") or source_lang,
+        "source_label": translate_ai.language_name(
+            result.get("source_lang") or source_lang
+        ),
+        "target_lang": target_lang,
+        "target_label": translate_ai.language_name(target_lang),
+        "detected_lang": result.get("detected_lang") or source_lang,
+        "text": result.get("text") or original,
+        "original": result.get("original") if result.get("original") is not None else original,
+        "translated": bool(result.get("translated")),
+        "fallback": bool(result.get("fallback")),
+        "already_target": bool(result.get("already_target")),
+        "notice": result.get("notice") or "",
+        "source": result.get("source") or "original",
+    }
+    return JsonResponse(payload)
 
 
 @login_required

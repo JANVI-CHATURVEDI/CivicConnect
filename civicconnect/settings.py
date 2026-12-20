@@ -76,6 +76,25 @@ SAFETY_ACK_RATE_LIMIT = os.getenv("SAFETY_ACK_RATE_LIMIT", "60/hour")
 SAFETY_DOWNGRADE_RATE_LIMIT = os.getenv("SAFETY_DOWNGRADE_RATE_LIMIT", "30/hour")
 SAFETY_KEYWORDS_FILE = os.getenv("SAFETY_KEYWORDS_FILE", "")
 
+# Only these language codes may be used for preferred languages and translation.
+SUPPORTED_LANGUAGES = ("en", "hi", "bn", "ta", "te", "mr", "gu", "kn", "pa", "ml", "ur")
+LANGUAGE_LABELS = {
+    "en": "English",
+    "hi": "Hindi",
+    "bn": "Bengali",
+    "ta": "Tamil",
+    "te": "Telugu",
+    "mr": "Marathi",
+    "gu": "Gujarati",
+    "kn": "Kannada",
+    "pa": "Punjabi",
+    "ml": "Malayalam",
+    "ur": "Urdu",
+}
+TRANSLATION_RATE_LIMIT = os.getenv("TRANSLATION_RATE_LIMIT", "60/hour")
+TRANSLATION_CACHE_TIMEOUT = int(os.getenv("TRANSLATION_CACHE_TIMEOUT", "3600"))
+TRANSLATION_NOTIFY_TIMEOUT_S = float(os.getenv("TRANSLATION_NOTIFY_TIMEOUT_S", "2"))
+
 # Shared Redis cache / RQ worker. Without REDIS_URL the app stays on LocMem
 # and runs background work inline, which is the supported local mode.
 REDIS_URL = os.getenv("REDIS_URL", "")

@@ -8,11 +8,42 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail
 
 from . import sms as sms_service
+from .ai import translate as translate_service
 from .constants import SAFETY_TYPES
 from .models import Notification, Profile
 from .tasks import enqueue
 
 log = logging.getLogger(__name__)
+
+
+def _localise_notification_text(text, user_or_language, source_lang=None):
+    """Best-effort translation for notifications; never raises or blocks sending."""
+    original = str(text or "")
+    try:
+        if hasattr(user_or_language, "preferred_language") or hasattr(
+            user_or_language, "profile"
+        ):
+            return translate_service.localise_for_user(
+                original, user_or_language, source_lang=source_lang
+            )
+        target = translate_service.normalise_language(user_or_language)
+        if not target:
+            return original
+        return translate_service.notify_translate(
+            original,
+            target,
+            source_lang=source_lang,
+            timeout=float(getattr(settings, "TRANSLATION_NOTIFY_TIMEOUT_S", 2)),
+        )
+    except Exception:
+        return original
+
+
+def _preferred_language_for(user):
+    try:
+        return translate_service.preferred_language(user)
+    except Exception:
+        return "en"
 
 
 def _safe_send_mail(subject, message, recipient_list):
@@ -29,14 +60,19 @@ def _safe_send_mail(subject, message, recipient_list):
         log.exception("Notification email failed for %s", recipient_list)
 
 
-def _send_status_email(email, username, report_id, title, status_label):
+def _send_status_email(email, username, report_id, title, status_label, language=None):
+    subject = f"Your report #{report_id} is now {status_label}"
+    message = (
+        f"Hi {username},\n\n"
+        f'Your report "{title}" is now: {status_label}.\n\n'
+        f"View it at {settings.SITE_URL}/reports/{report_id}/\n\nCivicConnect"
+    )
+    if language:
+        subject = _localise_notification_text(subject, language, source_lang="en")
+        message = _localise_notification_text(message, language, source_lang="en")
     _safe_send_mail(
-        subject=f"Your report #{report_id} is now {status_label}",
-        message=(
-            f"Hi {username},\n\n"
-            f'Your report "{title}" is now: {status_label}.\n\n'
-            f"View it at {settings.SITE_URL}/reports/{report_id}/\n\nCivicConnect"
-        ),
+        subject=subject,
+        message=message,
         recipient_list=[email],
     )
 
@@ -56,10 +92,13 @@ def _send_staff_email(email, username, report):
 
 def notify_status_change(report):
     """Tell the reporter their report status changed."""
+    status_label = report.get_status_display()
+    raw_message = f"Report #{report.id} is now {status_label}"
+    message = _localise_notification_text(raw_message, report.citizen, source_lang="en")
     Notification.objects.create(
         user=report.citizen,
         report=report,
-        message=f"Report #{report.id} is now {report.get_status_display()}",
+        message=message[:255],
     )
     email = getattr(report.citizen, "email", "")
     if not email:
@@ -70,7 +109,8 @@ def notify_status_change(report):
         report.citizen.username,
         report.id,
         report.title,
-        report.get_status_display(),
+        status_label,
+        _preferred_language_for(report.citizen),
     )
 
 

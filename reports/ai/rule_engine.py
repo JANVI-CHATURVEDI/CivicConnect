@@ -93,12 +93,25 @@ DEPARTMENT_MAP = {
 }
 
 HINDI_RE = re.compile(r"[\u0900-\u097F]")
+SCRIPT_LANGUAGE_PATTERNS = (
+    ("bn", re.compile(r"[\u0980-\u09FF]")),
+    ("pa", re.compile(r"[\u0A00-\u0A7F]")),
+    ("gu", re.compile(r"[\u0A80-\u0AFF]")),
+    ("ta", re.compile(r"[\u0B80-\u0BFF]")),
+    ("te", re.compile(r"[\u0C00-\u0C7F]")),
+    ("kn", re.compile(r"[\u0C80-\u0CFF]")),
+    ("ml", re.compile(r"[\u0D00-\u0D7F]")),
+    ("ur", re.compile(r"[\u0600-\u06FF]")),
+)
 
 
 def detect_language(text):
     t = (text or "").lower()
     if HINDI_RE.search(text or ""):
         return "hi"
+    for code, pattern in SCRIPT_LANGUAGE_PATTERNS:
+        if pattern.search(text or ""):
+            return code
     hinglish = ["paani", "kachra", "gaddha", "batti", "nal", "sadak", "kooda", "hai", "nahi", "bahut", "bada"]
     if any(w in t for w in hinglish):
         return "hinglish"

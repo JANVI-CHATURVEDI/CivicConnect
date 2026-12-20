@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
 from django.db.models.signals import post_delete
@@ -5,6 +6,14 @@ from django.dispatch import receiver
 
 from .constants import ROLES, SAFETY_TYPES, STATES
 from .uploads import delete_stored_file
+
+
+def supported_language_choices():
+    labels = getattr(settings, "LANGUAGE_LABELS", {})
+    return [
+        (code, labels.get(code, code))
+        for code in getattr(settings, "SUPPORTED_LANGUAGES", ("en",))
+    ]
 
 
 class Report(models.Model):
@@ -152,6 +161,11 @@ class Profile(models.Model):
     department = models.CharField(max_length=80, blank=True)
     phone = models.CharField(max_length=20, blank=True)
     sms_opt_in = models.BooleanField(default=False)
+    preferred_language = models.CharField(
+        max_length=5,
+        choices=supported_language_choices(),
+        default="en",
+    )
     points = models.PositiveIntegerField(default=0)
 
     def __str__(self):
@@ -162,8 +176,15 @@ class Comment(models.Model):
     report = models.ForeignKey(Report, on_delete=models.CASCADE, related_name="comments")
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     text = models.TextField()
+    body_original = models.TextField(blank=True, default="")
+    body_translated = models.TextField(blank=True, default="")
+    body_translated_lang = models.CharField(max_length=5, blank=True, default="")
     internal_only = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def original_text(self):
+        return self.body_original or self.text
 
     def __str__(self):
         return f"Comment by {self.user.username} on Report #{self.report.id}"
@@ -375,6 +396,31 @@ class HotspotSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.month.isoformat()} {self.cell_lat},{self.cell_lng} ({self.count})"
+
+
+class TextTranslation(models.Model):
+    """Cached translation keyed by source text hash and language pair."""
+
+    content_hash = models.CharField(max_length=64)
+    source_lang = models.CharField(max_length=5)
+    target_lang = models.CharField(max_length=5)
+    text = models.TextField()
+    source = models.CharField(max_length=10, default="gemini")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["content_hash", "source_lang", "target_lang"],
+                name="unique_text_translation",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["source_lang", "target_lang"]),
+        ]
+
+    def __str__(self):
+        return f"Translation {self.source_lang}->{self.target_lang} ({self.content_hash[:8]})"
 
 
 class Notification(models.Model):

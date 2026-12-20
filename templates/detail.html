@@ -3,12 +3,19 @@
 {% block title %}Report #{{ report.id }} — CivicConnect{% endblock %}
 
 {% block content %}
-<div class="shell page">
+<div class="shell page"{% if translation_enabled %} data-translation-scope="report" data-report-id="{{ report.id }}" data-auto-translate="{% if staff_translate_report %}1{% endif %}" data-source-label="{{ report_language_label }}"{% endif %}>
     <div class="page-header">
         <div>
             <span class="eyebrow">Civic report #{{ report.id }}</span>
-            <h1>{{ report.title }}</h1>
+            <h1 data-translate-field="title">{{ report.title }}</h1>
             <p>{{ report.get_category_display }} · filed {{ report.created_at|date:"d M Y, H:i" }}{% if report.get_state_display %} · {{ report.get_state_display }}{% endif %}</p>
+            {% if translation_enabled %}
+                <div class="translation-controls" data-translation-controls="report" hidden>
+                    <span class="translation-label" data-translation-label hidden></span>
+                    <button class="btn-ghost btn-sm" type="button" data-translation-toggle hidden>Show original</button>
+                    <span class="translation-notice" data-translation-notice role="status" hidden>Translation not available right now.</span>
+                </div>
+            {% endif %}
         </div>
         <a class="btn-secondary" href="{% if user_profile.role == 'citizen' %}{% url 'mine' %}{% else %}{% url 'dashboard' %}{% endif %}">Back</a>
     </div>
@@ -135,7 +142,11 @@
 
                 <div class="detail-section">
                     <h2>Reported issue</h2>
-                    <p class="description">{{ report.description|default:"No description supplied." }}</p>
+                    {% if report.description %}
+                        <p class="description" data-translate-field="description">{{ report.description }}</p>
+                    {% else %}
+                        <p class="description">No description supplied.</p>
+                    {% endif %}
                     {% if report.address %}
                         <dl class="info-list">
                             <div><dt>Location</dt><dd>{{ report.address }}</dd></div>
@@ -234,17 +245,50 @@
                         <label class="form-label" for="commentText">Add a comment</label>
                         <textarea class="form-control" id="commentText" name="text" rows="3" maxlength="2000" required placeholder="Add useful context. Do not post personal contact details."></textarea>
                         {% if user_profile.role != 'citizen' %}
-                            <label class="checkbox-row"><input type="checkbox" name="internal_only" value="1"> Staff-only note (hidden from the resident)</label>
+                            <label class="checkbox-row"><input type="checkbox" name="internal_only" value="1" id="internalOnly"> Staff-only note (hidden from the resident)</label>
+                            {% if translation_enabled %}
+                                <div class="stack" id="replyTranslationOptions">
+                                    <label class="checkbox-row"><input type="checkbox" name="translate_comment" value="1" id="translateComment"> Translate to citizen’s language ({{ citizen_language_label }})</label>
+                                    <div class="translation-preview-wrap">
+                                        <button class="btn-ghost btn-sm" type="button" id="previewTranslationBtn" data-url="{% url 'add_comment' report.id %}">Preview translation</button>
+                                        <div class="translation-preview" id="translationPreview" hidden>
+                                            <p class="small muted" style="margin:0"><strong>Translation preview</strong> ({{ citizen_language_label }}) — the resident will see this instead of your original text.</p>
+                                            <p class="translation-preview-text" id="translationPreviewText"></p>
+                                            <p class="translation-notice" id="translationPreviewNotice" role="status" hidden>Translation not available right now.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endif %}
                         {% endif %}
                         <div><button class="btn-primary btn-sm" type="submit">Post comment</button></div>
                     </form>
                     {% for comment in comments %}
-                        <div class="comment{% if comment.internal_only %} internal{% endif %}">
+                        <div class="comment{% if comment.internal_only %} internal{% endif %}"{% if translation_enabled %}
+                             data-translation-scope="comment"
+                             data-comment-id="{{ comment.id }}"
+                             data-auto-translate="{% if comment.auto_translate %}1{% endif %}"
+                             data-translated="{% if comment.show_stored_translation %}1{% endif %}"
+                             data-source-label="{{ comment.source_lang_label }}"{% endif %}>
                             <div class="comment-head">
                                 <strong>{{ comment.user.username }}</strong>
                                 <span>{{ comment.created_at|date:"d M Y, H:i" }}{% if comment.internal_only %} · staff only{% endif %}</span>
                             </div>
-                            <p>{{ comment.text }}</p>
+                            <p class="comment-body" data-translate-field="body">{% if comment.show_stored_translation %}{{ comment.body_translated }}{% else %}{{ comment.original_text }}{% endif %}</p>
+                            {% if translation_enabled %}
+                                {% if comment.show_stored_translation %}
+                                    <p class="comment-original-source" hidden data-original-body>{{ comment.original_text }}</p>
+                                {% endif %}
+                                <div class="translation-controls" data-translation-controls="comment" {% if not comment.show_stored_translation %}hidden{% endif %}>
+                                    <span class="translation-label" data-translation-label {% if not comment.show_stored_translation %}hidden{% endif %}>{% if comment.show_stored_translation %}Translated from {{ comment.source_lang_label }}{% endif %}</span>
+                                    <button class="btn-ghost btn-sm" type="button" data-translation-toggle aria-pressed="{% if comment.show_stored_translation %}true{% else %}false{% endif %}" {% if not comment.show_stored_translation %}hidden{% endif %}>Show original</button>
+                                    <span class="translation-notice" data-translation-notice role="status" hidden>Translation not available right now.</span>
+                                </div>
+                                {% if comment.show_translate_button %}
+                                    <div class="comment-translate">
+                                        <button class="btn-ghost btn-sm" type="button" data-translate-comment>Translate</button>
+                                    </div>
+                                {% endif %}
+                            {% endif %}
                         </div>
                     {% empty %}
                         <p class="muted small">No comments yet.</p>

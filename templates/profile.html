@@ -1,0 +1,45 @@
+{% extends 'base.html' %}
+{% block title %}Profile — CivicConnect{% endblock %}
+{% block content %}
+<div class="shell page">
+    <div class="page-header">
+        <div>
+            <span class="eyebrow">Account</span>
+            <h1>Profile</h1>
+            <p>Signed in as <strong>{{ request.user.username }}</strong>{% if user_profile %} · {{ user_profile.get_role_display }}{% endif %}.</p>
+        </div>
+        <a class="btn-secondary" href="{% if user_profile.role == 'citizen' %}{% url 'mine' %}{% else %}{% url 'dashboard' %}{% endif %}">Back</a>
+    </div>
+
+    <div class="report-layout">
+        <section class="panel">
+            <div class="panel-head"><h2>Language preference</h2></div>
+            <div class="panel-body">
+                <p class="small muted">Choose the language you prefer to read reports and comments in. Staff replies translated for you and status notification translations use this setting. The original text is always kept and can be shown with “Show original”.</p>
+                {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+                <form method="post" class="stack" id="profileForm">
+                    {% csrf_token %}
+                    <div class="form-row" style="margin:0">
+                        <label class="form-label" for="{{ form.preferred_language.id_for_label }}">Preferred language</label>
+                        <select class="form-control" name="{{ form.preferred_language.html_name }}" id="{{ form.preferred_language.id_for_label }}" required>
+                            {% for value, label in form.preferred_language.field.choices %}
+                                <option value="{{ value }}"{% if form.preferred_language.value == value %} selected{% endif %}>{{ label }} ({{ value }})</option>
+                            {% endfor %}
+                        </select>
+                        {% if form.preferred_language.errors %}<div class="errorlist">{{ form.preferred_language.errors }}</div>{% endif %}
+                        <p class="field-help">Translation is optional and only available when an administrator enables it. Without AI, the original text is shown with a notice.</p>
+                    </div>
+                    <div><button class="btn-primary btn-sm" type="submit">Save language</button></div>
+                </form>
+            </div>
+        </section>
+
+        <aside class="sticky-note">
+            <div class="note-panel">
+                <h3>Privacy</h3>
+                <p class="small muted" style="margin:0">When you request a translation, the report or comment text is sent to the translation model. Unlike other AI helpers, translation does not strip phone numbers, emails or names from your own words because they are the content being translated. Your account username and email are not included in the translation prompt.</p>
+            </div>
+        </aside>
+    </div>
+</div>
+{% endblock %}

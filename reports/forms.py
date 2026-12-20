@@ -3,7 +3,7 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
 from .constants import DEPARTMENTS, STATES
-from .models import Report
+from .models import Profile, Report, supported_language_choices
 
 
 class ReportForm(forms.ModelForm):
@@ -131,6 +131,20 @@ class CreateAdminForm(UserCreationForm):
         if cleaned_data.get("sms_opt_in") and not cleaned_data["phone"]:
             self.add_error("phone", "Add a phone number before opting in to SMS alerts.")
         return cleaned_data
+
+
+class ProfileForm(forms.ModelForm):
+    """Let a signed-in user choose the language used for translation."""
+
+    preferred_language = forms.ChoiceField(label="Preferred language")
+
+    class Meta:
+        model = Profile
+        fields = ["preferred_language"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["preferred_language"].choices = supported_language_choices()
 
 
 class EditAdminForm(forms.Form):

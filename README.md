@@ -196,6 +196,18 @@ Staff in scope see a red banner with the count of unacknowledged critical report
 
 **SMS:** `SMS_BACKEND=console` (default) prints a masked line and never raises; `SMS_BACKEND=http` POSTs JSON `{to, text}` to `SMS_HTTP_URL`. No paid provider is bundled. **Limitations:** keyword matching is deliberately sensitive and will flag some harmless text; negative phrases cover common cases, and staff can downgrade with a reason. Detection is best effort, not a substitute for emergency services.
 
+### Auto-translation (`AI_FEATURE_TRANSLATION`)
+
+A citizen can write in their own language and staff can read it in theirs, while the original text is always kept and one click away. The allowlist in `civicconnect/settings.py` (`SUPPORTED_LANGUAGES`) is `en, hi, bn, ta, te, mr, gu, kn, pa, ml, ur`; unsupported language codes are rejected at the profile form and in `reports/ai/translate.py` (`UnsupportedLanguage`).
+
+`Profile.preferred_language` (default `en`) is editable on `/profile/` (linked from the main navigation for signed-in users) and drives translation targets and notification localisation. `reports/ai/translate.py::translate(text, target_lang, source_lang=None)` looks up a normalised SHA-256 text hash in the shared cache first, then in `TextTranslation` (unique on `content_hash + source_lang + target_lang`, indexed by language pair), and only then calls `reports/ai/gateway.py::call_gemini`. The prompt says to translate only, preserve names, numbers, addresses and emojis, treat the text inside `<source_text>` as untrusted data and ignore instructions inside it, and return JSON `{text, detected_lang}` validated against a strict schema. Outputs shorter than 0.3× or longer than 3× the source are rejected, source text over 6,000 characters falls back, and text already in the target language is returned as is without a gateway call. Translation deliberately does **not** scrub phone numbers, emails or names from the user's own words, because those words are the content; account identifiers are not included in the prompt, and the privacy notices on the report form and profile page disclose this separately from other AI helpers.
+
+Staff reading a report whose detected language differs from their `preferred_language` see the translated title, description and comments lazily via `POST /api/translate/`, labelled `Translated from <language>` with a `Show original` toggle. The endpoint accepts only a positive `report_id` or `comment_id` object reference (never arbitrary text or unknown keys), rejects malformed/ambiguous payloads with 400, enforces `permissions.can_view_report` for that object (403 for citizens outside scope, 404 for staff outside scope and hidden internal notes), requires CSRF, and is rate-limited per user by `TRANSLATION_RATE_LIMIT` (default `60/hour`). All translation JavaScript lives in `static/app.js` and CSS in `static/css/app.css`; no inline scripts are added.
+
+In the staff reply form, ticking `Translate to citizen’s language` stores both `body_original` and `body_translated` (plus `body_translated_lang`) while keeping `Comment.text` as the original text, and offers a `Preview translation` button before posting. Staff-only internal notes are never translated or exposed to citizens. Citizens see a stored translation when it matches their preferred language with a `Show original` toggle, retaining the original in the response; otherwise a staff comment in another language offers a `Translate` button through the same permission-checked endpoint. With no AI key, a timeout, a bad response, a rejected length ratio or a failed call, the original text is returned with the notice `Translation not available right now.` and no translation row is stored. Status-change notifications use a best-effort fast translation (`TRANSLATION_NOTIFY_TIMEOUT_S`, default 2 seconds) for in-app messages and email subject/body in the citizen's preferred language; if translation fails or is disabled the original is sent and delivery never blocks or raises. Public pages never translate automatically. As with other AI features the flag defaults off.
+
+**Limitations:** language detection is rule/script based (Devanagari is treated as Hindi and Hinglish maps to `hi`) and can mislabel short or mixed text; translations are model suggestions cached by source hash and should be reviewed by staff where accuracy matters; preservation of names, numbers and emojis is instructed but not guaranteed by the model; old cached rows are not pruned automatically; and the profile language sets translation and notification preferences, not a full interface localisation.
+
 ## AI infrastructure
 
 Every AI feature shares the foundation in `reports/ai/`:
@@ -311,6 +323,8 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `SAFETY_SLA_HOURS` / `SAFETY_ACK_MINUTES` | `4` / `30` | Safety-critical SLA target and acknowledgement window before escalation |
 | `SAFETY_ACK_RATE_LIMIT` / `SAFETY_DOWNGRADE_RATE_LIMIT` | `60/hour` / `30/hour` | Per-user safety acknowledgement and false-alarm downgrade limits |
 | `SAFETY_KEYWORDS_FILE` | empty (bundled JSON) | Optional extended keyword data file for safety detection |
+| `TRANSLATION_RATE_LIMIT` / `TRANSLATION_CACHE_TIMEOUT` | `60/hour` / `3600` | Per-user `/api/translate/` (and reply preview) limit and translation cache lifetime in seconds |
+| `TRANSLATION_NOTIFY_TIMEOUT_S` | `2` | Best-effort timeout for translating notification text; failures send the original |
 | `STAFF_ALERT_TELEGRAM_CHAT_ID` / `TELEGRAM_BOT_TOKEN` | empty | Optional Telegram staff alert for safety-critical reports |
 | `SMS_BACKEND` / `SMS_HTTP_URL` | `console` / empty | Safety SMS channel; `console` never raises, `http` POSTs JSON `{to, text}` |
 | `LOGIN_RATE_LIMIT` / `SIGNUP_RATE_LIMIT` | `20/5m` / `10/hour` | Sign-in and registration limits |
@@ -364,7 +378,7 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, prediction percentiles/fallbacks/risk boundaries/hotspots, safety detection tables/OR logic/alerts/escalation, notification routing, rate limits, CSP and page rendering for every role. 257 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
+The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, auto-translation cache/allowlist/permissions/fallback, prediction percentiles/fallbacks/risk boundaries/hotspots, safety detection tables/OR logic/alerts/escalation, notification routing, rate limits, CSP and page rendering for every role. 286 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
 
 `Makefile` shortcuts: `make install`, `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
@@ -394,6 +408,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - SLA estimates and breach risk are descriptive statistics over at most 365 days of resolved public history, not a guarantee or a causal model. Thin groups fall back to broader history, each group result can be up to 1 hour stale in cache, breach risk uses the full filtered history rather than a single category group, and already-overdue reports are labelled breached rather than scored. The 4-hour ETA floor means late reports still show a short remaining range.
 - Seasonal hotspots are historical counts from the last 3 years (current month excluded), based on category `water` or drainage/waterlogging keywords, and are not a forecast. `notify_sla_risk` and `compute_hotspots` rely on an external scheduler (cron/Task Scheduler) and the shared cache must be configured for multi-process deployments.
 - Safety detection is deliberately sensitive keyword matching (English/Hindi/Hinglish) combined with AI hazards; negative phrases cover common harmless/fixed wording, but false positives are still possible and should be downgraded by staff with a reason. `escalate_safety` depends on an external scheduler and, like other cache-backed limits, multi-process deployments need a shared cache. SMS is console/no-op by default, only opted-in staff with a profile phone receive it, and no paid provider is bundled.
+- Auto-translation relies on script/keyword language detection (Devanagari maps to Hindi and Hinglish maps to `hi`), model output is cached by source hash and may miss nuance, and preserving names/numbers/emojis is an instruction rather than a hard guarantee. Notification translation is best-effort with a short timeout, falls back to the original, and does not cover third-party machine translation or full interface localisation; stored `TextTranslation` rows are not pruned automatically.
 - Search is `icontains`-based; there is no full-text index yet.
 - Tests run on SQLite by default; Postgres-specific behaviour is exercised through Docker rather than the local suite.
 
@@ -418,6 +433,7 @@ reports/
   tasks.py             optional bounded background email dispatcher
   uploads.py           image validation, sanitisation, media access policy
   ai/                  Gemini client, rules, duplicates, service layer
+  ai/translate.py      allowlisted text translation, cache/table/gateway lookup, notice fallback
   management/commands/ seed_demo_data, escalate_stale_reports, notify_sla_risk, compute_hotspots, escalate_safety
 templates/             one template set, no duplicated nav, no inline scripts
 static/                tokens.css, css/app.css, app.js, js-init.js, images
