@@ -99,6 +99,13 @@ class Report(models.Model):
     duplicate_of = models.ForeignKey(
         "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="duplicates"
     )
+    cluster = models.ForeignKey(
+        "IssueCluster",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reports",
+    )
     action_brief = models.TextField(blank=True)
     rating = models.PositiveSmallIntegerField(null=True, blank=True)
     rating_feedback = models.TextField(blank=True)
@@ -421,6 +428,102 @@ class TextTranslation(models.Model):
 
     def __str__(self):
         return f"Translation {self.source_lang}->{self.target_lang} ({self.content_hash[:8]})"
+
+
+class IssueCluster(models.Model):
+    """Staff-approved group of reports describing one root-cause issue.
+
+    A proposed cluster has ``confirmed_by``/``confirmed_at`` empty until a
+    staff member accepts it. Detection never links reports on its own.
+    """
+
+    STATUS = [
+        ("open", "Open"),
+        ("closed", "Closed"),
+    ]
+    title = models.CharField(max_length=160)
+    summary = models.TextField(blank=True)
+    category = models.CharField(max_length=20, choices=Report.CATEGORIES)
+    state = models.CharField(max_length=30, choices=STATES, blank=True)
+    centre_lat = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
+    centre_lng = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
+    status = models.CharField(max_length=10, choices=STATUS, default="open")
+    created_at = models.DateTimeField(auto_now_add=True)
+    confirmed_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="confirmed_clusters",
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    primary_report = models.ForeignKey(
+        Report,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="primary_for_clusters",
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["state", "category"]),
+        ]
+
+    def __str__(self):
+        return f"IssueCluster #{self.id} {self.title[:60]}"
+
+
+class ClusterSuggestion(models.Model):
+    """A detected report-to-cluster link awaiting a staff decision."""
+
+    STATUS = [
+        ("pending", "Pending"),
+        ("accepted", "Accepted"),
+        ("rejected", "Rejected"),
+    ]
+    cluster = models.ForeignKey(
+        IssueCluster,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="suggestions",
+    )
+    report = models.ForeignKey(
+        Report,
+        on_delete=models.CASCADE,
+        related_name="cluster_suggestions",
+    )
+    score = models.FloatField(default=0.0)
+    status = models.CharField(max_length=10, choices=STATUS, default="pending")
+    decided_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="decided_cluster_suggestions",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["report", "cluster"],
+                name="unique_cluster_suggestion",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["status"]),
+            models.Index(fields=["report"]),
+            models.Index(fields=["cluster", "status"]),
+        ]
+
+    def __str__(self):
+        return f"ClusterSuggestion #{self.id} report #{self.report_id} -> cluster #{self.cluster_id}"
 
 
 class Notification(models.Model):

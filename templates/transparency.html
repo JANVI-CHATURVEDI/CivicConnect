@@ -59,6 +59,13 @@
             <strong class="stat-value">{{ summary.overdue }}</strong>
             <span class="stat-detail">{% if summary.overdue_share is not None %}{{ summary.overdue_share }}% of open reports{% else %}No open reports{% endif %}</span>
         </div>
+        {% if clustering_enabled %}
+        <div class="stat">
+            <span class="stat-label">Grouped issues</span>
+            <strong class="stat-value">{{ summary.grouped_issues }}</strong>
+            <span class="stat-detail">{{ summary.grouped_issues }} grouped issue{{ summary.grouped_issues|pluralize }}</span>
+        </div>
+        {% endif %}
         {% if safety_enabled %}
         <div class="stat">
             <span class="stat-label">Safety-critical resolved in SLA</span>

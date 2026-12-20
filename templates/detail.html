@@ -235,6 +235,11 @@
                         </div>
                         <button class="btn-ghost btn-sm" type="button" data-copy-url>Copy link</button>
                     </div>
+                    {% if cluster_info %}
+                        <p class="small muted" id="clusterNotice" style="margin:10px 0 0">
+                            Part of a group of {{ cluster_info.count }} similar reports &middot; {{ cluster_info.combined_upvotes }} combined upvote{{ cluster_info.combined_upvotes|pluralize }}
+                        </p>
+                    {% endif %}
                 </div>
 
                 <div class="detail-section" id="comments">

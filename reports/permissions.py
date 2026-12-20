@@ -125,3 +125,35 @@ def can_handle_safety(user, report):
     if not is_staff_role(user):
         return False
     return can_view_report(user, report)
+
+
+def cluster_scope(profile):
+    """Issue groups visible to staff, derived from the same report scope."""
+    from .models import IssueCluster
+
+    qs = IssueCluster.objects.all()
+    if profile.role == "superadmin":
+        return qs
+    if profile.role not in ("admin", "officer"):
+        return IssueCluster.objects.none()
+    scope = staff_scope(profile)
+    if profile.role == "admin":
+        return qs.filter(state=profile.state)
+    return qs.filter(
+        Q(primary_report__in=scope)
+        | Q(reports__in=scope)
+        | Q(suggestions__report__in=scope, suggestions__status="pending")
+    ).distinct()
+
+
+def can_view_cluster(user, cluster):
+    if not is_staff_role(user):
+        return False
+    if cluster is None:
+        return False
+    return cluster_scope(get_profile(user)).filter(pk=cluster.pk).exists()
+
+
+def can_manage_cluster(user, cluster):
+    """Accepting, rejecting or editing a group requires staff scope access."""
+    return can_view_cluster(user, cluster)

@@ -38,6 +38,28 @@ urlpatterns = [
     path("dashboard/", views.dashboard, name="dashboard"),
     path("dashboard/export/", views.export_csv, name="export_csv"),
     path("dashboard/bulk/", views.bulk_update, name="bulk_update"),
+    path("clusters/<int:pk>/accept/", views.accept_cluster, name="accept_cluster"),
+    path("clusters/<int:pk>/reject/", views.reject_cluster, name="reject_cluster"),
+    path(
+        "clusters/<int:pk>/remove-report/",
+        views.remove_cluster_report,
+        name="remove_cluster_report",
+    ),
+    path(
+        "clusters/<int:pk>/apply/",
+        views.apply_cluster_action,
+        name="apply_cluster_action",
+    ),
+    path(
+        "cluster-suggestions/<int:pk>/accept/",
+        views.accept_cluster_suggestion,
+        name="accept_cluster_suggestion",
+    ),
+    path(
+        "cluster-suggestions/<int:pk>/reject/",
+        views.reject_cluster_suggestion,
+        name="reject_cluster_suggestion",
+    ),
     path("console/", views.console, name="console"),
     path("dashboard/map-data/", views.dashboard_map_data, name="dashboard_map_data"),
     path("analytics/", views.analytics, name="analytics"),

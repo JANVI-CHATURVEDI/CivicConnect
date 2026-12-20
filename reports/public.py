@@ -292,14 +292,43 @@ def public_report_preview(report):
     }
 
 
+def grouped_issue_count(state="", category="", period="90d"):
+    """Count only confirmed open issue groups in the public filter scope.
+
+    Public surfaces get a number, never cluster titles, member reports or
+    locations, so this returns an integer only.
+    """
+    from .ai.flags import feature_enabled
+    from .models import IssueCluster
+
+    if not feature_enabled("CLUSTERING"):
+        return 0
+    qs = IssueCluster.objects.filter(
+        confirmed_by__isnull=False,
+        status="open",
+    )
+    since = period_start(period)
+    if since:
+        qs = qs.filter(created_at__gte=since)
+    if state:
+        qs = qs.filter(state=state)
+    if category:
+        qs = qs.filter(category=category)
+    return qs.count()
+
+
 def public_dashboard_payload(state="", category="", status="", period="90d"):
-    cache_key = f"civic-pulse:v3:{state}:{category}:{status}:{period}"
+    cache_key = f"civic-pulse:v4:{state}:{category}:{status}:{period}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
     qs = apply_public_filters(public_reports(), state, category, status, period)
+    summary = summary_metrics(qs)
+    summary["grouped_issues"] = grouped_issue_count(
+        state=state, category=category, period=period
+    )
     payload = {
-        "summary": summary_metrics(qs),
+        "summary": summary,
         "trend": trend_series(qs, period),
         "categories": category_breakdown(qs),
         "statuses": status_breakdown(qs),

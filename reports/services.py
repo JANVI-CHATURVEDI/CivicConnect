@@ -5,7 +5,7 @@ import logging
 from django.conf import settings
 from django.db import transaction
 
-from . import safety
+from . import clustering, safety
 from .ai.service import analyze_report_full, content_hash
 from .lifecycle import sla_due_for
 from .models import AIAnalysis, StatusEvent
@@ -91,4 +91,5 @@ def persist_new_report(report, *, actor, analysis, note="Report submitted", awar
             profile.save(update_fields=["points"])
         if safety_changed:
             safety.schedule_notify(report.pk)
+        clustering.schedule_suggestions(report.pk)
     return report

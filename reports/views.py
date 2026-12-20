@@ -23,6 +23,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import analyst as analyst_ai
 from . import (
+    clustering,
     copilot_routes,
     geocode,
     prediction,
@@ -45,9 +46,11 @@ from .lifecycle import InvalidTransition, allowed_transitions, sla_due_for, tran
 from .models import (
     AIAnalysis,
     AIJob,
+    ClusterSuggestion,
     Comment,
     CopilotDraft,
     HotspotSnapshot,
+    IssueCluster,
     Notification,
     Profile,
     PublicBriefing,
@@ -467,6 +470,17 @@ def _detail_context(request, report):
     latest_check = None
     if is_staff:
         latest_check = report.resolution_checks.order_by("-created_at", "-id").first()
+    clustering_enabled = feature_enabled("CLUSTERING")
+    cluster_info = None
+    if clustering_enabled and report.cluster_id:
+        # Only aggregate counts leave this block; never other members' titles
+        # or ids, so a citizen response cannot leak another reporter's data.
+        cluster_info = {
+            "count": Report.objects.filter(cluster_id=report.cluster_id).count(),
+            "combined_upvotes": Vote.objects.filter(
+                report__cluster_id=report.cluster_id
+            ).count(),
+        }
     officers = User.objects.none()
     assign_note = None
     if perm.can_assign(request.user, report):
@@ -493,6 +507,8 @@ def _detail_context(request, report):
             "RESOLUTION_VERIFY"
         ),
         "copilot_enabled": feature_enabled("COPILOT"),
+        "clustering_enabled": clustering_enabled,
+        "cluster_info": cluster_info,
         "prediction_enabled": prediction_enabled,
         "repair_estimate": repair_estimate,
         "comments": comments,
@@ -1218,6 +1234,12 @@ def dashboard(request):
             if not hasattr(report, "sla_risk"):
                 report.sla_risk = prediction.breach_risk(report, tables=risk_tables)
     status_labels = dict(Report.STATUS)
+    clustering_enabled = feature_enabled("CLUSTERING")
+    groups = (
+        clustering.dashboard_groups(profile, request.user)
+        if clustering_enabled
+        else []
+    )
     page_ids = [report.pk for report in page]
     latest_verdicts = {}
     if page_ids:
@@ -1256,6 +1278,8 @@ def dashboard(request):
             "needs_review_count": counts["review"],
             "overdue_count": counts["overdue"],
             "briefing": _daily_briefing(qs),
+            "clustering_enabled": clustering_enabled,
+            "groups": groups,
             "stats": {
                 "total": counts["total"],
                 "reported": counts["reported"],
@@ -1305,6 +1329,7 @@ def civic_pulse(request):
             "periods": public.PUBLIC_PERIODS.items(),
             "analyst_enabled": analyst_enabled,
             "safety_enabled": feature_enabled("SAFETY_LANE"),
+            "clustering_enabled": feature_enabled("CLUSTERING"),
             "latest_briefing": latest_briefing,
         },
     )
@@ -2355,6 +2380,176 @@ def bulk_update(request):
     if skipped:
         messages.warning(
             request, f"Skipped {skipped} report(s) that were out of scope or not transitionable."
+        )
+    return redirect("dashboard")
+
+
+def _cluster_forbidden():
+    return HttpResponseForbidden("You don't have permission to manage this issue group.")
+
+
+@login_required
+@require_POST
+def accept_cluster(request, pk):
+    if not feature_enabled("CLUSTERING"):
+        return HttpResponse(status=404)
+    cluster = get_object_or_404(IssueCluster, pk=pk)
+    if not perm.can_manage_cluster(request.user, cluster):
+        return _cluster_forbidden()
+    linked = clustering.accept_cluster(cluster.pk, request.user)
+    if linked:
+        messages.success(
+            request,
+            f"Accepted issue group #{cluster.pk}: linked {len(linked)} report(s).",
+        )
+    else:
+        messages.info(request, "There were no pending reports to link for that group.")
+    return redirect("dashboard")
+
+
+@login_required
+@require_POST
+def reject_cluster(request, pk):
+    if not feature_enabled("CLUSTERING"):
+        return HttpResponse(status=404)
+    cluster = get_object_or_404(IssueCluster, pk=pk)
+    if not perm.can_manage_cluster(request.user, cluster):
+        return _cluster_forbidden()
+    rejected = clustering.reject_cluster(cluster.pk, request.user)
+    if rejected:
+        messages.success(
+            request,
+            f"Rejected {len(rejected)} pending suggestion(s) for issue group #{cluster.pk}.",
+        )
+    else:
+        messages.info(request, "There were no pending suggestions to reject.")
+    return redirect("dashboard")
+
+
+@login_required
+@require_POST
+def accept_cluster_suggestion(request, pk):
+    if not feature_enabled("CLUSTERING"):
+        return HttpResponse(status=404)
+    suggestion = get_object_or_404(
+        ClusterSuggestion.objects.select_related("cluster"), pk=pk
+    )
+    if suggestion.cluster_id is None:
+        return HttpResponse(status=404)
+    if not perm.can_manage_cluster(request.user, suggestion.cluster):
+        return _cluster_forbidden()
+    linked = clustering.accept_suggestion(suggestion.pk, request.user)
+    if linked is not None:
+        messages.success(
+            request,
+            f"Linked report #{linked.pk} to issue group #{suggestion.cluster_id}.",
+        )
+    else:
+        messages.info(request, "That suggestion could not be accepted.")
+    return redirect("dashboard")
+
+
+@login_required
+@require_POST
+def reject_cluster_suggestion(request, pk):
+    if not feature_enabled("CLUSTERING"):
+        return HttpResponse(status=404)
+    suggestion = get_object_or_404(
+        ClusterSuggestion.objects.select_related("cluster"), pk=pk
+    )
+    if suggestion.cluster_id is None:
+        return HttpResponse(status=404)
+    if not perm.can_manage_cluster(request.user, suggestion.cluster):
+        return _cluster_forbidden()
+    rejected = clustering.reject_suggestion(suggestion.pk, request.user)
+    if rejected is not None:
+        messages.success(request, f"Rejected suggestion for report #{rejected.report_id}.")
+    else:
+        messages.info(request, "That suggestion could not be rejected.")
+    return redirect("dashboard")
+
+
+@login_required
+@require_POST
+def remove_cluster_report(request, pk):
+    if not feature_enabled("CLUSTERING"):
+        return HttpResponse(status=404)
+    cluster = get_object_or_404(IssueCluster, pk=pk)
+    if not perm.can_manage_cluster(request.user, cluster):
+        return _cluster_forbidden()
+    report_id = request.POST.get("report_id", "")
+    if not str(report_id).isdigit():
+        return HttpResponse("Choose a report to remove.", status=400)
+    removed = clustering.remove_report_from_cluster(
+        cluster.pk, int(report_id), request.user
+    )
+    if removed:
+        messages.success(
+            request, f"Removed report #{report_id} from issue group #{cluster.pk}."
+        )
+    else:
+        messages.info(request, "That report is not part of this issue group.")
+    return redirect("dashboard")
+
+
+@login_required
+@require_POST
+def apply_cluster_action(request, pk):
+    if not feature_enabled("CLUSTERING"):
+        return HttpResponse(status=404)
+    cluster = get_object_or_404(IssueCluster, pk=pk)
+    if not perm.can_manage_cluster(request.user, cluster):
+        return _cluster_forbidden()
+    new_status = (request.POST.get("status") or "").strip()
+    officer_id = (request.POST.get("officer") or "").strip()
+    if new_status and new_status not in dict(Report.STATUS):
+        messages.error(request, "Choose a valid status for the group.")
+        return redirect("dashboard")
+    officer = None
+    if officer_id:
+        try:
+            officer = User.objects.select_related("profile").get(pk=officer_id)
+        except (User.DoesNotExist, TypeError, ValueError):
+            messages.error(request, "Select an eligible field officer.")
+            return redirect("dashboard")
+    if not new_status and officer is None:
+        messages.error(request, "Choose a status action or an officer for the group.")
+        return redirect("dashboard")
+    note_parts = []
+    if new_status:
+        note_parts.append(f"status {new_status.replace('_', ' ')}")
+    if officer is not None:
+        note_parts.append(f"assign {officer.username}")
+    profile = get_profile(request.user)
+    updated, skipped = clustering.apply_to_cluster(
+        cluster,
+        request.user,
+        profile,
+        new_status=new_status,
+        officer=officer,
+        note=", ".join(note_parts),
+    )
+    if new_status:
+        for member in updated:
+            notify_status_change(member)
+    if updated:
+        messages.success(
+            request,
+            f"Applied to {len(updated)} report(s) in issue group #{cluster.pk}.",
+        )
+    if skipped:
+        labels = []
+        for item in skipped:
+            report = item.get("report")
+            if report is not None:
+                labels.append(f"#{report.pk} {report.title[:40]}")
+            else:
+                labels.append("issue group")
+        messages.warning(
+            request,
+            f"Skipped {len(skipped)} member(s) where the action was not allowed: "
+            + ", ".join(labels)
+            + ".",
         )
     return redirect("dashboard")
 

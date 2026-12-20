@@ -60,6 +60,103 @@
         {% endif %}
     </div>
 
+    {% if clustering_enabled %}
+    <section class="panel" id="suggestedGroups" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h2>Suggested groups</h2>
+            <span class="small muted">Similar nearby reports, scoped to your state and department</span>
+        </div>
+        <div class="panel-body stack">
+            {% for group in groups %}
+                <div class="group-card" style="border:1px solid var(--border);border-radius:10px;padding:14px">
+                    <div class="cluster" style="justify-content:space-between">
+                        <div class="cluster">
+                            <strong>#{{ group.cluster.pk }} {{ group.cluster.title }}</strong>
+                            <span class="tag">{% if group.confirmed %}Accepted group{% else %}Proposed group{% endif %}</span>
+                        </div>
+                        <span class="small muted">{{ group.cluster.get_category_display }}{% if group.cluster.get_state_display %} &middot; {{ group.cluster.get_state_display }}{% endif %}</span>
+                    </div>
+                    {% if group.cluster.summary %}<p class="small muted" style="margin:6px 0">{{ group.cluster.summary }}</p>{% endif %}
+                    <ul class="group-members" style="list-style:none;padding:0;margin:8px 0">
+                        {% for row in group.members %}
+                            <li style="padding:5px 0;border-top:1px solid var(--border)">
+                                <div class="cluster" style="justify-content:space-between">
+                                    <span>
+                                        <a class="issue-link" href="{% url 'detail' row.report.id %}">#{{ row.report.id }} {{ row.report.title|truncatechars:70 }}</a>
+                                        <span class="small muted">{% if row.distance_m is not None %}{{ row.distance_m }} m from group centre{% else %}Distance unavailable{% endif %}</span>
+                                        {% if row.report.needs_review %}<span class="tag">Review</span>{% endif %}
+                                    </span>
+                                    {% if group.confirmed %}
+                                        <form method="post" action="{% url 'remove_cluster_report' group.cluster.pk %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="report_id" value="{{ row.report.id }}">
+                                            <button class="btn-ghost btn-sm" type="submit">Remove report</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                    {% if group.pending %}
+                        <p class="small muted" style="margin:8px 0 4px"><strong>Pending suggestions</strong></p>
+                        <ul style="list-style:none;padding:0;margin:0 0 8px">
+                            {% for row in group.pending %}
+                                <li style="padding:5px 0;border-top:1px solid var(--border)">
+                                    <div class="cluster" style="justify-content:space-between">
+                                        <span>
+                                            <a class="issue-link" href="{% url 'detail' row.report.id %}">#{{ row.report.id }} {{ row.report.title|truncatechars:70 }}</a>
+                                            <span class="small muted">{% if row.distance_m is not None %}{{ row.distance_m }} m from group centre{% else %}Distance unavailable{% endif %}</span>
+                                        </span>
+                                        <span class="cluster">
+                                            <form method="post" action="{% url 'accept_cluster_suggestion' row.suggestion.pk %}">
+                                                {% csrf_token %}
+                                                <button class="btn-primary btn-sm" type="submit">Accept</button>
+                                            </form>
+                                            <form method="post" action="{% url 'reject_cluster_suggestion' row.suggestion.pk %}">
+                                                {% csrf_token %}
+                                                <button class="btn-ghost btn-sm" type="submit">Reject</button>
+                                            </form>
+                                        </span>
+                                    </div>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if not group.confirmed %}
+                        <div class="cluster">
+                            <form method="post" action="{% url 'accept_cluster' group.cluster.pk %}">
+                                {% csrf_token %}
+                                <button class="btn-primary btn-sm" type="submit">Accept</button>
+                            </form>
+                            <form method="post" action="{% url 'reject_cluster' group.cluster.pk %}">
+                                {% csrf_token %}
+                                <button class="btn-ghost btn-sm" type="submit">Reject</button>
+                            </form>
+                        </div>
+                    {% else %}
+                        <form method="post" action="{% url 'apply_cluster_action' group.cluster.pk %}" class="cluster" style="margin-top:8px">
+                            {% csrf_token %}
+                            <label class="sr-only" for="groupStatus{{ group.cluster.pk }}">Group status action</label>
+                            <select id="groupStatus{{ group.cluster.pk }}" name="status" aria-label="Group status action">
+                                <option value="">No status change</option>
+                                {% for code, label in statuses %}<option value="{{ code }}">{{ label }}</option>{% endfor %}
+                            </select>
+                            <label class="sr-only" for="groupOfficer{{ group.cluster.pk }}">Group assignee</label>
+                            <select id="groupOfficer{{ group.cluster.pk }}" name="officer" aria-label="Group assignee">
+                                <option value="">No assignment change</option>
+                                {% for officer in group.officers %}<option value="{{ officer.id }}">{{ officer.username }}{% if officer.profile.department %} &middot; {{ officer.profile.department }}{% endif %}</option>{% endfor %}
+                            </select>
+                            <button class="btn-primary btn-sm" type="submit">Apply to group</button>
+                        </form>
+                    {% endif %}
+                </div>
+            {% empty %}
+                <p class="small muted">No proposed or accepted groups in your scope yet.</p>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
     <form class="filter-bar" method="get" aria-label="Filter reports">
         <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search title, description or address" aria-label="Search reports">
         {% if profile.role == 'superadmin' %}
