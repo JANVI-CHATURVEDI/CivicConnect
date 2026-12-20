@@ -12,17 +12,15 @@ Webhook requirements from the Prompt 3 spec:
   • Cache update_id for 1 day to ignore duplicates
   • Return 200 immediately, do work via enqueue(..., queue="default")
 """
+import hmac
 import json
 import logging
 
-import hmac
-
+from django.conf import settings
+from django.core.cache import cache
 from django.http import HttpResponse, HttpResponseForbidden, HttpResponseNotFound
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
-
-from django.conf import settings
-from django.core.cache import cache
 
 log = logging.getLogger(__name__)
 
