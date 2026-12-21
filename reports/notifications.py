@@ -9,8 +9,9 @@ from django.core.mail import send_mail
 
 from . import sms as sms_service
 from .ai import translate as translate_service
+from .ai.flags import feature_enabled
 from .constants import SAFETY_TYPES
-from .models import Notification, Profile
+from .models import ChannelLink, Notification, Profile
 from .tasks import enqueue
 
 log = logging.getLogger(__name__)
@@ -77,6 +78,13 @@ def _send_status_email(email, username, report_id, title, status_label, language
     )
 
 
+def _send_status_telegram(chat_id, report_id, message):
+    from .channels.telegram import send_message
+
+    ok = send_message(chat_id, message)
+    log.info("Telegram status notification for report #%s ok: %s", report_id, str(ok).lower())
+
+
 def _send_staff_email(email, username, report):
     _safe_send_mail(
         subject=f"Report #{report['id']} was reopened and needs attention",
@@ -101,17 +109,26 @@ def notify_status_change(report):
         message=message[:255],
     )
     email = getattr(report.citizen, "email", "")
-    if not email:
-        return
-    enqueue(
-        _send_status_email,
-        email,
-        report.citizen.username,
-        report.id,
-        report.title,
-        status_label,
-        _preferred_language_for(report.citizen),
-    )
+    if email:
+        enqueue(
+            _send_status_email,
+            email,
+            report.citizen.username,
+            report.id,
+            report.title,
+            status_label,
+            _preferred_language_for(report.citizen),
+        )
+    if feature_enabled("CHANNELS"):
+        link = ChannelLink.objects.filter(
+            user=report.citizen, channel="telegram"
+        ).first()
+        if link:
+            site_url = getattr(settings, "SITE_URL", "").rstrip("/")
+            telegram_text = message
+            if site_url:
+                telegram_text = f"{message}\nView it at {site_url}/reports/{report.id}/"
+            enqueue(_send_status_telegram, link.external_id, report.id, telegram_text)
 
 
 def _send_suspicious_resolution_email(email, username, report):

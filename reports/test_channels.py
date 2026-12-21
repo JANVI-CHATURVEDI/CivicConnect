@@ -539,6 +539,44 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(waiting.state, "awaiting_photo")
         self.assertTrue(any("waiting for your photo" in reply for reply in replies))
 
+    @patch("reports.channels.telegram.send_message", return_value=True)
+    def test_status_change_notifies_linked_telegram_chat(self, send_mock):
+        from reports import notifications
+
+        user = User.objects.create_user("tg_status", "", "Pass12345")
+        ChannelLink.objects.create(
+            user=user, channel="telegram", external_id=str(self.chat_id)
+        )
+        report = Report.objects.create(
+            citizen=user, title="Pothole", description="Deep pothole", category="road"
+        )
+        with self.assertLogs("reports.notifications", level="INFO") as logs:
+            notifications.notify_status_change(report)
+        send_mock.assert_called_once()
+        chat_id, text = send_mock.call_args.args
+        self.assertEqual(str(chat_id), str(self.chat_id))
+        self.assertIn(f"Report #{report.id} is now", text)
+        self.assertIn(f"/reports/{report.id}/", text)
+        self.assertTrue(any("ok: true" in line for line in logs.output))
+
+    @patch("reports.channels.telegram.send_message")
+    def test_status_change_skips_telegram_without_link_or_feature(self, send_mock):
+        from reports import notifications
+
+        user = User.objects.create_user("tg_unlinked", "", "Pass12345")
+        report = Report.objects.create(
+            citizen=user, title="Pothole", description="Deep pothole", category="road"
+        )
+        notifications.notify_status_change(report)
+        send_mock.assert_not_called()
+
+        ChannelLink.objects.create(
+            user=user, channel="telegram", external_id=str(self.chat_id)
+        )
+        with override_settings(AI_FEATURES={"CHANNELS": False}):
+            notifications.notify_status_change(report)
+        send_mock.assert_not_called()
+
     def test_choose_category_rejects_unknown(self):
         session = self._session(state="choose_category", external_id="9009")
         replies = core.handle_incoming(
