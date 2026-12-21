@@ -1,17 +1,50 @@
+# Version control and CI
 .git
 .github
+
+# Local environments and caches
 venv
 .venv
 __pycache__
+**/__pycache__
 *.pyc
+**/*.pyc
+.ruff_cache
+.pytest_cache
+node_modules
+*.log
+
+# Local databases, uploads and generated static
 db.sqlite3
 db_test.sqlite3
 *.sqlite3
 media
 staticfiles
+
+# Secrets and local config
 .env
+.env.*
+!.env.example
+
+# Documentation, dev tooling and scripts not needed at runtime
+*.md
 docs
-NOTES.md
+scripts
+package.json
+package-lock.json
+Makefile
+run_project.sh
+run_project.bat
+pyproject.toml
+Dockerfile
+docker-compose.yml
+.dockerignore
+.gitignore
+.env.example
+reports/tests.py
+reports/test_*.py
+
+# Local agent/tooling artefacts
 .agents
 .claude
 .freebuff

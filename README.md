@@ -37,6 +37,19 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 
 Screenshots come from the seeded demo data set at a desktop viewport (roughly 1000–1112 px wide). Layouts collapse to a single column below 1020 px, where the navigation also becomes a keyboard-operable menu.
 
+## Demo walkthrough
+
+A short tour using the seeded demo data:
+
+1. **Home** — live aggregates from the database (no invented numbers), role-aware navigation.
+2. **File a report as a citizen** — upload a photo, write in English/Hindi/Hinglish, pick the map pin; the AI panel suggests a category, priority score and reasons (rules-only when no Gemini key is configured).
+3. **Duplicate hint** — similar nearby reports appear with an upvote shortcut instead of auto-merging.
+4. **Report detail** — priority score, hazards, timeline, comments, map and resolution actions; the AI block is labelled "Suggestion only".
+5. **State admin dashboard** — daily briefing card, safety-critical banner when relevant, assignment to an eligible officer, bulk actions and exports.
+6. **Officer My Tasks** — SLA countdown/risk, route planning, resolution photo upload and resolve.
+7. **Citizen confirm and rate** — confirm a resolved report with a star rating or reopen it; reopening notifies responsible staff.
+8. **Civic Pulse and transparency** — public map, filters, metrics, "Ask Civic Pulse" analyst and the fix-time equity audit.
+
 ## Roles and scope
 
 Roles live on `Profile`; every queryset and mutation re-checks them server-side. Templates hide actions for clarity, but they are not the security boundary.
@@ -214,6 +227,14 @@ In the staff reply form, ticking `Translate to citizen’s language` stores both
 
 **Limitations:** language detection is rule/script based (Devanagari is treated as Hindi and Hinglish maps to `hi`) and can mislabel short or mixed text; translations are model suggestions cached by source hash and should be reviewed by staff where accuracy matters; preservation of names, numbers and emojis is instructed but not guaranteed by the model; old cached rows are not pruned automatically; and the profile language sets translation and notification preferences, not a full interface localisation.
 
+### Telegram reporting channel (`AI_FEATURE_CHANNELS`)
+
+When `AI_FEATURE_CHANNELS` is on and a bot token is configured, citizens can link a Telegram chat from `/profile/` (**Connect Telegram**) and file reports through the bot. The profile button POSTs to `/channels/telegram/connect/` with CSRF (a GET just redirects back to the profile without creating a code). Linking creates an 8-character lowercase-alphanumeric one-time code from a CSPRNG, valid for 10 minutes, at most 5 codes per user per hour; the profile page builds `https://t.me/<TELEGRAM_BOT_USERNAME>?start=<code>` (falling back to `civicconnect_bot`). Sending `/start <code>` to the bot consumes the code and stores a `ChannelLink` for that chat; invalid or expired codes are rejected, and unlinking/re-linking replaces the chat's previous link.
+
+The bot webhook is `POST /channels/telegram/webhook/<secret>/` (CSRF-exempt because it is a third-party callback, protected by a secret instead). It returns 404 when the feature flag is off or `TELEGRAM_BOT_TOKEN`/`TELEGRAM_WEBHOOK_SECRET` is missing, 403 when either the URL secret or the `X-Telegram-Bot-Api-Secret-Token` header does not match (constant-time compare), 400 for malformed JSON, and 200 for valid updates. Duplicate `update_id` values are ignored for 24 hours through the shared cache. `python manage.py set_telegram_webhook <url> <secret>` and `delete_telegram_webhook` call Telegram's API; the secret must also be set as `TELEGRAM_WEBHOOK_SECRET` in the environment.
+
+Supported commands are `/start`, `/new`, `/status <id>`, `/myreports`, `/cancel` and `/help`. The `/new` flow stores a `ChannelSession` per chat (older than 24 hours is reset), accepts a photo (up to 5 MB, downloaded through the Telegram adapter with a 10 s timeout), asks for a location pin, typed address or `skip`, uses `generate_quick_draft` for title/category/hazards (rules fallback when Gemini is unavailable), and shows a summary with Confirm / Change category / Cancel. Nothing is created until the user confirms; confirmation validates the photo with the shared upload pipeline, runs the same triage and `persist_new_report` as the web/API paths, schedules public blur, and replies with the ticket id and `SITE_URL` link. Chats are limited to 20 messages/minute and linked users to 5 new reports/day. `/status` and `/myreports` only expose reports owned by the linked user. The adapter never logs the bot token (errors are scrubbed). With no `GEMINI_API_KEY` the bot still works end to end using the rule engine. **Limitations:** the bot only runs through a webhook (no long-polling mode); there is no inline-button UI beyond the text summary actions; old `ChannelSession` rows are cleaned lazily when that channel is next used; and Telegram itself is a third party that receives the citizen's messages and photos.
+
 ## AI infrastructure
 
 Every AI feature shares the foundation in `reports/ai/`:
@@ -221,7 +242,22 @@ Every AI feature shares the foundation in `reports/ai/`:
 - **One gateway.** `reports/ai/gateway.py::call_gemini` is the only place that calls Gemini. It validates the response against a strict per-feature schema, downsizes images to 1024 px and re-encodes them as JPEG, retries transient failures with backoff and `Retry-After`, and returns an `AIUnavailable` reason (`no_key`, `timeout`, `http`, `bad_json`, `budget`, `circuit_open`) so callers can fall back to rules.
 - **Circuit breaker and daily cap.** Five consecutive gateway failures open the circuit for 60 seconds. `AI_DAILY_CALL_LIMIT` (default 500, `0` disables) caps calls per day across features; both use the shared cache.
 - **Privacy scrubber.** `reports/ai/privacy.py::scrub_text` replaces Indian phone numbers, emails and Aadhaar-like ids with `[phone]`, `[email]` and `[id]` before any text is sent to the model.
-- **Feature flags.** `reports/ai/flags.py::feature_enabled(name)` reads `AI_FEATURE_<NAME>`; every feature defaults to off. The eleven names are listed in `.env.example`.
+- **Feature flags.** `reports/ai/flags.py::feature_enabled(name)` reads `AI_FEATURE_<NAME>`; every feature defaults to off. The eleven names are listed in `.env.example`:
+
+| Flag | Feature | Section |
+|---|---|---|
+| `AI_FEATURE_PUBLIC_BLUR` | Public photo blurring | Uploads |
+| `AI_FEATURE_RESOLUTION_VERIFY` | After-photo resolution check | Uploads |
+| `AI_FEATURE_QUICK_REPORT` | Quick-report drafts | AI triage |
+| `AI_FEATURE_COPILOT` | Officer copilot and route planning | AI triage |
+| `AI_FEATURE_ANALYST` | Civic Pulse analyst and weekly briefing | AI triage |
+| `AI_FEATURE_PREDICTION` | SLA prediction, risk and hotspots | AI triage |
+| `AI_FEATURE_CLUSTERING` | Similar-report cluster suggestions | AI triage |
+| `AI_FEATURE_EQUITY` | Fix-time equity audit | AI triage |
+| `AI_FEATURE_SAFETY_LANE` | Safety-critical fast lane | Safety-critical fast lane |
+| `AI_FEATURE_TRANSLATION` | Auto-translation | Auto-translation |
+| `AI_FEATURE_CHANNELS` | Telegram reporting channel | Telegram reporting channel |
+
 - **Background work.** `reports/tasks.py::enqueue` runs inline when `BACKGROUND_TASKS=False`, during tests, or when `REDIS_URL` is unset. With Redis configured it queues through django-rq after `transaction.on_commit`, with up to three retries and increasing delays.
 - **Job tracking.** `AIJob` records feature, owner, optional report, status, result and timings. `GET /api/ai-jobs/<id>/` is visible only to the owner or staff who can view the linked report.
 
@@ -332,7 +368,9 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `SAFETY_KEYWORDS_FILE` | empty (bundled JSON) | Optional extended keyword data file for safety detection |
 | `TRANSLATION_RATE_LIMIT` / `TRANSLATION_CACHE_TIMEOUT` | `60/hour` / `3600` | Per-user `/api/translate/` (and reply preview) limit and translation cache lifetime in seconds |
 | `TRANSLATION_NOTIFY_TIMEOUT_S` | `2` | Best-effort timeout for translating notification text; failures send the original |
-| `STAFF_ALERT_TELEGRAM_CHAT_ID` / `TELEGRAM_BOT_TOKEN` | empty | Optional Telegram staff alert for safety-critical reports |
+| `STAFF_ALERT_TELEGRAM_CHAT_ID` / `TELEGRAM_BOT_TOKEN` | empty | Optional Telegram staff alert for safety-critical reports and the Telegram reporting bot |
+| `TELEGRAM_BOT_USERNAME` | empty (falls back to `civicconnect_bot`) | Bot username used in the profile's `t.me` link |
+| `TELEGRAM_WEBHOOK_SECRET` | empty | Secret expected in the webhook URL and header; empty disables the webhook (404) |
 | `SMS_BACKEND` / `SMS_HTTP_URL` | `console` / empty | Safety SMS channel; `console` never raises, `http` POSTs JSON `{to, text}` |
 | `LOGIN_RATE_LIMIT` / `SIGNUP_RATE_LIMIT` | `20/5m` / `10/hour` | Sign-in and registration limits |
 | `REPORT_RATE_LIMIT` / `COMMENT_RATE_LIMIT` | `30/hour` / `20/hour` | Submission and comment limits |
@@ -403,6 +441,21 @@ Before exposing it publicly:
 9. Schedule `python manage.py compute_equity` nightly (for example `30 2 * * *`); it respects `AI_FEATURE_EQUITY`, keeps the latest 12 daily snapshot batches and has no built-in scheduler.
 10. Keep `SEED_DEMO_DATA=0` in production.
 
+## Engineering invariants
+
+These rules keep the codebase safe to extend:
+
+- **AI suggests, humans decide.** AI output only creates suggestions, drafts, flags and notifications; it never closes, rejects, merges, assigns or changes the status of a report on its own.
+- **Every AI feature has a non-AI fallback.** With no `GEMINI_API_KEY`, a timeout or invalid output, deterministic rules/templates answer instead and the request never fails with a 500.
+- **One gateway, scrubbed input, strict output.** All Gemini calls go through `reports/ai/gateway.py`; personal identifiers are removed with `scrub_text()`, user text and image contents are framed as untrusted data in a delimited prompt section, and model JSON is validated and clamped against a per-feature schema.
+- **Server-side permissions and POST+CSRF.** Every view and API path re-checks roles with `reports/permissions.py`; hiding a button is not security. Mutations are POST with CSRF, except the secret-verified Telegram webhook. New endpoints use `reports/ratelimit.py`.
+- **CSP stays strict.** No inline `<script>`, no inline event handlers and no new external hosts; JavaScript lives in `static/` (or vendored under `static/vendor/` with its licence).
+- **Database safety.** Model changes ship with migrations; status/counter changes use `select_for_update()` inside `transaction.atomic()` (status changes also write a `StatusEvent` in the same transaction); filtered fields are indexed; notifications and emails fire after commit via `transaction.on_commit`. Report status/assignment fields are read-only in Django admin.
+- **Feature flags default off.** Every new feature sits behind `feature_enabled("name")` (`AI_FEATURE_<NAME>`), is documented in `.env.example` and this README, and has an honest limitations entry.
+- **Shared helpers own shared logic.** Reuse `reports/permissions.py`, `lifecycle.py`, `services.py`, `public.py`, `uploads.py`, `notifications.py`, `ratelimit.py`, `tasks.py`; `services.py` records AI provenance without rolling back a report on storage failure.
+- **Tests cover four paths.** Normal, fallback/no-key, permission (403/404) and bad input; tests live in `reports/tests.py` and `reports/test_*.py`, force an empty Gemini key so they never spend quota, and the full suite must pass on SQLite and PostgreSQL.
+- **Keep docs honest.** Update this README and `.env.example` with any behaviour, setting or limitation change.
+
 ## Quality gates
 
 With `.env` copied from `.env.example` (or `DJANGO_DEBUG`/`DJANGO_SECRET_KEY` exported):
@@ -415,13 +468,15 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, auto-translation cache/allowlist/permissions/fallback, prediction percentiles/fallbacks/risk boundaries/hotspots, safety detection tables/OR logic/alerts/escalation, notification routing, rate limits, CSP and page rendering for every role. 325 tests pass locally on SQLite; CI runs the same suite against SQLite and Postgres.
+The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, concurrency on PostgreSQL (`select_for_update` transitions and vote toggles), upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, quick draft, copilot, analyst, prediction percentiles/fallbacks/risk boundaries/hotspots, clustering, equity, safety detection tables/OR logic/alerts/escalation, auto-translation cache/allowlist/permissions/fallback, Telegram channels, notification routing, rate limits, production config guards, CSP and page rendering for every role. The full suite passes locally on SQLite; CI runs the same suite against SQLite and Postgres.
 
 `Makefile` shortcuts: `make install`, `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
+`scripts/visual-check.mjs` is an optional headless-Chrome layout/overflow/screenshot probe (Node 22+, no npm dependencies): run it against a local server at widths 1440, 1280, 1024, 768 and 390 and expect `overflow: 0`. `scripts/build-icons.mjs` regenerates `static/icons/keyline.svg` from `@keyline-icons/react` after `npm ci` (`npm run icons`); the Django app itself has no build step.
+
 ## Design decisions and trade-offs
 
-- **One CSS system.** The old multi-file CSS/JS stack was removed in favour of `static/tokens.css`, `static/css/app.css` and `static/app.js`. Simpler to reason about, no build step, but less convenient than a component framework.
+- **One CSS system.** The old multi-file CSS/JS stack and service worker were removed in favour of `static/tokens.css`, `static/css/app.css` and `static/app.js`. Simpler to reason about, no build step, no layout dependency on a CDN, but less convenient than a component framework.
 - **Server-rendered first.** Pages and forms work without JavaScript; the map, live suggestions, clustering and dialogs progressively enhance them.
 - **Rules before models.** The deterministic engine is the baseline, so the app is testable, explainable and offline-capable. Gemini adds language and image understanding only when configured.
 - **Public by construction.** Public data is produced by a dedicated module and tested for field leakage, rather than filtering a full serializer at the last moment.
@@ -449,7 +504,8 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - Root-cause clustering is heuristic (token similarity plus distance) and only proposes groups; staff must accept each suggestion, "Apply to group" skips transitions the lifecycle does not allow and does not reorder work orders, and optional AI naming can be generic or wrong. Cluster suggestions are not pruned automatically and `rebuild_clusters` only considers existing open reports.
 - The equity audit is descriptive, not causal: it compares fix times for the same kind of problem using the last 12 months of resolved/confirmed public reports, but reporting habits and report volume differ by area, areas with fewer than 30 resolved reports stay hidden, expected times rely on the prediction feature's grouped medians (falling back to category/priority), and grid cells are coarse 0.05-degree squares rather than official wards or districts. The bootstrap interval uses a fixed seed so results are reproducible, and `compute_equity` depends on an external nightly scheduler.
 - Search is `icontains`-based; there is no full-text index yet.
-- Tests run on SQLite by default; Postgres-specific behaviour is exercised through Docker rather than the local suite.
+- The Telegram channel needs a public HTTPS webhook (no long-polling mode), old chat sessions are cleaned lazily, and it relies on Telegram as a third party for message delivery.
+- Tests run on SQLite by default; the PostgreSQL-only concurrency tests skip there and run in Docker/CI.
 
 ## Repository map
 
@@ -475,12 +531,14 @@ reports/
   uploads.py           image validation, sanitisation, media access policy
   ai/                  Gemini client, rules, duplicates, service layer
   ai/translate.py      allowlisted text translation, cache/table/gateway lookup, notice fallback
-  management/commands/ seed_demo_data, escalate_stale_reports, notify_sla_risk, compute_hotspots, escalate_safety, rebuild_clusters, compute_equity
+  channels/            Telegram webhook, conversation state machine, adapter (HTTP only in telegram.py)
+  management/commands/ seed_demo_data, escalate_stale_reports, notify_sla_risk, compute_hotspots, escalate_safety, rebuild_clusters, compute_equity, generate_weekly_briefing, rebuild_public_images, set_telegram_webhook, delete_telegram_webhook
 templates/             one template set, no duplicated nav, no inline scripts
 static/                tokens.css, css/app.css, app.js, js-init.js, images
 docs/screenshots/      README screenshots
+scripts/               optional headless-Chrome QA probe and icon sprite generator (not needed at runtime)
 Dockerfile             python:3.12-slim, non-root app user, Gunicorn
 docker-entrypoint.sh   DB wait, migrate, opt-in seed, exec
-docker-compose.yml     Postgres + web + media volume + health checks
+docker-compose.yml     Postgres + Redis + web + worker + media volume + health checks
 .github/workflows/     lint, checks, migration drift, tests on SQLite + PostgreSQL
 ```

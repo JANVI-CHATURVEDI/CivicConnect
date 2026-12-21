@@ -1,17 +1,25 @@
+# Python / virtualenv
 venv/
-node_modules/
-shots/
+.venv/
 __pycache__/
 *.py[cod]
+
+# Databases, uploads and generated static
 db.sqlite3
+db_test.sqlite3
 *.sqlite3
 media/
-.env
-*.log
 staticfiles/
-.vscode/
-.idea/
-.venv/
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.log
+
+# Node tooling (optional icon build script)
+node_modules/
+npm-debug.log*
 
 # Local agent/tooling artefacts (not application code)
 .agents/
@@ -20,7 +28,14 @@ staticfiles/
 .cloud-attachments/
 shots/
 skills-lock.json
+.ruff_cache/
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
 
+# Test/coverage output
 .coverage
+.coverage.*
 coverage.json
 htmlcov/
