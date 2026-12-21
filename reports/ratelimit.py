@@ -53,9 +53,3 @@ def exceeded(key, rate):
         cache.set(cache_key, 1, timeout=window)
         count = 1
     return count > limit
-
-
-def user_or_ip_identity(request):
-    if request.user.is_authenticated:
-        return f"user:{request.user.id}"
-    return f"ip:{client_ip(request)}"

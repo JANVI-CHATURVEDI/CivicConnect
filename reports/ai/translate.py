@@ -60,8 +60,6 @@ def _schema():
     }
 
 
-TRANSLATION_SCHEMA = _schema()
-
 TRANSLATION_PROMPT = (
     "Translate civic infrastructure report text. Translate only; do not add, "
     "remove, summarise or explain anything. Translate the source text into "

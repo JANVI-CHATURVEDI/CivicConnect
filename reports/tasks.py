@@ -71,8 +71,3 @@ def enqueue(func, *args, queue="default", **kwargs):
 
     transaction.on_commit(_dispatch)
     return None
-
-
-def run_task(func, *args, **kwargs):
-    """Backwards-compatible alias used by older call sites."""
-    return enqueue(func, *args, **kwargs)

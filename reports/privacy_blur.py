@@ -26,7 +26,6 @@ log = logging.getLogger(__name__)
 MAX_PUBLIC_SIDE = 800
 MAX_GEMINI_BOXES = 30
 MAX_TOTAL_BOXES = 60
-EXIF_ORIENTATION = 274
 BOX_KINDS = ("face", "person", "number_plate", "house_number")
 
 DETECTION_SCHEMA = {

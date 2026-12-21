@@ -47,13 +47,6 @@ def _int_setting(name, default):
         return default
 
 
-def _float_setting(name, default):
-    try:
-        return max(0.0, float(getattr(settings, name, default)))
-    except (TypeError, ValueError):
-        return default
-
-
 def validate_schema(data, schema):
     """Validate ``data`` against the small JSON-schema subset we use.
 

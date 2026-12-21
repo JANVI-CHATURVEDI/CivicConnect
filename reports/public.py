@@ -13,7 +13,7 @@ from statistics import median
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db.models import Count, DurationField, ExpressionWrapper, F
+from django.db.models import Count, F
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 
@@ -53,10 +53,6 @@ def apply_public_filters(qs, state="", category="", status="", period="90d"):
     if status:
         qs = qs.filter(status=status)
     return qs
-
-
-def _duration_expression():
-    return ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField())
 
 
 def summary_metrics(qs):
@@ -348,13 +344,3 @@ def public_dashboard_payload(state="", category="", status="", period="90d"):
     }
     cache.set(cache_key, payload, getattr(settings, "CACHE_TIMEOUT", 300))
     return payload
-
-
-def public_state_options():
-    """Return state choices as code/label dicts for public filters."""
-    return [{"code": code, "label": label} for code, label in STATES]
-
-
-def public_status_options():
-    """Return public status choices, excluding the internal initial state."""
-    return [{"code": code, "label": label} for code, label in Report.STATUS if code not in ("reported",)]

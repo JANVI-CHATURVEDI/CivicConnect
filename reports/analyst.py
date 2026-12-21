@@ -64,7 +64,6 @@ STATE_CODES = tuple(code for code, _label in STATES)
 STATE_LABELS = dict(STATES)
 CATEGORY_CODES = tuple(code for code, _label in Report.CATEGORIES)
 CATEGORY_LABELS = dict(Report.CATEGORIES)
-STATUS_LABELS = dict(Report.STATUS)
 
 CATEGORY_TERMS = {
     "road": ("road", "pothole", "pavement", "asphalt", "crack"),

@@ -25,9 +25,3 @@ def get_profile(user):
         profile.role = "superadmin"
         profile.save(update_fields=["role"])
     return profile
-
-
-def get_role(user):
-    if not user.is_authenticated:
-        return "citizen"
-    return get_profile(user).role

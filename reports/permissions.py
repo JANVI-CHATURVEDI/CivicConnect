@@ -77,11 +77,6 @@ def is_eligible_officer(report, officer):
     return True
 
 
-def can_manage_assignments(user, report):
-    """Alias for can_assign kept for existing callers."""
-    return can_assign(user, report)
-
-
 def can_view_ai_job(user, job):
     """Job owners see their jobs; staff see jobs inside their report scope."""
     if not user.is_authenticated:
