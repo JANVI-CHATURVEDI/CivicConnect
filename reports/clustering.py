@@ -850,7 +850,7 @@ def _officers_for_cluster(cluster, profile, member_reports):
     return list(officers.order_by("username"))
 
 
-def dashboard_groups(profile, viewer, limit=20):
+def dashboard_groups(profile, limit=20):
     """Build the staff dashboard "Suggested groups" panel data, in scope."""
     if not feature_enabled("CLUSTERING"):
         return []

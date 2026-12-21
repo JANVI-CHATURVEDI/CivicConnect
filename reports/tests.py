@@ -200,7 +200,7 @@ class ReportWorkflowTests(TestCase):
     def test_other_citizen_cannot_edit_or_delete(self):
         self._submit_report()
         report = Report.objects.get(title="Pothole on MG Road")
-        _other = User.objects.create_user("_other1", "o1@example.com", "OtherPass123")
+        User.objects.create_user("_other1", "o1@example.com", "OtherPass123")
         self.client.logout()
         self.client.login(username="_other1", password="OtherPass123")
         self.client.post(f"/reports/{report.id}/delete/")

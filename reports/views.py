@@ -434,19 +434,16 @@ def connect_telegram(request):
         )
 
     if request.method == "POST":
-        # Generate 8-character code
-        import random
+        # A link code grants account access, so it must come from a CSPRNG.
+        import secrets
         import string
 
-        code = "".join(random.choices(string.ascii_lowercase + string.digits, k=8))
+        alphabet = string.ascii_lowercase + string.digits
+        code = "".join(secrets.choice(alphabet) for _ in range(8))
         expires_at = timezone.now() + timezone.timedelta(minutes=10)
 
-        # Check for existing unused code and delete it
-        ChannelLinkCode.objects.filter(
-            user=request.user, used=False
-        ).delete()
-
-        code_obj = ChannelLinkCode.objects.create(
+        ChannelLinkCode.objects.filter(user=request.user, used=False).delete()
+        ChannelLinkCode.objects.create(
             user=request.user, code=code, expires_at=expires_at
         )
 
@@ -455,7 +452,6 @@ def connect_telegram(request):
 
         # Build the Telegram start URL
         bot_username = getattr(settings, "TELEGRAM_BOT_USERNAME", "")
-        site_url = getattr(settings, "SITE_URL", "http://localhost:8000")
 
         if bot_username:
             start_url = f"https://t.me/{bot_username}?start={code}"
@@ -1313,7 +1309,7 @@ def dashboard(request):
     status_labels = dict(Report.STATUS)
     clustering_enabled = feature_enabled("CLUSTERING")
     groups = (
-        clustering.dashboard_groups(profile, request.user)
+        clustering.dashboard_groups(profile)
         if clustering_enabled
         else []
     )

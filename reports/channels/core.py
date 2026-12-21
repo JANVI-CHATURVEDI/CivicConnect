@@ -25,12 +25,12 @@ For /new or a plain photo:
   6. Reply with ticket number and web link using SITE_URL
 
 States:
-  STATE_START             – welcome / main menu
-  STATE_AWAITING_PHOTO    – waiting for photo or /new command
-  STATE_AWAITING_CAPTION  – received photo, waiting for optional caption
-  STATE_AWAITING_LOCATION – received photo+caption, asking for location
-  STATE_SUMMARY           – showing summary with action buttons
-  STATE_CANCELLED         – flow terminated
+  STATE_START             - welcome / main menu
+  STATE_AWAITING_PHOTO    - waiting for photo or /new command
+  STATE_AWAITING_CAPTION  - received photo, waiting for optional caption
+  STATE_AWAITING_LOCATION - received photo+caption, asking for location
+  STATE_SUMMARY           - showing summary with action buttons
+  STATE_CANCELLED         - flow terminated
 """
 from __future__ import annotations
 
