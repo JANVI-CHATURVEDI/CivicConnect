@@ -532,6 +532,34 @@ class AuthFlowTests(TestCase):
         self.assertEqual(list(Report.objects.values_list("title", flat=True)), ["New", "Old"])
 
 
+class DashboardAccessTests(TestCase):
+    def _make_user(self, username, role, *, staff=True, superuser=False):
+        if superuser:
+            user = User.objects.create_superuser(username, f"{username}@e.com", "Pass12345")
+        else:
+            user = User.objects.create_user(username, f"{username}@e.com", "Pass12345", is_staff=staff)
+        Profile.objects.update_or_create(user=user, defaults={"role": role, "state": "UP"})
+        return user
+
+    def test_officer_state_admin_and_superadmin_open_dashboard(self):
+        officer = self._make_user("dash_off", "officer")
+        Profile.objects.filter(user=officer).update(department="Roads & Infrastructure Dept.")
+        self._make_user("dash_admin", "admin")
+        self._make_user("dash_super", "superadmin", superuser=True)
+        for username in ("dash_off", "dash_admin", "dash_super"):
+            self.client.logout()
+            login = self.client.post("/login/", {"username": username, "password": "Pass12345"})
+            self.assertRedirects(login, "/dashboard/")
+            response = self.client.get("/dashboard/")
+            self.assertEqual(response.status_code, 200, username)
+            self.assertContains(response, "Work queue")
+
+    def test_citizen_is_redirected_from_dashboard_to_my_reports(self):
+        self._make_user("dash_cit", "citizen", staff=False)
+        self.client.login(username="dash_cit", password="Pass12345")
+        self.assertRedirects(self.client.get("/dashboard/"), "/reports/")
+
+
 class ReportSummaryTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user("sum_owner", "so@e.com", "Pass12345")
