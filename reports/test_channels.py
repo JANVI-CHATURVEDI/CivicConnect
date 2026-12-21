@@ -1,19 +1,29 @@
 """Tests for the Telegram channel: linking, the full report flow and webhook rules."""
 
+import base64
 import io
 import json
 import tempfile
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
+import requests
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from .models import ChannelLink, ChannelLinkCode, Report
+from .channels import core, telegram
+from .channels.base import (
+    ChannelAdapter,
+    ChannelDownloadPhotoInput,
+    ChannelSendButtonsInput,
+    ChannelSendTextInput,
+)
+from .channels.telegram import TelegramAdapter
+from .models import ChannelLink, ChannelLinkCode, ChannelSession, Report
 
 WEBHOOK_SECRET = "hook-secret"
 
@@ -42,6 +52,7 @@ class FakeResponse:
     TELEGRAM_BOT_TOKEN="123:test-token",
     TELEGRAM_WEBHOOK_SECRET=WEBHOOK_SECRET,
     SITE_URL="https://civic.example",
+    GEOAPIFY_API_KEY="",
 )
 class TelegramChannelTests(TestCase):
     def setUp(self):
@@ -334,3 +345,304 @@ class TelegramChannelTests(TestCase):
             headers={"X-Telegram-Bot-Api-Secret-Token": WEBHOOK_SECRET},
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_webhook_404_when_channels_disabled_or_token_missing(self):
+        with override_settings(AI_FEATURES={}):
+            self.assertEqual(self._post(self._message(1, text="/help")).status_code, 404)
+        with override_settings(TELEGRAM_BOT_TOKEN=""):
+            self.assertEqual(self._post(self._message(2, text="/help")).status_code, 404)
+
+    # ── real awaiting-location / summary handlers (only HTTP mocked) ──
+    def _session(self, state="awaiting_location", draft=None, external_id="9001"):
+        return ChannelSession.objects.create(
+            channel="telegram",
+            external_id=external_id,
+            state=state,
+            draft=draft or {},
+        )
+
+    def _geo_http(self, address="MG Road, Bengaluru"):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"address": {"road": "MG Road", "city": "Bengaluru"}}
+        return response
+
+    def test_handle_awaiting_location_pin_geocodes_via_http_only(self):
+        session = self._session(draft={"description": "Pothole"})
+        with patch("reports.geocode.requests.get", return_value=self._geo_http()) as http_get:
+            replies = core._handle_awaiting_location(
+                session, None, {"lat": 12.9716, "lng": 77.5946}
+            )
+        self.assertEqual(http_get.call_count, 1)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertEqual(session.draft["latitude"], 12.9716)
+        self.assertEqual(session.draft["longitude"], 77.5946)
+        self.assertEqual(session.draft["location_text"], "MG Road, Bengaluru")
+        self.assertTrue(any("summary" in reply.lower() for reply in replies))
+
+    def test_handle_awaiting_location_geocode_failure_uses_placeholder(self):
+        session = self._session()
+        with patch("reports.geocode.requests.get", side_effect=requests.RequestException("down")):
+            replies = core._handle_awaiting_location(
+                session, None, {"lat": 12.9716, "lng": 77.5946}
+            )
+        session.refresh_from_db()
+        self.assertEqual(session.draft["location_text"], "Location provided")
+        self.assertEqual(session.state, "summary")
+        self.assertTrue(replies)
+
+    def test_handle_awaiting_location_text_skip_and_empty(self):
+        typed = self._session(external_id="9002")
+        core._handle_awaiting_location(typed, "  Sector 4 park  ", None)
+        typed.refresh_from_db()
+        self.assertEqual(typed.draft["location_text"], "Sector 4 park")
+
+        skipped = self._session(external_id="9003")
+        core._handle_awaiting_location(skipped, "skip", None)
+        skipped.refresh_from_db()
+        self.assertEqual(skipped.draft["location_text"], "")
+
+        empty = self._session(external_id="9004")
+        replies = core._handle_awaiting_location(empty, None, None)
+        empty.refresh_from_db()
+        self.assertEqual(empty.state, "awaiting_location")
+        self.assertIn("Please send your location pin", replies[0])
+
+    def test_handle_summary_confirm_creates_report_with_real_handler(self):
+        self._link()
+        draft = {
+            "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+            "title": "Broken street light",
+            "description": "Street light is out near the school.",
+            "category": "light",
+            "hazards": [],
+            "language": "en",
+            "confidence": 0.8,
+            "location_text": "MG Road",
+        }
+        session = self._session(
+            state="summary", draft=draft, external_id=str(self.chat_id)
+        )
+        replies = core._handle_summary(session, "confirm")
+        report = Report.objects.get()
+        self.assertEqual(report.citizen, self.user)
+        self.assertEqual(report.category, "light")
+        self.assertTrue(any(f"Ticket #{report.id}" in reply for reply in replies))
+        session.refresh_from_db()
+        self.assertEqual(session.state, "start")
+        self.assertEqual(session.draft, {})
+
+    def test_handle_summary_change_category_cancel_and_unknown(self):
+        draft = {"title": "Lamp", "description": "Dark", "category": "road"}
+        session = self._session(state="summary", draft=draft)
+        replies = core._handle_summary(session, "change_category")
+        session.refresh_from_db()
+        self.assertEqual(session.state, "choose_category")
+        self.assertTrue(any("Choose a category" in reply for reply in replies))
+
+        session.state = "summary"
+        session.save(update_fields=["state"])
+        replies = core._handle_summary(session, None, "/cancel")
+        session.refresh_from_db()
+        self.assertEqual(session.state, "cancelled")
+        self.assertTrue(any("cancelled" in reply.lower() for reply in replies))
+
+        unknown = self._session(state="summary", draft=draft, external_id="9005")
+        replies = core._handle_summary(unknown, "something-else")
+        unknown.refresh_from_db()
+        self.assertEqual(unknown.state, "summary")
+        self.assertTrue(any("Title: Lamp" in reply for reply in replies))
+
+    def test_handle_summary_accepts_text_actions(self):
+        draft = {"title": "Lamp", "description": "Dark", "category": "road"}
+        session = self._session(state="summary", draft=draft, external_id="9006")
+        core._handle_summary(session, None, "category")
+        session.refresh_from_db()
+        self.assertEqual(session.state, "choose_category")
+
+    # ── remaining state machine branches ─────────────────────────────
+    def test_start_state_greets_and_cancelled_state_prompts_new(self):
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self._post(self._message(1, text="hello"))
+            self._post(self._message(2, text="/cancel"))
+            self._post(self._message(3, text="hello again"))
+        sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
+        self.assertTrue(any("Welcome to CivicConnect Telegram bot!" in t for t in sent))
+        self.assertTrue(any("cancelled" in t.lower() for t in sent))
+        self.assertTrue(
+            any("Type /new to start over" in t for t in sent),
+            sent,
+        )
+
+    def test_status_without_id_and_myreports_edges(self):
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self._post(self._message(1, text="/status"))
+            self._post(self._message(2, text="/myreports"))
+        sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
+        self.assertTrue(any("Please provide a report ID" in t for t in sent))
+        self.assertTrue(any("link your account" in t for t in sent))
+
+        self._link()
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self._post(self._message(3, text="/myreports"))
+        sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
+        self.assertTrue(any("haven't created any reports" in t for t in sent))
+
+        old = timezone.now() - timedelta(days=3)
+        for index in range(11):
+            report = Report.objects.create(
+                citizen=self.user,
+                title=f"Report {index}",
+                description="Issue.",
+                category="road",
+            )
+            Report.objects.filter(pk=report.pk).update(created_at=old)
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self._post(self._message(4, text="/myreports"))
+        sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
+        joined = " ".join(sent)
+        self.assertIn("3 day(s) ago", joined)
+        self.assertIn("... and 1 more", joined)
+
+    def test_awaiting_photo_rate_limited_and_missing_photo(self):
+        cache.set("ratelimit:telegram:chat:9007", 20, 60)
+        session = self._session(state="awaiting_photo", external_id="9007")
+        replies = core.handle_incoming(
+            channel="telegram", external_id="9007", photo_bytes=self.jpeg
+        )
+        self.assertIn("too quickly", replies[0])
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_photo")
+
+        waiting = self._session(state="awaiting_photo", external_id="9008")
+        replies = core.handle_incoming(channel="telegram", external_id="9008")
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.state, "awaiting_photo")
+        self.assertTrue(any("waiting for your photo" in reply for reply in replies))
+
+    def test_choose_category_rejects_unknown(self):
+        session = self._session(state="choose_category", external_id="9009")
+        replies = core.handle_incoming(
+            channel="telegram", external_id="9009", text="not-a-category"
+        )
+        session.refresh_from_db()
+        self.assertEqual(session.state, "choose_category")
+        self.assertIn("Unknown category", replies[0])
+
+    def test_confirm_edge_cases(self):
+        session = self._session(
+            state="summary",
+            draft={"photo_b64": base64.b64encode(self.jpeg).decode("ascii")},
+            external_id=str(self.chat_id),
+        )
+        replies = core._handle_confirm(session)
+        self.assertIn("link your account", replies[0])
+
+        self._link()
+        session.state = "summary"
+        session.draft = {}
+        session.save(update_fields=["state", "draft"])
+        self.assertIn("No photo stored", core._handle_confirm(session)[0])
+
+        session.draft = {"photo_b64": "abc"}
+        session.save(update_fields=["draft"])
+        self.assertIn("damaged", core._handle_confirm(session)[0])
+
+        session.draft = {"photo_b64": base64.b64encode(b"not an image").decode("ascii")}
+        session.save(update_fields=["draft"])
+        self.assertIn("could not be used", core._handle_confirm(session)[0])
+
+    def test_quick_draft_exception_still_shows_summary(self):
+        session = self._session(draft={"description": "Broken pipe"})
+        with patch(
+            "reports.ai.quick_draft.generate_quick_draft", side_effect=RuntimeError("boom")
+        ):
+            replies = core._handle_awaiting_location(session, "skip", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertEqual(session.draft["category"], "other")
+        self.assertTrue(any("summary" in reply.lower() for reply in replies))
+
+    def test_telegram_http_helpers_edge_cases(self):
+        self.assertIsNone(telegram.download_photo("", 10))
+        self.assertIsNone(telegram.download_photo("file", 6 * 1024 * 1024))
+        self.assertFalse(telegram.send_message("", "hello"))
+
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.get.return_value = FakeResponse({"ok": True, "result": {}})
+            self.assertIsNone(telegram.download_photo("file", "not-a-number"))
+            self.assertTrue(mocked.get.called)
+
+            mocked.get.side_effect = requests.RequestException("token 123:test-token failed")
+            with self.assertLogs("reports.channels.telegram", level="WARNING") as logs:
+                self.assertIsNone(telegram.download_photo("file", 10))
+            self.assertIn("<bot-token>", logs.output[0])
+            self.assertNotIn("123:test-token", logs.output[0])
+
+            mocked.post.side_effect = requests.RequestException("network down")
+            with self.assertLogs("reports.channels.telegram", level="WARNING"):
+                self.assertFalse(telegram.send_message(self.chat_id, "hello"))
+
+        cache.set(f"ratelimit:telegram:chat:{self.chat_id}", 20, 60)
+        self.assertFalse(telegram.check_chat_rate_limit(self.chat_id))
+        cache.set(f"ratelimit:report:{self.user.id}", 5, 86400)
+        self.assertFalse(telegram.check_user_daily_report_limit(self.user.id))
+
+
+class ChannelHelperTests(SimpleTestCase):
+    def test_channel_adapter_interface_methods_are_abstract(self):
+        adapter = ChannelAdapter()
+        with self.assertRaises(NotImplementedError):
+            adapter.send_text(ChannelSendTextInput(external_id="1", text="hi"))
+        with self.assertRaises(NotImplementedError):
+            adapter.send_buttons(
+                ChannelSendButtonsInput(external_id="1", text="hi", buttons=["Yes|yes"])
+            )
+        with self.assertRaises(NotImplementedError):
+            adapter.download_photo(ChannelDownloadPhotoInput(file_id="f", file_size=1))
+
+    def test_scrub_token_and_extract_update_id(self):
+        with override_settings(TELEGRAM_BOT_TOKEN="123:secret-token"):
+            self.assertEqual(telegram.scrub_token("bad 123:secret-token here"), "bad <bot-token> here")
+        with override_settings(TELEGRAM_BOT_TOKEN=""):
+            self.assertEqual(telegram.scrub_token("plain"), "plain")
+        self.assertEqual(telegram.extract_update_id({"update_id": 7}), 7)
+        self.assertIsNone(telegram.extract_update_id("not-a-dict"))
+
+    @override_settings(TELEGRAM_BOT_TOKEN="123:test-token")
+    def test_telegram_adapter_delegates_to_http_and_interface(self):
+        adapter = TelegramAdapter()
+        self.assertEqual(adapter.name, "telegram")
+        self.assertIs(adapter._get_channel_adapter(), ChannelAdapter)
+
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            adapter.send_text({"external_id": "99", "text": "Hello"})
+            first_call = mocked.post.call_args_list[0]
+            self.assertEqual(first_call.kwargs["json"], {"chat_id": "99", "text": "Hello"})
+
+            adapter.send_buttons(
+                {"external_id": "99", "text": "Pick", "buttons": ["Yes|yes", "No|no"]}
+            )
+            second_text = mocked.post.call_args_list[1].kwargs["json"]["text"]
+            self.assertIn("Buttons: Yes|yes | No|no", second_text)
+
+            adapter.send_buttons({"external_id": "99", "text": "Plain", "buttons": []})
+            third_text = mocked.post.call_args_list[2].kwargs["json"]["text"]
+            self.assertEqual(third_text, "Plain")
+
+            mocked.get.side_effect = [
+                FakeResponse({"ok": True, "result": {"file_path": "photos/a.jpg"}}),
+                FakeResponse(content=b"jpeg-bytes"),
+            ]
+            self.assertEqual(
+                adapter.download_photo({"file_id": "f1", "file_size": 10}), b"jpeg-bytes"
+            )
+            mocked.post.side_effect = requests.RequestException("down")
+            with self.assertLogs("reports.channels.telegram", level="WARNING"):
+                adapter.send_text({"external_id": "99", "text": "fail"})
