@@ -83,7 +83,7 @@ stateDiagram-v2
     confirmed --> progress
 ```
 
-**Lifecycle guarantees:** status transitions lock the report row inside a transaction (`select_for_update`) and write their `StatusEvent` in that same transaction, so the timeline cannot disagree with the report. Status/assignment fields are read-only in Django admin so the lifecycle cannot be bypassed there. Bulk updates lock each report and write audit events for priority changes too. Reopening notifies responsible staff (assigned officer, state admins, superadmins) — never the reporter — and status-change emails go to the reporter. Email delivery is best-effort and can be offloaded to a small bounded thread pool with `BACKGROUND_TASKS=True` (default synchronous).
+**Lifecycle guarantees:** status transitions lock the report row inside a transaction (`select_for_update`) and write their `StatusEvent` in that same transaction, so the timeline cannot disagree with the report. Status/assignment fields are read-only in Django admin so the lifecycle cannot be bypassed there. Bulk updates lock each report and write audit events for priority changes too. Reopening notifies responsible staff (assigned officer, state admins, superadmins) - never the reporter - and status-change emails go to the reporter. Email delivery is best-effort; with `BACKGROUND_TASKS=True` and `REDIS_URL` configured, email and AI work are queued through RQ after commit, otherwise they run inline.
 
 **Account security:** passwords use Django's four validators (`UserAttributeSimilarityValidator`, `MinimumLengthValidator` min 8, `CommonPasswordValidator`, `NumericPasswordValidator`). Session-authenticated web flows and the API share cache-backed rate limits for sign-in, sign-up, report creation, comments, AI suggestions and address lookup. API list responses are paginated (`API_PAGE_SIZE`, default 20).
 
@@ -344,7 +344,7 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | empty / `587` / empty / empty | SMTP connection details |
 | `EMAIL_USE_TLS` / `EMAIL_TIMEOUT` | `True` / `10` | SMTP TLS and socket timeout |
 | `DEFAULT_FROM_EMAIL` | `CivicConnect <noreply@civicconnect.local>` | Sender address |
-| `BACKGROUND_TASKS` | `False` | `True` runs outbound email on a bounded 2-thread pool |
+| `BACKGROUND_TASKS` | `False` | `True` queues email and AI work through Redis/RQ after commit; runs inline without `REDIS_URL` |
 | `SERVE_MEDIA` | `True` | Serve `/media/` through the permission-controlled view; disable behind Nginx/S3 |
 | `CSP_POLICY` | built-in policy | Override the Content-Security-Policy header |
 | `SECURE_PROXY_SSL_HEADER` / `USE_X_FORWARDED_HOST` / `TRUST_PROXY_HEADERS` | `False` | Trust proxy headers only when your proxy sets them |
@@ -397,12 +397,12 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 - **Rules before models.** The deterministic engine is the baseline, so the app is testable, explainable and offline-capable. Gemini adds language and image understanding only when configured.
 - **Public by construction.** Public data is produced by a dedicated module and tested for field leakage, rather than filtering a full serializer at the last moment.
 - **Explicit lifecycle.** A single transition table prevents the UI, bulk actions and API from disagreeing about what a state change means.
-- **No mandatory background worker.** Escalation is a management command, keeping deployment small; production needs an external scheduler. Outbound email can optionally run on a small in-process thread pool (`BACKGROUND_TASKS=True`) but is not a durable queue; keep the default synchronous mode if you need delivery failures surfaced inline.
+- **No mandatory background worker.** Escalation is a management command, keeping deployment small; production needs an external scheduler. With `BACKGROUND_TASKS=True` and Redis, email and AI work are queued through RQ after commit with bounded retries; without Redis they run inline. Delivery receipts are not tracked.
 - **SQLite locally, Postgres in CI and Docker.** Keeps onboarding fast while exercising the real deployment path. Metric medians are computed in Python because SQLite lacks percentiles.
 
 ## Known limitations
 
-- Escalation is cron-driven, not a durable queue/worker; `BACKGROUND_TASKS` only moves email to a small bounded thread pool, with no retries or delivery receipts.
+- Escalation is cron-driven, not a durable queue/worker; `BACKGROUND_TASKS=True` uses Redis/RQ when configured (inline otherwise) with retries but no delivery receipts.
 - Bulk actions are atomic per request but not resumable; very large selections should be split.
 - The public trend uses daily buckets for 30 days, weekly buckets for 90 days and monthly buckets for 12 months/all time; it is a transparency view, not a statistical model.
 - Duplicate detection is heuristic and never merges reports automatically.
