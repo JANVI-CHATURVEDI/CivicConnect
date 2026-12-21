@@ -139,19 +139,11 @@ textarea:focus-visible {
   background: #e9f8f3;
 }
 
-.home-page .live-meta,
-.home-page .live-date,
-.home-page .voice-meta,
-.home-page .step-route-arrow {
-  color: #566e8c;
-}
-
 .home-page .live-meta .icon,
 .home-page .hero-cta--ghost .icon {
   color: #087991;
 }
 
-.home-page .live-chevron,
 .home-page .issue-card .issue-arrow {
   color: #64788f;
 }

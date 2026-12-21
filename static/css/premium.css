@@ -523,17 +523,6 @@
   white-space: nowrap;
 }
 
-.home-page .live-chevron {
-  width: 15px;
-  height: 15px;
-  color: #9fb0c7;
-}
-
-.home-page .live-row:hover .live-chevron {
-  color: var(--p-accent);
-  transform: translateX(3px);
-}
-
 .home-page .live-list li + li {
   border-top-color: #edf1f7;
 }
@@ -971,30 +960,6 @@
 
 .home-page .step-shot--route::after {
   display: none;
-}
-
-.home-page .step-route-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid #cfe2fb;
-  border-radius: 11px;
-  background: #fff;
-  color: var(--p-accent);
-  box-shadow: 0 4px 10px rgba(30, 74, 132, 0.08);
-}
-
-.home-page .step-route-icon .icon {
-  width: 18px;
-  height: 18px;
-  stroke-width: 1.7;
-}
-
-.home-page .step-route-arrow {
-  color: #8aa2c0;
-  font-family: var(--font-sans);
-  font-size: 1rem;
 }
 
 .home-page .step-pill {

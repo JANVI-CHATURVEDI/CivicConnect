@@ -686,19 +686,6 @@
   white-space: nowrap;
 }
 
-.live-chevron {
-  flex: 0 0 auto;
-  width: 13px;
-  height: 13px;
-  color: #6b84a6;
-  transition: transform 200ms var(--ease-out), color 200ms ease;
-}
-
-.live-row:hover .live-chevron {
-  color: #bae6fd;
-  transform: translateX(3px);
-}
-
 /* stats bar */
 
 .hero-stats-shell {
@@ -1124,24 +1111,6 @@
   display: none;
 }
 
-.step-route-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: rgba(108, 99, 255, 0.2);
-  border: 1px solid rgba(167, 139, 250, 0.42);
-  color: #c4b5fd;
-  box-shadow: 0 0 18px -4px rgba(108, 99, 255, 0.7);
-}
-
-.step-route-arrow {
-  color: #8498b5;
-  font-family: var(--font-mono);
-  font-size: 0.9rem;
-}
-
 .step-badge {
   position: absolute;
   right: 8px;
@@ -1176,13 +1145,6 @@
   letter-spacing: -0.01em;
 }
 
-.step-pill--blue {
-  border: 1px solid rgba(96, 165, 250, 0.5);
-  background: rgba(20, 52, 102, 0.82);
-  color: #cfe4ff;
-  box-shadow: 0 0 18px -6px rgba(22, 139, 255, 0.65);
-}
-
 .step-shot > .step-pill--green {
   position: absolute;
   right: 8px;
@@ -1191,14 +1153,6 @@
   background: linear-gradient(135deg, rgba(22, 163, 74, 0.9), rgba(16, 185, 129, 0.9));
   color: #ecfdf5;
   box-shadow: 0 6px 18px -6px rgba(16, 185, 129, 0.85);
-}
-
-.step-shot-empty {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  color: rgba(170, 195, 230, 0.45);
 }
 
 /* ---------- common reports (2-column split + 3x2 grid) ---------- */
@@ -2352,7 +2306,7 @@
 .home-page .hero-cta.btn-primary:hover { background:var(--p-accent-strong);border-color:var(--p-accent-strong);color:#fff; }
 .home-page .hero-cta--ghost .icon,.home-page .live-meta .icon { color:#087991; }
 .home-page .live-meta,.home-page .live-date,.home-page .voice-meta { color:var(--p-muted); }
-.home-page .live-chevron,.home-page .issue-card .issue-arrow,
+.home-page .issue-card .issue-arrow,
 .home-page .issue-card:hover .issue-arrow { color:#64788f; }
 .home-page .step-num,.home-page .step-num--violet { color:#0662d6; }
 .home-page .voice-stars { color:var(--ochre); }

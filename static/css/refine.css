@@ -1071,11 +1071,6 @@ textarea:valid:not(:placeholder-shown) {
   border-bottom: 1px solid var(--line);
 }
 
-.section--tint {
-  background: #ffffff;
-  border-bottom-color: #e6e8ec;
-}
-
 main {
   counter-reset: sec;
 }
@@ -1260,25 +1255,6 @@ main > section {
   color: var(--ochre);
 }
 
-.issue-card .icon-lg {
-  margin-bottom: 18px;
-  padding: 11px;
-  box-sizing: content-box;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--accent);
-  background: var(--surface);
-  stroke-width: 1.5;
-  transition: border-color 200ms ease, color 200ms ease;
-}
-
-.issue-card:hover .icon-lg {
-  border-color: var(--ink);
-  color: var(--ink);
-}
-
 .issue-card strong {
   font-size: 0.96rem;
   font-weight: 650;
@@ -1289,10 +1265,6 @@ main > section {
   color: var(--muted);
   font-size: 0.85rem;
   line-height: 1.55;
-}
-
-.showcase-grid {
-  gap: 24px;
 }
 
 .voices-grid {
@@ -1309,13 +1281,6 @@ main > section {
   height: 100%;
 }
 
-.voices-grid .showcase-body {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  gap: 4px;
-}
-
 .showcase-card {
   display: flex;
   flex-direction: column;
@@ -1326,36 +1291,9 @@ main > section {
   transition: border-color 200ms ease, transform 200ms ease;
 }
 
-.showcase-body {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
-.showcase-body h3 {
-  margin: 10px 0 6px;
-}
-
 .showcase-card:hover {
   border-color: var(--ink);
   transform: translateY(-2px);
-}
-
-.showcase-body {
-  padding: 20px 22px 24px;
-  border-top: 1px solid var(--line);
-}
-
-.showcase-body h3 {
-  margin: 8px 0 6px;
-  font-size: 0.98rem;
-}
-
-.showcase-body p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.82rem;
 }
 
 .voice-quote {
@@ -1366,31 +1304,8 @@ main > section {
   letter-spacing: -0.015em;
 }
 
-.section--dark {
-  background: var(--ink);
-  border-bottom: 0;
-}
-
-.section--dark h2,
-.section--dark .impact {
-  color: #fff;
-}
-
-.section--dark .eyebrow {
-  color: #dcc08d;
-}
-
-.section--dark p,
-.section--dark .small {
-  color: rgba(228, 236, 246, 0.76);
-}
-
 .impact {
   gap: clamp(40px, 6vw, 80px);
-}
-
-.impact-metrics {
-  border-top: 1px solid rgba(255, 255, 255, 0.22);
 }
 
 .impact-metric {
@@ -1415,26 +1330,6 @@ main > section {
 .impact-metric small {
   color: rgba(228, 236, 246, 0.6);
   font-size: 0.78rem;
-}
-
-.rate-bar {
-  border-radius: 2px;
-  background: rgba(255, 255, 255, 0.16);
-  height: 6px;
-}
-
-.rate-bar span {
-  border-radius: 2px;
-  background: #dcc08d;
-}
-
-.rate-label {
-  margin-top: 10px;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(228, 236, 246, 0.8);
 }
 
 /* ---------- call to action band ---------- */
@@ -1703,11 +1598,6 @@ main > section {
 
 .auth-card {
   box-shadow: var(--shadow);
-}
-
-.skeleton {
-  animation: none;
-  background: var(--surface-2);
 }
 
 /* ---------- responsive ---------- */
@@ -2049,7 +1939,6 @@ main > section {
     text-align: left;
   }
 
-  .showcase-grid,
   .voices-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2199,14 +2088,6 @@ main > section {
     border-left: 1px solid var(--line);
   }
 
-  .issue-card .icon-lg {
-    padding: 8px;
-    width: 20px;
-    height: 20px;
-    margin-bottom: 12px;
-  }
-
-  .showcase-grid,
   .voices-grid {
     grid-template-columns: 1fr;
   }
