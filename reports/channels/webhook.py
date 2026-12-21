@@ -65,11 +65,9 @@ def telegram_webhook(request, webhook_path_secret: str):
     update_id = update_body.get("update_id")
     if update_id is not None:
         cache_key = f"telegram:update_id:{update_id}"
-        if cache.get(cache_key):
-            # Duplicate — ignore completely, return 200
+        if not cache.add(cache_key, True, timeout=24 * 60 * 60):
             log.info("Ignoring duplicate Telegram update_id: %s", update_id)
             return HttpResponse("OK", status=200)
-        cache.set(cache_key, True, 24 * 60 * 60)  # 1 day
 
     # Process the update through the core state machine
     replies = process_webhook_update(update_body)

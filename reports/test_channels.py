@@ -121,6 +121,14 @@ class TelegramChannelTests(TestCase):
         self.assertGreaterEqual(sent_after_first, 1)
         self.assertEqual(sent_after_first, sent_after_second)
 
+    def test_duplicate_update_id_atomic_add_skips_processing(self):
+        with patch("reports.channels.webhook.cache.add", return_value=False), patch(
+            "reports.channels.webhook.process_webhook_update"
+        ) as process:
+            response = self._post(self._message(11, text="/help"))
+        self.assertEqual(response.status_code, 200)
+        process.assert_not_called()
+
     # ── account linking ─────────────────────────────────────────────
     def test_start_with_code_links_account(self):
         code = ChannelLinkCode.objects.create(
