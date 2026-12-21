@@ -1,5 +1,6 @@
-"""Reverse geocoding helper shared by the report form and quick draft."""
+"""Geocoding helpers shared by the report form, quick draft and Telegram channel."""
 
+import hashlib
 import logging
 
 import requests
@@ -9,6 +10,83 @@ from django.core.cache import cache
 from .constants import STATE_NAME_LOOKUP
 
 log = logging.getLogger(__name__)
+
+NOMINATIM_HEADERS = {
+    "User-Agent": "CivicConnect/1.0 (contact: noreply@civicconnect.local)"
+}
+
+
+def geocode_address(query):
+    """Return ``(payload, status_code)`` for a typed address or landmark.
+
+    Nominatim is tried first, then Geoapify when configured. Only a real
+    match is returned - the caller must never guess coordinates.
+    """
+    text = " ".join(str(query or "").split())[:200]
+    if not text:
+        return {"success": False, "error": "Enter an address or landmark."}, 400
+    key = "geo:fwd:" + hashlib.sha256(text.lower().encode("utf-8")).hexdigest()
+    hit = cache.get(key)
+    if hit:
+        return {"success": True, **hit}, 200
+    try:
+        response = requests.get(
+            "https://nominatim.openstreetmap.org/search",
+            params={"format": "jsonv2", "q": text, "limit": 1, "addressdetails": 1},
+            headers=NOMINATIM_HEADERS,
+            timeout=8,
+        )
+        response.raise_for_status()
+        results = response.json() or []
+        if not results:
+            return {
+                "success": False,
+                "error": "Address not found. Please check it and try again.",
+            }, 404
+        first = results[0]
+        address = first.get("address") or {}
+        payload = {
+            "latitude": float(first["lat"]),
+            "longitude": float(first["lon"]),
+            "address": str(first.get("display_name") or text)[:255],
+            "state": STATE_NAME_LOOKUP.get((address.get("state") or "").strip().lower(), ""),
+        }
+        cache.set(key, payload, 86400)
+        return {"success": True, **payload}, 200
+    except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
+        log.warning("Nominatim forward geocode failed")
+        api_key = settings.GEOAPIFY_API_KEY
+        if not api_key:
+            return {
+                "success": False,
+                "error": "Address lookup is unavailable. Please try again or send your location pin.",
+            }, 503
+        try:
+            response = requests.get(
+                "https://api.geoapify.com/v1/geocode/search",
+                params={"text": text, "limit": 1, "format": "json", "apiKey": api_key},
+                timeout=8,
+            )
+            response.raise_for_status()
+            results = response.json().get("results") or []
+            if not results:
+                return {"success": False, "error": "Address not found."}, 404
+            props = results[0]
+            payload = {
+                "latitude": float(props["lat"]),
+                "longitude": float(props["lon"]),
+                "address": str(props.get("formatted") or text)[:255],
+                "state": STATE_NAME_LOOKUP.get(
+                    (props.get("state") or "").strip().lower(), ""
+                ),
+            }
+            cache.set(key, payload, 86400)
+            return {"success": True, **payload}, 200
+        except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
+            return {
+                "success": False,
+                "error": "Address lookup is unavailable. Please try again or send your location pin.",
+            }, 503
 
 
 def reverse_geocode(latitude, longitude):
@@ -26,7 +104,7 @@ def reverse_geocode(latitude, longitude):
         response = requests.get(
             "https://nominatim.openstreetmap.org/reverse",
             params={"format": "jsonv2", "lat": lat, "lon": lon},
-            headers={"User-Agent": "CivicConnect/1.0 (contact: noreply@civicconnect.local)"},
+            headers=NOMINATIM_HEADERS,
             timeout=8,
         )
         response.raise_for_status()

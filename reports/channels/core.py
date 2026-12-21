@@ -16,14 +16,15 @@ Conversation flow:
 
 For /new or a plain photo:
   1. Receive photo (and optional caption); every photo is kept
-  2. Ask for an exact location pin (a typed address, text or 'skip' is
-     not accepted; a location is never guessed)
-  3. Build draft using quick-draft logic; every photo must be checked by
-     AI as showing a public infrastructure problem
-  4. Show summary with buttons: Confirm / Change category / Cancel
-  5. On Confirm, create report via services.persist_new_report (identical
+  2. Check every photo with AI as soon as it arrives; an unrelated or
+     unclear photo is refused with an explanation
+  3. Ask for a location: a pin, or a typed address that is verified by
+     geocoding (never guessed); keep asking until one is valid
+  4. Build draft using quick-draft logic
+  5. Show summary with buttons: Confirm / Change category / Cancel
+  6. On Confirm, create report via services.persist_new_report (identical
      triage/duplicates/audit to website)
-  6. Reply with ticket number and web link using SITE_URL
+  7. Reply with ticket number and web link using SITE_URL
 
 States:
   STATE_START             - welcome / main menu
@@ -111,6 +112,91 @@ def _merge_suggestion(draft, suggestion):
         draft["category"] = suggestion["category"]
     if suggestion.get("confidence") is not None:
         draft["confidence"] = suggestion["confidence"]
+
+
+def _transcript_for_draft(draft):
+    parts = []
+    if draft.get("description"):
+        parts.append(f"Description: {draft['description']}")
+    if draft.get("location_text"):
+        parts.append(f"Location: {draft['location_text']}")
+    return " ".join(parts)
+
+
+def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
+    """Check every stored photo with AI and update the draft.
+
+    Returns ``(ok, replies)``. When ``ok`` is False no fallback title or
+    category is written, the draft and photos are kept, and ``replies`` tells
+    the resident what to send next.
+    """
+    from reports.ai.quick_draft import generate_quick_draft
+
+    draft = dict(session.draft) if isinstance(session.draft, dict) else {}
+    entries = _draft_photo_entries(draft)
+    if not entries:
+        return True, []
+    photos, decode_error = _decode_photo_entries(entries)
+    if decode_error:
+        draft.pop("image_check", None)
+        session.draft = draft
+        session.save(update_fields=["draft", "updated_at"])
+        return False, ["The stored photo is damaged. Please send the photo again."]
+
+    try:
+        result = generate_quick_draft(
+            transcript=_transcript_for_draft(draft),
+            image_bytes_list=photos,
+            lang=draft.get("language", "en"),
+        )
+    except Exception:
+        log.exception("Quick draft generation failed")
+        result = {
+            "draft": {},
+            "image_check": "error",
+            "retry": True,
+            "message": (
+                "AI could not check the photo right now. Your draft and photo were "
+                "kept. Please try again."
+            ),
+        }
+
+    image_check = result.get("image_check")
+    if result.get("retry") or image_check not in ("match", "mismatch", "unclear"):
+        image_check = "error"
+
+    if image_check == "match":
+        _merge_suggestion(draft, result.get("draft") or {})
+        draft["image_check"] = "match"
+        draft["photo_results"] = result.get("photo_results") or ["match"] * len(photos)
+        draft.pop("failed_index", None)
+        session.draft = draft
+        session.save(update_fields=["draft", "updated_at"])
+        return True, []
+
+    draft["image_check"] = image_check
+    if image_check in ("mismatch", "unclear"):
+        draft["failed_index"] = result.get("failed_index")
+    session.draft = draft
+    session.save(update_fields=["draft", "updated_at"])
+
+    failed = (result.get("failed_index") or 0) + 1
+    if image_check == "mismatch":
+        message = result.get("message") or (
+            f"Photo {failed} does not show a public infrastructure problem. "
+            "Please send another photo."
+        )
+        return False, [message, "Please send another photo. Your draft was kept."]
+    if image_check == "unclear":
+        message = result.get("message") or (
+            f"Photo {failed} is unclear. Please send a clearer photo of the issue."
+        )
+        return False, [message, "Please send another photo. Your draft was kept."]
+    message = result.get("message") or (
+        "AI could not check the photo right now. Your draft and photo were kept. "
+        "Please try again."
+    )
+    return False, [message, "Reply 'retry' to check the photo again, or send another photo."]
 
 
 def _reset_if_needed(channel: str) -> None:
@@ -296,7 +382,7 @@ def _handle_awaiting_location(
     location: dict[str, float] | None,
     photo_bytes: bytes | None = None,
 ) -> list[str]:
-    """Require a real location pin; keep the draft and photos on any failure."""
+    """Collect a verified location: a pin or a typed address that geocodes."""
     import base64
 
     draft = dict(session.draft) if isinstance(session.draft, dict) else {}
@@ -316,21 +402,33 @@ def _handle_awaiting_location(
         _store_photos(draft, entries)
         draft.pop("image_check", None)
         session.draft = draft
-        if _draft_has_valid_location(draft):
-            session.state = "awaiting_location"
-            session.save(update_fields=["state", "draft", "updated_at"])
-            return _show_summary_after_location(session)
         session.save(update_fields=["draft", "updated_at"])
+        ok, replies = _run_photo_check(session)
+        if not ok:
+            session.state = (
+                "awaiting_photo"
+                if session.draft.get("image_check") in ("mismatch", "unclear")
+                else "awaiting_location"
+            )
+            session.save(update_fields=["state", "updated_at"])
+            return replies
+        if _draft_has_valid_location(session.draft):
+            session.state = "awaiting_location"
+            session.save(update_fields=["state", "updated_at"])
+            return _show_summary_after_location(session)
         return [
             "Photo received.",
-            "Now send your location pin using Telegram's location attachment.",
+            "Now send your location pin, or type the full address and I will verify it.",
         ]
 
     if location:
         try:
             lat, lon = parse_coordinates(location.get("lat"), location.get("lng"))
         except LocationRequired as exc:
-            return [str(exc), "Please send your location pin using Telegram's location attachment."]
+            return [
+                str(exc),
+                "Please send your location pin, or type the full address and I will verify it.",
+            ]
         draft["latitude"] = lat
         draft["longitude"] = lon
         # A new pin invalidates any state kept from an earlier location.
@@ -354,26 +452,57 @@ def _handle_awaiting_location(
     if text:
         lowered = text.strip().lower()
         if lowered in ("retry", "try again"):
-            if _draft_has_valid_location(draft):
-                session.draft = draft
-                session.save(update_fields=["draft", "updated_at"])
+            if _draft_photo_entries(draft):
+                ok, replies = _run_photo_check(session)
+                if not ok:
+                    return replies
+            if _draft_has_valid_location(session.draft):
                 return _show_summary_after_location(session)
             return [
-                "Please send your location pin using Telegram's location attachment before retrying."
+                "Please send your location pin, or type the full address and I will "
+                "verify it, before retrying."
             ]
         if lowered in ("skip", "/skip", "no location"):
             return [
                 "A location is required before a report can be submitted. "
-                "Please send your exact location pin using Telegram's location attachment."
+                "Please send your exact location pin, or type the full address."
+            ]
+        # A typed address is accepted only after it geocodes to real
+        # coordinates. If it cannot be found, ask again - never guess.
+        try:
+            from reports.geocode import geocode_address
+
+            geo_result, status = geocode_address(text)
+        except Exception:
+            geo_result, status = {}, 0
+        if status == 200 and isinstance(geo_result, dict) and geo_result.get("success"):
+            try:
+                lat, lon = parse_coordinates(
+                    geo_result.get("latitude"), geo_result.get("longitude")
+                )
+            except LocationRequired:
+                lat = lon = None
+            if lat is not None:
+                draft["latitude"] = lat
+                draft["longitude"] = lon
+                draft["location_text"] = str(geo_result.get("address") or text.strip())[:255]
+                if geo_result.get("state"):
+                    draft["state"] = geo_result["state"]
+                session.draft = draft
+                session.save(update_fields=["draft", "updated_at"])
+                return _show_summary_after_location(session)
+        if status == 404:
+            return [
+                "I could not find that address. Please send a more specific address or "
+                "landmark, or send your location pin."
             ]
         return [
-            "A typed address is not enough to pin the report. "
-            "Please send your exact location pin using Telegram's location attachment."
+            "I could not verify that address right now. Please try again, or send "
+            "your location pin."
         ]
 
     return [
-        "Please send your location pin using Telegram's location attachment. "
-        "A typed address or 'skip' cannot be used.",
+        "Please send your location pin, or type the full address and I will verify it.",
     ]
 
 
@@ -636,11 +765,12 @@ def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
 def _handle_awaiting_photo(
     session: ChannelSession, text: str | None, photo_bytes: bytes | None
 ) -> list[str]:
-    """Store an incoming photo (and caption) and ask for the location pin."""
+    """Store an incoming photo, check it with AI, then ask for the location."""
     import base64
 
+    draft = dict(session.draft) if isinstance(session.draft, dict) else {}
+
     if photo_bytes is not None:
-        draft = dict(session.draft) if isinstance(session.draft, dict) else {}
         encoded = base64.b64encode(photo_bytes).decode("ascii")
         entries = _draft_photo_entries(draft)
         if draft.get("image_check") in ("mismatch", "unclear"):
@@ -657,25 +787,43 @@ def _handle_awaiting_photo(
         if text:
             draft["description"] = text.strip()[:800]
         session.draft = draft
+        session.save(update_fields=["draft", "updated_at"])
 
-        if _draft_has_valid_location(draft):
-            session.state = "awaiting_location"
-            session.save(update_fields=["state", "draft", "updated_at"])
-            return _show_summary_after_location(session)
+        ok, replies = _run_photo_check(session)
+        if not ok:
+            session.state = "awaiting_photo"
+            session.save(update_fields=["state", "updated_at"])
+            return replies
 
         session.state = "awaiting_location"
-        session.save(update_fields=["state", "draft", "updated_at"])
+        session.save(update_fields=["state", "updated_at"])
+        if _draft_has_valid_location(session.draft):
+            return _show_summary_after_location(session)
 
         replies = ["Great! I received your photo. 📸"]
         if text:
             replies.append(f"Caption noted: {text.strip()[:100]}")
         replies.extend(
             [
-                "Where is the issue? Send your exact location pin using Telegram's "
-                "location attachment. A typed address or 'skip' cannot be used.",
+                "Where is the issue? Send your exact location pin, or type the full "
+                "address and I will verify it.",
             ]
         )
         return replies
+
+    lowered = (text or "").strip().lower()
+    if lowered in ("retry", "try again") and _draft_photo_entries(draft):
+        ok, replies = _run_photo_check(session)
+        if not ok:
+            return replies
+        session.state = "awaiting_location"
+        session.save(update_fields=["state", "updated_at"])
+        if _draft_has_valid_location(session.draft):
+            return _show_summary_after_location(session)
+        return [
+            "The photo was checked. Now send your location pin, or type the full "
+            "address and I will verify it.",
+        ]
 
     return [
         "I'm waiting for your photo. 📸",
@@ -684,7 +832,7 @@ def _handle_awaiting_photo(
 
 
 def _show_summary_after_location(session: ChannelSession) -> list[str]:
-    """Check every photo with AI, then show the confirmation summary."""
+    """Check every photo with AI when needed, then show the summary."""
     from reports.ai.quick_draft import generate_quick_draft
 
     draft = dict(session.draft or {})
@@ -696,92 +844,26 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
         session.save(update_fields=["draft", "state", "updated_at"])
         return [
             str(exc),
-            "Please send your location pin using Telegram's location attachment.",
+            "Please send your location pin, or type the full address and I will verify it.",
         ]
     draft["latitude"] = lat
     draft["longitude"] = lon
 
-    transcript_parts = []
-    if draft.get("description"):
-        transcript_parts.append(f"Description: {draft['description']}")
-    if draft.get("location_text"):
-        transcript_parts.append(f"Location: {draft['location_text']}")
-    transcript_text = " ".join(transcript_parts)
-
     entries = _draft_photo_entries(draft)
     if entries:
-        photos, decode_error = _decode_photo_entries(entries)
-        if decode_error:
-            session.draft = draft
-            session.state = "awaiting_photo"
-            session.save(update_fields=["draft", "state", "updated_at"])
-            return [
-                "The stored photo is damaged. Please send the photo again.",
-            ]
-        try:
-            result = generate_quick_draft(
-                transcript=transcript_text,
-                image_bytes_list=photos,
-                lang=draft.get("language", "en"),
-            )
-        except Exception:
-            log.exception("Quick draft generation failed")
-            result = {
-                "draft": {},
-                "image_check": "error",
-                "retry": True,
-                "message": (
-                    "AI could not check the photo right now. Your draft and photo were "
-                    "kept. Please try again."
-                ),
-            }
-
-        image_check = result.get("image_check")
-        if result.get("retry") or image_check not in ("match", "mismatch", "unclear"):
-            image_check = "error"
-        if image_check in ("mismatch", "unclear"):
-            draft["image_check"] = image_check
-            draft["failed_index"] = result.get("failed_index")
-            session.draft = draft
-            session.state = "awaiting_photo"
-            session.save(update_fields=["draft", "state", "updated_at"])
-            if image_check == "mismatch":
-                message = (
-                    result.get("message")
-                    or f"Photo {(result.get('failed_index') or 0) + 1} does not show a "
-                    "public infrastructure problem. Please send another photo."
+        if not _photos_already_checked(draft, len(entries)):
+            ok, replies = _run_photo_check(session)
+            if not ok:
+                session.state = (
+                    "awaiting_photo"
+                    if session.draft.get("image_check") in ("mismatch", "unclear")
+                    else "awaiting_location"
                 )
-            else:
-                message = (
-                    result.get("message")
-                    or f"Photo {(result.get('failed_index') or 0) + 1} is unclear. "
-                    "Please send a clearer photo of the issue."
-                )
-            return [
-                message,
-                "Please send another photo. Your draft and location were kept.",
-            ]
-        if image_check == "error":
-            draft["image_check"] = "error"
-            session.draft = draft
-            session.state = "awaiting_location"
-            session.save(update_fields=["draft", "state", "updated_at"])
-            message = result.get("message") or (
-                "AI could not check the photo right now. Your draft and photo were kept. "
-                "Please try again."
-            )
-            return [
-                message,
-                "Reply 'retry' to check the photo again, or send another photo.",
-            ]
-
-        suggestion = result.get("draft") or {}
-        _merge_suggestion(draft, suggestion)
-        draft["image_check"] = "match"
-        draft["photo_results"] = result.get("photo_results") or ["match"] * len(photos)
-        draft.pop("failed_index", None)
+                session.save(update_fields=["state", "updated_at"])
+                return replies
+            draft = dict(session.draft or {})
     else:
-        suggestion = {}
+        transcript_text = _transcript_for_draft(draft)
         try:
             result = generate_quick_draft(
                 transcript=transcript_text,
@@ -791,6 +873,7 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
             suggestion = result.get("draft") or {}
         except Exception:
             log.exception("Quick draft generation failed")
+            suggestion = {}
         for field in ("title", "description", "category", "hazards"):
             if not draft.get(field) and suggestion.get(field):
                 draft[field] = suggestion[field]
@@ -798,7 +881,7 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
             draft["confidence"] = suggestion["confidence"]
 
     draft.setdefault("title", "Issue report")
-    draft.setdefault("description", transcript_text or "No description provided")
+    draft.setdefault("description", "No description provided")
     draft.setdefault("category", "other")
     draft.setdefault("hazards", [])
     draft.setdefault("language", "en")

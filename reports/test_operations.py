@@ -93,6 +93,83 @@ class ReverseGeocodeTests(TestCase):
         self.assertEqual(payload["error"], "Address not found.")
 
 
+class ForwardGeocodeTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    @patch("reports.geocode.requests.get")
+    def test_nominatim_search_success_is_cached(self, get_mock):
+        response = Mock()
+        response.json.return_value = [
+            {
+                "lat": "26.8467",
+                "lon": "80.9462",
+                "display_name": "MG Road, Lucknow, Uttar Pradesh, India",
+                "address": {"state": "Uttar Pradesh"},
+            }
+        ]
+        get_mock.return_value = response
+        payload, status = geocode.geocode_address("MG Road Lucknow")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["success"])
+        self.assertAlmostEqual(payload["latitude"], 26.8467)
+        self.assertAlmostEqual(payload["longitude"], 80.9462)
+        self.assertEqual(payload["state"], "UP")
+        self.assertIn("MG Road", payload["address"])
+        self.assertEqual(get_mock.call_count, 1)
+
+        cached_payload, cached_status = geocode.geocode_address("MG Road Lucknow")
+        self.assertEqual(cached_status, 200)
+        self.assertEqual(cached_payload["address"], payload["address"])
+        self.assertEqual(get_mock.call_count, 1)
+
+    @patch("reports.geocode.requests.get")
+    def test_unknown_address_returns_404(self, get_mock):
+        response = Mock()
+        response.json.return_value = []
+        get_mock.return_value = response
+        payload, status = geocode.geocode_address("nowhere at all")
+        self.assertEqual(status, 404)
+        self.assertFalse(payload["success"])
+        self.assertIn("Address not found", payload["error"])
+
+    @patch("reports.geocode.requests.get")
+    @override_settings(GEOAPIFY_API_KEY="")
+    def test_lookup_failure_without_fallback_returns_503(self, get_mock):
+        get_mock.side_effect = geocode.requests.RequestException("offline")
+        payload, status = geocode.geocode_address("MG Road")
+        self.assertEqual(status, 503)
+        self.assertFalse(payload["success"])
+        self.assertIn("Address lookup is unavailable", payload["error"])
+
+    @patch("reports.geocode.requests.get")
+    @override_settings(GEOAPIFY_API_KEY="geo-key")
+    def test_failed_nominatim_falls_back_to_geoapify(self, get_mock):
+        first = Mock()
+        first.raise_for_status.side_effect = geocode.requests.RequestException("offline")
+        second = Mock()
+        second.json.return_value = {
+            "results": [
+                {
+                    "lat": 26.8467,
+                    "lon": 80.9462,
+                    "formatted": "MG Road, Lucknow",
+                    "state": "Uttar Pradesh",
+                }
+            ]
+        }
+        get_mock.side_effect = [first, second]
+        payload, status = geocode.geocode_address("MG Road Lucknow")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["success"])
+        self.assertEqual(payload["address"], "MG Road, Lucknow")
+        self.assertEqual(payload["state"], "UP")
+        self.assertEqual(get_mock.call_count, 2)
+
+
 class BackgroundTaskTests(TestCase):
     def test_inline_enqueue_runs_work_and_contains_failures(self):
         self.assertEqual(tasks.enqueue(lambda value: value * 2, 4), 8)

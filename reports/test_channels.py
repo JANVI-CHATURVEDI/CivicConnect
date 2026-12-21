@@ -252,7 +252,13 @@ class TelegramChannelTests(TestCase):
         self.assertTrue(report.image)
 
     def test_unlinked_user_cannot_create_report(self):
-        with patch("reports.channels.telegram.requests") as mocked:
+        with patch("reports.channels.telegram.requests") as mocked, patch(
+            "reports.geocode.reverse_geocode",
+            return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
+        ), patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
             mocked.get.return_value = FakeResponse(
                 {"ok": True, "result": {"file_path": "photos/one.jpg"}}
             )
@@ -498,27 +504,81 @@ class TelegramChannelTests(TestCase):
         self.assertTrue(sent)
         self.assertTrue(all(text.strip() for text in sent))
 
-    def test_handle_awaiting_location_rejects_text_and_skip(self):
-        typed = self._session(external_id="9002")
-        replies = core._handle_awaiting_location(typed, "  Sector 4 park  ", None)
-        typed.refresh_from_db()
-        self.assertEqual(typed.state, "awaiting_location")
-        self.assertNotIn("location_text", typed.draft)
-        self.assertNotIn("latitude", typed.draft)
-        self.assertTrue(any("location pin" in reply.lower() for reply in replies))
+    def test_handle_awaiting_location_verifies_typed_address(self):
+        session = self._session(external_id="9002")
+        with patch(
+            "reports.geocode.geocode_address",
+            return_value=(
+                {
+                    "success": True,
+                    "latitude": 26.4499,
+                    "longitude": 80.3319,
+                    "address": "Hardeo Nagar, Kanpur, Uttar Pradesh",
+                    "state": "UP",
+                },
+                200,
+            ),
+        ), patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            replies = core._handle_awaiting_location(session, "  Hardeo Nagar Kanpur  ", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertAlmostEqual(session.draft["latitude"], 26.4499)
+        self.assertAlmostEqual(session.draft["longitude"], 80.3319)
+        self.assertEqual(session.draft["state"], "UP")
+        self.assertEqual(
+            session.draft["location_text"], "Hardeo Nagar, Kanpur, Uttar Pradesh"
+        )
+        self.assertTrue(any("Title:" in reply for reply in replies))
 
-        skipped = self._session(external_id="9003")
+    def test_handle_awaiting_location_unknown_address_asks_again(self):
+        session = self._session(external_id="9003")
+        with patch(
+            "reports.geocode.geocode_address",
+            return_value=({"success": False, "error": "Address not found."}, 404),
+        ):
+            replies = core._handle_awaiting_location(session, "nowhere at all", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertNotIn("latitude", session.draft)
+        self.assertTrue(any("could not find" in reply.lower() for reply in replies))
+
+    def test_handle_awaiting_location_skip_and_empty(self):
+        skipped = self._session(external_id="9004")
         replies = core._handle_awaiting_location(skipped, "skip", None)
         skipped.refresh_from_db()
         self.assertEqual(skipped.state, "awaiting_location")
         self.assertNotIn("location_text", skipped.draft)
+        self.assertNotIn("latitude", skipped.draft)
         self.assertTrue(any("location is required" in reply.lower() for reply in replies))
 
-        empty = self._session(external_id="9004")
+        empty = self._session(external_id="9005")
         replies = core._handle_awaiting_location(empty, None, None)
         empty.refresh_from_db()
         self.assertEqual(empty.state, "awaiting_location")
         self.assertIn("Please send your location pin", replies[0])
+
+    def test_photo_mismatch_on_receipt_is_refused_immediately(self):
+        session = self._session(state="awaiting_photo", external_id="9013")
+        rejected = self._matched_draft(
+            draft={},
+            image_check="mismatch",
+            failed_index=0,
+            photo_results=["mismatch"],
+            message=(
+                "Photo 1 does not show a public infrastructure problem. "
+                "Please send another photo."
+            ),
+        )
+        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=rejected):
+            replies = core._handle_awaiting_photo(session, None, self.jpeg)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_photo")
+        self.assertEqual(session.draft["image_check"], "mismatch")
+        self.assertTrue(any("does not show" in reply for reply in replies))
+        self.assertFalse(any("Where is the issue" in reply for reply in replies))
 
     def test_confirm_without_location_keeps_draft_and_photo(self):
         self._link()
