@@ -519,6 +519,12 @@ class TelegramChannelTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.state, "awaiting_photo")
 
+        cache.set("ratelimit:telegram:chat:9010", 20, 60)
+        command_replies = core.handle_incoming(
+            channel="telegram", external_id="9010", text="/help"
+        )
+        self.assertIn("too quickly", command_replies[0])
+
         waiting = self._session(state="awaiting_photo", external_id="9008")
         replies = core.handle_incoming(channel="telegram", external_id="9008")
         waiting.refresh_from_db()

@@ -177,6 +177,11 @@ def handle_incoming(
     )
     session.refresh_from_db()
 
+    if not _get_check_chat_rate_limit(session.external_id):
+        return [
+            "You're sending messages too quickly. Please wait a moment before sending another.",
+        ]
+
     state = session.state
     text_value = (text or "").strip()
     lower = text_value.lower()
@@ -490,11 +495,6 @@ def _handle_awaiting_photo(
 ) -> list[str]:
     """Store an incoming photo (and caption) and ask for the location."""
     import base64
-
-    if not _get_check_chat_rate_limit(session.external_id):
-        return [
-            "You're sending messages too quickly. Please wait a moment before sending another.",
-        ]
 
     if photo_bytes is not None:
         draft = session.draft if isinstance(session.draft, dict) else {}
