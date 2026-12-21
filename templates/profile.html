@@ -12,6 +12,7 @@
     </div>
 
     <div class="report-layout">
+        <div class="stack">
         <section class="panel">
             <div class="panel-head"><h2>Language preference</h2></div>
             <div class="panel-body">
@@ -33,6 +34,23 @@
                 </form>
             </div>
         </section>
+        {% if telegram_enabled %}
+        <section class="panel" id="telegramConnect">
+            <div class="panel-head"><h2>Telegram bot</h2></div>
+            <div class="panel-body stack">
+                {% if telegram_linked %}
+                    <p class="small muted">Telegram is connected to your account. You can file reports and receive updates from the bot.</p>
+                {% else %}
+                    <p class="small muted">Connect your Telegram account to file reports and receive updates from the CivicConnect bot.</p>
+                {% endif %}
+                <form method="post" action="{% url 'connect_telegram' %}" class="cluster">
+                    {% csrf_token %}
+                    <button class="btn-primary btn-sm" type="submit">Connect Telegram</button>
+                </form>
+            </div>
+        </section>
+        {% endif %}
+        </div>
 
         <aside class="sticky-note">
             <div class="note-panel">

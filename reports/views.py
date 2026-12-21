@@ -398,13 +398,29 @@ def assign_reason(report):
 
 @login_required
 def profile(request):
+    from .models import ChannelLink
+
     user_profile = get_profile(request.user)
     form = ProfileForm(request.POST or None, instance=user_profile)
     if request.method == "POST" and form.is_valid():
         form.save()
         messages.success(request, "Preferred language updated.")
         return redirect("profile")
-    return render(request, "profile.html", {"form": form, "profile": user_profile})
+    telegram_enabled = feature_enabled("CHANNELS")
+    telegram_linked = bool(
+        telegram_enabled
+        and ChannelLink.objects.filter(user=request.user, channel="telegram").exists()
+    )
+    return render(
+        request,
+        "profile.html",
+        {
+            "form": form,
+            "profile": user_profile,
+            "telegram_enabled": telegram_enabled,
+            "telegram_linked": telegram_linked,
+        },
+    )
 
 
 @login_required

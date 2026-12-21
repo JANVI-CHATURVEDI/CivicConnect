@@ -139,6 +139,25 @@ class TelegramChannelTests(TestCase):
         self.assertFalse(ChannelLink.objects.exists())
 
     # ── full report flow ───────────────────────────────────────────
+    def test_profile_shows_connect_button_and_post_creates_link_code(self):
+        self.client.login(username="tg_user", password="Pass12345")
+        page = self.client.get(reverse("profile"))
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Connect Telegram")
+        response = self.client.post(reverse("connect_telegram"))
+        self.assertRedirects(response, reverse("profile"))
+        code = ChannelLinkCode.objects.get(user=self.user)
+        self.assertEqual(len(code.code), 8)
+        self.assertFalse(code.used)
+        linked = self.client.get(reverse("profile"))
+        self.assertContains(linked, "Connect Telegram")
+
+    @override_settings(AI_FEATURES={})
+    def test_profile_hides_telegram_when_channels_disabled(self):
+        self.client.login(username="tg_user", password="Pass12345")
+        page = self.client.get(reverse("profile"))
+        self.assertNotContains(page, "Connect Telegram")
+
     def _link(self):
         ChannelLink.objects.create(
             user=self.user, channel="telegram", external_id=str(self.chat_id)
