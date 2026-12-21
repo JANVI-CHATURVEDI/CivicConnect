@@ -221,6 +221,7 @@ class ScrubberTests(TestCase):
 
 
 class FeatureFlagTests(TestCase):
+    @override_settings(AI_FEATURES={})
     def test_defaults_are_off(self):
         for name in FEATURE_NAMES:
             self.assertFalse(feature_enabled(name))
