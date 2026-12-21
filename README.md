@@ -313,7 +313,7 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 |---|---|---|
 | `DJANGO_SECRET_KEY` | dev sentinel | Refuses to boot with `DEBUG=False` and a placeholder or shorter than 32 chars |
 | `DJANGO_DEBUG` | `False` (test command: `True`) | Debug mode; keep `False` in production |
-| `DJANGO_ALLOWED_HOSTS` | `*` in debug, localhost otherwise | Comma-separated hosts |
+| `DJANGO_ALLOWED_HOSTS` | `*` in debug, localhost otherwise | Comma-separated hosts; a wildcard is refused when `DEBUG=False` |
 | `SITE_URL` | `http://localhost:8000` | Absolute links in email and `robots.txt` |
 | `CSRF_TRUSTED_ORIGINS` | empty | Required behind an HTTPS proxy |
 | `DATABASE_URL` | SQLite | Postgres URL; TLS required for dotted (remote) hosts, not for `localhost` or single-label service names such as `db`; override with `?sslmode=` or `DATABASE_SSL_REQUIRED` |
@@ -339,7 +339,7 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `API_THROTTLE_USER` / `API_THROTTLE_ANON` | `300/hour` / `60/hour` | DRF throttles |
 | `API_PAGE_SIZE` | `20` | DRF list pagination size |
 | `CACHE_BACKEND` / `CACHE_LOCATION` / `CACHE_TIMEOUT` | LocMem / `civicconnect` / `300` | Civic Pulse and rate-limit cache |
-| `SENTRY_DSN` | empty | Optional error reporting, PII disabled |
+| `SENTRY_DSN` | empty | Optional error reporting, PII disabled; logs a startup warning if set without `sentry-sdk` installed |
 | `EMAIL_BACKEND` | console | SMTP backend for password reset, status and escalation email |
 | `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | empty / `587` / empty / empty | SMTP connection details |
 | `EMAIL_USE_TLS` / `EMAIL_TIMEOUT` | `True` / `10` | SMTP TLS and socket timeout |
@@ -359,7 +359,36 @@ Security defaults: HSTS, secure cookies and SSL redirect activate when `DEBUG=Fa
 docker compose up --build
 ```
 
-`docker-compose.yml` runs Postgres 16 and the app as a non-root user with a persistent media volume. It waits for a healthy database, applies migrations, optionally seeds data, then starts Gunicorn behind the app health check. The image collects static files at build time and serves them through WhiteNoise. Compose requires a real `DJANGO_SECRET_KEY`; change the placeholder in `.env` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(50))"`) before starting.
+`docker-compose.yml` is a **local demo stack** (HTTP on port 8000, no TLS proxy). It runs Postgres 16 and the app as a non-root user with persistent `pgdata`, `redisdata` and `media` volumes. It waits for a healthy database, applies migrations, optionally seeds data, then starts Gunicorn behind the app health check. The image collects static files at build time and serves them through WhiteNoise. Compose requires a real `DJANGO_SECRET_KEY`; change the placeholder in `.env` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(50))"`) before starting. The demo defaults disable HTTPS redirect and secure cookies; set the production values below behind a TLS proxy.
+
+Production example (export these or put them in `.env`; compose interpolates the listed variables, and a separately managed deployment can pass them straight to Gunicorn):
+
+```dotenv
+DJANGO_DEBUG=False
+DJANGO_SECRET_KEY=<50+ random characters from secrets.token_urlsafe(50)>
+DJANGO_ALLOWED_HOSTS=civic.example.org
+CSRF_TRUSTED_ORIGINS=https://civic.example.org
+SITE_URL=https://civic.example.org
+SECURE_SSL_REDIRECT=True
+SESSION_COOKIE_SECURE=True
+CSRF_COOKIE_SECURE=True
+SECURE_HSTS_SECONDS=31536000
+SECURE_PROXY_SSL_HEADER=True
+USE_X_FORWARDED_HOST=True
+TRUST_PROXY_HEADERS=True
+SERVE_MEDIA=False
+DATABASE_URL=postgresql://civic:<password>@db.example.internal:5432/civicconnect?sslmode=require
+REDIS_URL=redis://redis.example.internal:6379/1
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.example.org
+EMAIL_HOST_USER=civicconnect
+EMAIL_HOST_PASSWORD=<smtp password>
+```
+
+- **TLS proxy:** terminate HTTPS at Nginx/Caddy/Traefik and forward to the web container. Enable `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` and HSTS, and add the public scheme+host to `CSRF_TRUSTED_ORIGINS`. Turn on `SECURE_PROXY_SSL_HEADER`, `USE_X_FORWARDED_HOST` and `TRUST_PROXY_HEADERS` only when the proxy overwrites `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For`.
+- **Secrets:** generate a fresh `DJANGO_SECRET_KEY`; never reuse the local `.env` values. A missing/short/placeholder secret or wildcard `DJANGO_ALLOWED_HOSTS` refuses to boot when `DEBUG=False`.
+- **Media:** serve `/media/` from Nginx/S3 with `SERVE_MEDIA=False`, and keep the media store backed up.
+- **Backups:** back up the Postgres `pgdata` volume with e.g. `docker compose exec -T db pg_dump -U civic civicconnect > civicconnect-$(date +%F).sql` (schedule it and store copies off-host), and back up the `media` volume (snapshot or `docker run --rm -v civicconnect_media:/data -v "$PWD":/backup alpine tar czf /backup/media.tgz -C /data .`). `redisdata` only holds cache and RQ queues and is not a system of record.
 
 Before exposing it publicly:
 

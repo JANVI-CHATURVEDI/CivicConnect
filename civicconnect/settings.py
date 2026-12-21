@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 from pathlib import Path
@@ -143,6 +144,11 @@ if not DEBUG and (SECRET_KEY in _INSECURE_SECRETS or len(SECRET_KEY) < 32):
 ALLOWED_HOSTS = [h for h in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if h] or (
     ["*"] if DEBUG else ["localhost", "127.0.0.1"]
 )
+if not DEBUG and "*" in ALLOWED_HOSTS:
+    raise RuntimeError(
+        "Refusing to boot with DEBUG=False and a wildcard DJANGO_ALLOWED_HOSTS. "
+        "Set explicit host names."
+    )
 CSRF_TRUSTED_ORIGINS = [h for h in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if h]
 # Defaults follow DEBUG; the test runner assumes plain HTTP so a production
 # .env with DJANGO_DEBUG=False cannot silently redirect the test client.
@@ -350,13 +356,20 @@ CACHES = {
     }
 }
 
-if SENTRY_DSN:
+def _init_sentry(dsn):
+    if not dsn:
+        return
     try:
         import sentry_sdk
-
-        sentry_sdk.init(dsn=SENTRY_DSN, traces_sample_rate=0.1, send_default_pii=False)
     except ImportError:
-        pass
+        logging.getLogger(__name__).warning(
+            "SENTRY_DSN is set but sentry-sdk is not installed; error reporting is disabled."
+        )
+        return
+    sentry_sdk.init(dsn=dsn, traces_sample_rate=0.1, send_default_pii=False)
+
+
+_init_sentry(SENTRY_DSN)
 
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
