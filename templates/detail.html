@@ -91,6 +91,7 @@
                                         <h3 style="font-size:0.9rem;margin-bottom:6px">Public version</h3>
                                         {% if report.public_image_status == "ready" and report.public_image %}
                                             <img class="detail-photo" src="{{ report.public_image.url }}" alt="Blurred public photo for report #{{ report.id }}" loading="lazy">
+                                            <p class="field-help">Photo is blurred for privacy.</p>
                                         {% else %}
                                             <p class="small muted">Public page shows the category icon instead of a photo right now.</p>
                                         {% endif %}

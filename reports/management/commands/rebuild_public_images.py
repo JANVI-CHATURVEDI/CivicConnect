@@ -32,7 +32,26 @@ class Command(BaseCommand):
         if limit:
             queryset = queryset[:limit]
         processed = 0
+        ready = 0
+        pending = 0
+        withheld = 0
         for report_id in queryset.iterator():
             build_public_image(report_id)
+            status = (
+                Report.objects.filter(pk=report_id)
+                .values_list("public_image_status", flat=True)
+                .first()
+            )
+            if status == "ready":
+                ready += 1
+            elif status == "withheld":
+                withheld += 1
+            else:
+                pending += 1
             processed += 1
-        self.stdout.write(self.style.SUCCESS(f"Processed {processed} public photo(s)."))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Processed {processed} public photo(s): "
+                f"{ready} ready, {pending} pending, {withheld} withheld."
+            )
+        )

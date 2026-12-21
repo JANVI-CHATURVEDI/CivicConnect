@@ -1237,6 +1237,7 @@
       var meta = $("#previewMeta");
       var body = $("#previewText");
       var image = $("#previewImage");
+      var privacyNote = $("#previewPrivacyNote");
       var requestId = ++previewRequest;
       
       if (title) title.innerHTML = '<span class="loading-spinner" style="vertical-align: middle;"></span> Loading…';
@@ -1247,6 +1248,7 @@
         image.removeAttribute("src");
         image.alt = "";
       }
+      if (privacyNote) privacyNote.hidden = true;
       
       if (typeof previewDialog.showModal === "function") previewDialog.showModal();
       else previewDialog.setAttribute("open", "");
@@ -1268,8 +1270,9 @@
           }
           if (image && data.image) {
             image.src = data.image;
-            image.alt = "Photo submitted with report #" + (data.id || "") + ": " + (data.title || "");
+            image.alt = "Blurred public photo for report #" + (data.id || "") + ": " + (data.title || "");
             image.hidden = false;
+            if (privacyNote) privacyNote.hidden = false;
           }
           if (body) {
             body.textContent =

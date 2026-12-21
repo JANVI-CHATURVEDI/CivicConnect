@@ -56,7 +56,7 @@
                         <a class="live-row" href="{% url 'public_reports' %}">
                             <span class="live-thumb" aria-hidden="true">
                                 {% if issue.public_image_status == 'ready' and issue.public_image %}
-                                    <img src="{{ issue.public_image.url }}" alt="" loading="lazy" width="48" height="36">
+                                    <img src="{{ issue.public_image.url }}" alt="Photo is blurred for privacy" title="Photo is blurred for privacy" loading="lazy" width="48" height="36">
                                 {% else %}
                                     {% if issue.category == 'road' %}
                                         <svg class="icon"><use href="{% static 'icons/keyline.svg' %}#construction"></use></svg>

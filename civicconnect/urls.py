@@ -38,21 +38,48 @@ def robots(_r):
     )
 
 
-def serve_media(request, path):
-    """Controlled media serving used when no Nginx/S3 layer is configured.
+MEDIA_CONTENT_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
 
-    Public report thumbnails are readable anonymously; all other report
-    uploads require a signed-in user who can view that report.
+
+def _safe_media_path(path):
+    """Return a normalised relative image path, or an empty string if unsafe."""
+    if not path or "\x00" in path or "\\" in path or path.startswith("/"):
+        return ""
+    parts = path.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        return ""
+    suffix = "." + parts[-1].rsplit(".", 1)[-1].lower() if "." in parts[-1] else ""
+    if suffix not in MEDIA_CONTENT_TYPES:
+        return ""
+    return "/".join(parts)
+
+
+def serve_media(request, path):
+    """Serve media with strict public-blur and report-scope rules.
+
+    Anonymous visitors and unrelated citizens can only read ready blurred
+    public photos of public reports. Originals, thumbnails and resolution
+    photos require a signed-in owner or staff member in scope.
     """
-    allowed_path = path
-    if is_public_media_path(path):
-        response_file = static_serve(request, allowed_path, document_root=settings.MEDIA_ROOT)
-        response_file["Cache-Control"] = "public, max-age=300"
-        return response_file
-    if not media_allowed_for_user(request.user, path):
+    clean_path = _safe_media_path(path)
+    if not clean_path:
         raise Http404("Media not found")
-    response_file = static_serve(request, allowed_path, document_root=settings.MEDIA_ROOT)
-    response_file["Cache-Control"] = "private, no-store"
+    if is_public_media_path(clean_path):
+        response_file = static_serve(request, clean_path, document_root=settings.MEDIA_ROOT)
+        response_file["Cache-Control"] = "public, max-age=300"
+    else:
+        if not media_allowed_for_user(request.user, clean_path):
+            raise Http404("Media not found")
+        response_file = static_serve(request, clean_path, document_root=settings.MEDIA_ROOT)
+        response_file["Cache-Control"] = "private, no-store"
+    suffix = "." + clean_path.rsplit(".", 1)[-1].lower()
+    response_file["Content-Type"] = MEDIA_CONTENT_TYPES[suffix]
+    response_file["X-Content-Type-Options"] = "nosniff"
     return response_file
 
 

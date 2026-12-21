@@ -238,13 +238,14 @@ Docker Compose starts `redis` and a `worker` (`python manage.py rqworker default
 - images are re-encoded to JPEG, saved under a random UUID filename, and paired with a thumbnail;
 - a rejected upload produces a field error, never a partial report;
 - replaced uploads and files belonging to a deleted report are removed from storage (best effort);
-- public pages show only a derived blurred photo (`Report.public_image`) when `public_image_status=ready`; originals and old thumbnails are never served anonymously or to non-owner citizens.
+- public pages show only a derived blurred photo (`Report.public_image`) when `public_image_status=ready`; originals and old thumbnails are never served anonymously or to non-owner citizens;
+- the controlled `/media/` view serves only known image types with `X-Content-Type-Options: nosniff`, rejects path traversal and unknown extensions, and gives signed-in owners and in-scope staff access to originals, thumbnails and resolution photos.
 
 ### Public photo blur (`AI_FEATURE_PUBLIC_BLUR`)
 
-`reports/privacy_blur.py::build_public_image` creates the public copy after an upload or replacement (queued on the `ai` worker; run `python manage.py rebuild_public_images --limit N` for existing reports). It applies EXIF orientation, caps the longest side at 800 px, unions Gemini vision detections (through the gateway, up to 30 boxes) with OpenCV Haar frontal/profile face cascades, expands each box by 25%, and pixelates then Gaussian-blurs it. `person` boxes blur only the upper 40% (the head). The result is a fresh UUID-named JPEG with no EXIF.
+`reports/privacy_blur.py::build_public_image` creates the public copy after an upload or replacement (queued on the `ai` worker; run `python manage.py rebuild_public_images --limit N` for existing reports). It applies EXIF orientation, caps the longest side at 800 px, unions Gemini vision detections (through the gateway, up to 30 boxes) with OpenCV Haar frontal/profile face cascades, expands each box by 25%, and pixelates then Gaussian-blurs it. `person` boxes blur only the upper 40% (the head). The result is a fresh UUID-named JPEG with no EXIF. `rebuild_public_images` reports the processed total split into `ready`, `pending` and `withheld` counts.
 
-The blur is **best effort, not a guarantee**. With no Gemini key, a timeout, or a bad response the image is marked `withheld` and the public page shows the category icon; OpenCV alone is not trusted for number plates. Staff in scope can inspect original vs public side by side on the report detail page and POST **Withhold public photo** (audited). The upload form discloses that public photos have faces and number plates blurred automatically.
+The blur is **best effort, not a guarantee**. With no Gemini key, a timeout, or a bad response the image is marked `withheld` and the public page shows the category icon; OpenCV alone is not trusted for number plates. Public pages label shown blurred photos with "Photo is blurred for privacy". Staff in scope can inspect original vs public side by side on the report detail page and POST **Withhold public photo** (audited). Staff-only dashboard rows keep the original thumbnail so triage is not impaired; the upload form discloses that public photos have faces and number plates blurred automatically.
 
 ### Resolution verification (`AI_FEATURE_RESOLUTION_VERIFY`)
 
