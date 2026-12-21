@@ -26,7 +26,6 @@ PUBLIC_PERIODS = {
     "365d": ("Last 12 months", 365),
     "all": ("All time", None),
 }
-PUBLIC_PAGE_SIZE = 60
 
 
 def public_reports():
