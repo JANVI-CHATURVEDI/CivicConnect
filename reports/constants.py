@@ -3,6 +3,17 @@ from localflavor.in_.in_states import STATE_CHOICES
 STATES = STATE_CHOICES
 STATE_NAME_LOOKUP = {name.lower(): code for code, name in STATES}
 
+
+def match_state(value):
+    """Return the state code for a code or full name, or ``""`` when unknown."""
+    text = (value or "").strip().lower()
+    if not text:
+        return ""
+    for code, name in STATES:
+        if text in (code.lower(), name.lower()):
+            return code
+    return ""
+
 ROLES = [
     ("citizen", "Citizen"),
     ("officer", "Field Officer"),

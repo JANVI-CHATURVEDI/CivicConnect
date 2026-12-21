@@ -106,6 +106,12 @@ class ReportWorkflowTests(TestCase):
         self.client.login(username="citizen1", password="CitizenPass123")
         return self.client.post("/report/new/", data)
 
+    def test_report_without_location_is_rejected(self):
+        resp = self._submit_report(latitude="", longitude="")
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Location is required")
+        self.assertFalse(Report.objects.filter(title="Pothole on MG Road").exists())
+
     def test_report_submission_and_ai_enrichment(self):
         resp = self._submit_report()
         self.assertEqual(resp.status_code, 302)
@@ -868,6 +874,20 @@ class ApiLifecycleTests(TestCase):
         self.admin = User.objects.create_user("api_admin", "apia@e.com", "Pass12345", is_staff=True)
         Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
 
+    def test_api_rejects_missing_location(self):
+        self.client.login(username="api_user", password="Pass12345")
+        resp = self.client.post(
+            "/api/reports/",
+            data=(
+                '{"title":"Broken pipe","description":"Water is leaking",'
+                '"category":"water","state":"UP"}'
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("latitude", resp.json())
+        self.assertFalse(Report.objects.filter(title="Broken pipe").exists())
+
     def test_api_rejects_invalid_coordinate_pair(self):
         self.client.login(username="api_user", password="Pass12345")
         resp = self.client.post(
@@ -1393,7 +1413,7 @@ class ApiUnificationTests(TestCase):
             "/api/reports/",
             data=(
                 '{"title":"Buy now","description":"click here free money http://x",'
-                '"category":"road","state":"UP"}'
+                '"category":"road","state":"UP","latitude":"26.45","longitude":"80.31"}'
             ),
             content_type="application/json",
         )

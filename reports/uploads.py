@@ -14,6 +14,22 @@ ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP"}
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
 
+def extract_gps_hint(uploaded):
+    """Read EXIF GPS from an upload without modifying or storing the file."""
+    if not uploaded:
+        return None
+    try:
+        uploaded.seek(0)
+        data = uploaded.read(MAX_UPLOAD_BYTES + 1)
+        uploaded.seek(0)
+        if not data or len(data) > MAX_UPLOAD_BYTES:
+            return None
+        with Image.open(io.BytesIO(data)) as img:
+            return _extract_gps(img)
+    except (Image.DecompressionBombError, Image.UnidentifiedImageError, OSError, ValueError):
+        return None
+
+
 def validate_and_clean_image(uploaded):
     """Return ``(cleaned_file, gps_hint, error)`` for a user-provided upload.
 
@@ -108,7 +124,10 @@ def media_allowed_for_user(user, path):
             | Q(image_thumb=path)
             | Q(resolution_image=path)
             | Q(public_image=path)
+            | Q(photos__image=path)
+            | Q(photos__image_thumb=path)
         )
+        .distinct()
         .only("id", "citizen_id", "state", "assigned_to_id", "department")
         .first()
     )

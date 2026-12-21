@@ -9,6 +9,7 @@ from . import clustering, safety
 from .ai.service import analyze_report_full, content_hash
 from .lifecycle import sla_due_for
 from .models import AIAnalysis, StatusEvent
+from .validation import LocationRequired, coordinates_decimal
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +80,13 @@ def record_analysis(report, analysis):
 def persist_new_report(report, *, actor, analysis, note="Report submitted", award_points=True):
     """Save a new report, provenance, initial status event, and citizen points."""
     from .roles import get_profile
+
+    try:
+        report.latitude, report.longitude = coordinates_decimal(
+            report.latitude, report.longitude
+        )
+    except LocationRequired as exc:
+        raise LocationRequired(str(exc)) from exc
 
     with transaction.atomic():
         safety_changed = safety.apply_safety(report, (analysis or {}).get("hazards", []))

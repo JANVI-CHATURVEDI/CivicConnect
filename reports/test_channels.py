@@ -182,6 +182,26 @@ class TelegramChannelTests(TestCase):
             user=self.user, channel="telegram", external_id=str(self.chat_id)
         )
 
+    def _matched_draft(self, **overrides):
+        payload = {
+            "draft": {
+                "title": "Pothole near the market",
+                "description": "Pothole near the market.",
+                "category": "road",
+                "hazards": [],
+                "department": "public_works",
+                "language": "en",
+                "confidence": 0.85,
+            },
+            "image_check": "match",
+            "retry": False,
+            "failed_index": None,
+            "photo_results": ["match"],
+            "message": "",
+        }
+        payload.update(overrides)
+        return payload
+
     def _send_photo(self, update_id, caption="Pothole near the market"):
         return self._post(
             self._message(
@@ -203,7 +223,10 @@ class TelegramChannelTests(TestCase):
         self._link()
         with patch("reports.channels.telegram.requests") as mocked, patch(
             "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "MG Road, Bengaluru"}, 200),
+            return_value=({"success": True, "address": "MG Road, Bengaluru", "state": "KA"}, 200),
+        ), patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
         ):
             mocked.get.side_effect = lambda url, **kw: (
                 FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
@@ -224,6 +247,7 @@ class TelegramChannelTests(TestCase):
         self.assertTrue(report.title)
         self.assertIn("Pothole near the market", report.description)
         self.assertEqual(report.address, "MG Road, Bengaluru")
+        self.assertEqual(report.state, "KA")
         self.assertEqual(float(report.latitude), 12.9716)
         self.assertTrue(report.image)
 
@@ -260,7 +284,10 @@ class TelegramChannelTests(TestCase):
         self._link()
         with patch("reports.channels.telegram.requests") as mocked, patch(
             "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "MG Road"}, 200),
+            return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
+        ), patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
         ):
             mocked.get.side_effect = lambda url, **kw: (
                 FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
@@ -278,28 +305,41 @@ class TelegramChannelTests(TestCase):
         report = Report.objects.get()
         self.assertEqual(report.category, "water")
 
-    def test_skip_location_still_creates_report(self):
+    def test_skip_location_is_rejected_and_keeps_draft_and_photo(self):
         self._link()
-        with patch("reports.channels.telegram.requests") as mocked:
-            mocked.get.side_effect = lambda url, **kw: (
-                FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
-                if "getFile" in url
-                else FakeResponse(content=self.jpeg)
-            )
-            mocked.post.return_value = FakeResponse({"ok": True})
-            self._post(self._message(1, text="/new"))
-            self._send_photo(2)
-            self._post(self._message(3, text="skip"))
-            self._post(self._callback(4, "confirm"))
+        session = self._session(
+            state="awaiting_location",
+            draft={
+                "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+                "description": "Pothole",
+            },
+            external_id=str(self.chat_id),
+        )
+        replies = core._handle_awaiting_location(session, "skip", None)
+        session.refresh_from_db()
+        self.assertEqual(Report.objects.count(), 0)
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertIn("photo_b64", session.draft)
+        self.assertNotIn("latitude", session.draft)
+        self.assertTrue(any("location is required" in reply.lower() for reply in replies))
 
-        report = Report.objects.get()
-        self.assertIsNone(report.latitude)
-        self.assertEqual(report.address, "")
+        replies = core._handle_confirm(session)
+        session.refresh_from_db()
+        self.assertEqual(Report.objects.count(), 0)
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertIn("photo_b64", session.draft)
+        self.assertTrue(any("location" in reply.lower() for reply in replies))
 
     def test_daily_limit_blocks_sixth_report(self):
         self._link()
         cache.set(f"ratelimit:report:{self.user.id}", 5, 86400)
-        with patch("reports.channels.telegram.requests") as mocked:
+        with patch("reports.channels.telegram.requests") as mocked, patch(
+            "reports.geocode.reverse_geocode",
+            return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
+        ), patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
             mocked.get.side_effect = lambda url, **kw: (
                 FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
                 if "getFile" in url
@@ -308,7 +348,7 @@ class TelegramChannelTests(TestCase):
             mocked.post.return_value = FakeResponse({"ok": True})
             self._post(self._message(1, text="/new"))
             self._send_photo(2)
-            self._post(self._message(3, text="skip"))
+            self._send_location(3)
             self._post(self._callback(4, "confirm"))
 
         self.assertEqual(Report.objects.count(), 0)
@@ -372,7 +412,9 @@ class TelegramChannelTests(TestCase):
     def _geo_http(self, address="MG Road, Bengaluru"):
         response = Mock()
         response.raise_for_status.return_value = None
-        response.json.return_value = {"address": {"road": "MG Road", "city": "Bengaluru"}}
+        response.json.return_value = {
+            "address": {"road": "MG Road", "city": "Bengaluru", "state": "Karnataka"}
+        }
         return response
 
     def test_handle_awaiting_location_pin_geocodes_via_http_only(self):
@@ -387,6 +429,7 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.draft["latitude"], 12.9716)
         self.assertEqual(session.draft["longitude"], 77.5946)
         self.assertEqual(session.draft["location_text"], "MG Road, Bengaluru")
+        self.assertEqual(session.draft["state"], "KA")
         self.assertTrue(any("summary" in reply.lower() for reply in replies))
 
     def test_handle_awaiting_location_geocode_failure_uses_placeholder(self):
@@ -411,8 +454,8 @@ class TelegramChannelTests(TestCase):
                 "location_text": "Hardeo Nagar, Kanpur",
             }
         )
-        suggestion = {
-            "draft": {
+        suggestion = self._matched_draft(
+            draft={
                 "title": "Large pothole on Hardeo Nagar road",
                 "description": "A large pothole is blocking traffic near the market.",
                 "category": "road",
@@ -421,19 +464,26 @@ class TelegramChannelTests(TestCase):
                 "language": "en",
                 "confidence": 0.91,
             }
-        }
+        )
         with patch(
             "reports.ai.quick_draft.generate_quick_draft", return_value=suggestion
-        ) as quick:
-            replies = core._handle_awaiting_location(session, "Hardeo Nagar, Kanpur", None)
+        ) as quick, patch(
+            "reports.geocode.reverse_geocode",
+            return_value=({"success": True, "address": "Hardeo Nagar, Kanpur"}, 200),
+        ):
+            replies = core._handle_awaiting_location(
+                session, None, {"lat": 26.4499, "lng": 80.3319}
+            )
 
         kwargs = quick.call_args.kwargs
-        self.assertEqual(kwargs["image_bytes"], self.jpeg)
+        self.assertEqual(kwargs["image_bytes_list"], [self.jpeg])
         self.assertIn("Hardeo Nagar, Kanpur", kwargs["transcript"])
         session.refresh_from_db()
         self.assertEqual(session.draft["title"], "Large pothole on Hardeo Nagar road")
         self.assertEqual(session.draft["category"], "road")
         self.assertEqual(session.draft["confidence"], 0.91)
+        self.assertEqual(session.draft["image_check"], "match")
+        self.assertEqual(session.draft["latitude"], 26.4499)
         summary = "\n".join(replies)
         self.assertIn("Title: Large pothole on Hardeo Nagar road", summary)
         self.assertIn("Category: road", summary)
@@ -448,22 +498,152 @@ class TelegramChannelTests(TestCase):
         self.assertTrue(sent)
         self.assertTrue(all(text.strip() for text in sent))
 
-    def test_handle_awaiting_location_text_skip_and_empty(self):
+    def test_handle_awaiting_location_rejects_text_and_skip(self):
         typed = self._session(external_id="9002")
-        core._handle_awaiting_location(typed, "  Sector 4 park  ", None)
+        replies = core._handle_awaiting_location(typed, "  Sector 4 park  ", None)
         typed.refresh_from_db()
-        self.assertEqual(typed.draft["location_text"], "Sector 4 park")
+        self.assertEqual(typed.state, "awaiting_location")
+        self.assertNotIn("location_text", typed.draft)
+        self.assertNotIn("latitude", typed.draft)
+        self.assertTrue(any("location pin" in reply.lower() for reply in replies))
 
         skipped = self._session(external_id="9003")
-        core._handle_awaiting_location(skipped, "skip", None)
+        replies = core._handle_awaiting_location(skipped, "skip", None)
         skipped.refresh_from_db()
-        self.assertEqual(skipped.draft["location_text"], "")
+        self.assertEqual(skipped.state, "awaiting_location")
+        self.assertNotIn("location_text", skipped.draft)
+        self.assertTrue(any("location is required" in reply.lower() for reply in replies))
 
         empty = self._session(external_id="9004")
         replies = core._handle_awaiting_location(empty, None, None)
         empty.refresh_from_db()
         self.assertEqual(empty.state, "awaiting_location")
         self.assertIn("Please send your location pin", replies[0])
+
+    def test_confirm_without_location_keeps_draft_and_photo(self):
+        self._link()
+        session = self._session(
+            state="summary",
+            external_id=str(self.chat_id),
+            draft={
+                "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+                "title": "Broken street light",
+                "description": "Street light is out near the school.",
+                "category": "light",
+                "hazards": [],
+                "language": "en",
+                "confidence": 0.8,
+                "location_text": "MG Road",
+                "image_check": "match",
+                "photo_results": ["match"],
+            },
+        )
+        replies = core._handle_confirm(session)
+        self.assertEqual(Report.objects.count(), 0)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertIn("photo_b64", session.draft)
+        self.assertTrue(any("location" in reply.lower() for reply in replies))
+
+    def test_unrelated_photo_is_rejected_then_replacement_updates_summary(self):
+        session = self._session(
+            external_id="9011",
+            draft={
+                "photos_b64": [base64.b64encode(self.jpeg).decode("ascii")],
+                "description": "Pothole",
+                "language": "en",
+            },
+        )
+        rejected = self._matched_draft(
+            draft={},
+            image_check="mismatch",
+            failed_index=0,
+            photo_results=["mismatch"],
+            message="Photo 1 does not show a public infrastructure problem. Please send another photo.",
+        )
+        with patch("reports.geocode.reverse_geocode", return_value=({}, 0)), patch(
+            "reports.ai.quick_draft.generate_quick_draft", return_value=rejected
+        ):
+            replies = core._handle_awaiting_location(
+                session, None, {"lat": 26.4499, "lng": 80.3319}
+            )
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_photo")
+        self.assertEqual(session.draft["image_check"], "mismatch")
+        self.assertIn("photos_b64", session.draft)
+        self.assertNotIn("title", session.draft)
+        self.assertNotIn("category", session.draft)
+        self.assertTrue(any("does not show" in reply for reply in replies))
+
+        replacement = self._matched_draft(
+            draft={
+                "title": "Pothole on the road",
+                "description": "A large pothole on the road.",
+                "category": "road",
+                "hazards": [],
+                "department": "public_works",
+                "language": "en",
+                "confidence": 0.9,
+            }
+        )
+        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=replacement):
+            replies = core._handle_awaiting_photo(session, None, self.jpeg)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertEqual(session.draft["image_check"], "match")
+        self.assertEqual(session.draft["title"], "Pothole on the road")
+        self.assertTrue(any("Title: Pothole on the road" in reply for reply in replies))
+
+    def test_ai_failure_keeps_draft_and_offers_retry(self):
+        session = self._session(
+            external_id="9012",
+            draft={
+                "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+                "description": "Pothole",
+                "language": "en",
+            },
+        )
+        failure = self._matched_draft(
+            draft={},
+            image_check="error",
+            retry=True,
+            failed_index=0,
+            photo_results=[],
+            message=(
+                "AI could not check the photo right now. Your draft and photo were "
+                "kept. Please try again."
+            ),
+        )
+        with patch("reports.geocode.reverse_geocode", return_value=({}, 0)), patch(
+            "reports.ai.quick_draft.generate_quick_draft", return_value=failure
+        ) as quick:
+            replies = core._handle_awaiting_location(
+                session, None, {"lat": 26.4499, "lng": 80.3319}
+            )
+            session.refresh_from_db()
+            self.assertEqual(session.state, "awaiting_location")
+            self.assertEqual(session.draft["image_check"], "error")
+            self.assertIn("photo_b64", session.draft)
+            self.assertNotIn("title", session.draft)
+            self.assertNotIn("category", session.draft)
+            self.assertTrue(any("retry" in reply.lower() for reply in replies))
+
+            quick.return_value = self._matched_draft(
+                draft={
+                    "title": "Pothole on the road",
+                    "description": "A large pothole on the road.",
+                    "category": "road",
+                    "hazards": [],
+                    "department": "public_works",
+                    "language": "en",
+                    "confidence": 0.9,
+                }
+            )
+            replies = core._handle_awaiting_location(session, "retry", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertEqual(session.draft["image_check"], "match")
+        self.assertEqual(Report.objects.count(), 0)
 
     def test_handle_summary_confirm_creates_report_with_real_handler(self):
         self._link()
@@ -476,6 +656,11 @@ class TelegramChannelTests(TestCase):
             "language": "en",
             "confidence": 0.8,
             "location_text": "MG Road",
+            "state": "KA",
+            "latitude": 12.9716,
+            "longitude": 77.5946,
+            "image_check": "match",
+            "photo_results": ["match"],
         }
         session = self._session(
             state="summary", draft=draft, external_id=str(self.chat_id)
@@ -484,6 +669,9 @@ class TelegramChannelTests(TestCase):
         report = Report.objects.get()
         self.assertEqual(report.citizen, self.user)
         self.assertEqual(report.category, "light")
+        self.assertEqual(report.state, "KA")
+        self.assertAlmostEqual(float(report.latitude), 12.9716)
+        self.assertAlmostEqual(float(report.longitude), 77.5946)
         self.assertTrue(any(f"Ticket #{report.id}" in reply for reply in replies))
         session.refresh_from_db()
         self.assertEqual(session.state, "start")
@@ -657,12 +845,17 @@ class TelegramChannelTests(TestCase):
         session.save(update_fields=["draft"])
         self.assertIn("could not be used", core._handle_confirm(session)[0])
 
-    def test_quick_draft_exception_still_shows_summary(self):
+    def test_quick_draft_exception_without_photo_still_shows_summary(self):
         session = self._session(draft={"description": "Broken pipe"})
         with patch(
             "reports.ai.quick_draft.generate_quick_draft", side_effect=RuntimeError("boom")
+        ), patch(
+            "reports.geocode.reverse_geocode",
+            return_value=({"success": True, "address": "MG Road"}, 200),
         ):
-            replies = core._handle_awaiting_location(session, "skip", None)
+            replies = core._handle_awaiting_location(
+                session, None, {"lat": 26.4499, "lng": 80.3319}
+            )
         session.refresh_from_db()
         self.assertEqual(session.state, "summary")
         self.assertEqual(session.draft["category"], "other")

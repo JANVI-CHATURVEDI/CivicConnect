@@ -97,6 +97,8 @@ class PublicPhotoBlurTests(TestCase):
             description="A pothole used for the public blur tests.",
             category="road",
             state="UP",
+            latitude=26.4499,
+            longitude=80.3319,
         )
 
     def _attach_image(self, report, width=640, height=480, with_exif=False):
@@ -262,21 +264,40 @@ class PublicPhotoBlurTests(TestCase):
         new_upload = SimpleUploadedFile(
             "new.jpg", _pattern_image(320, 240), content_type="image/jpeg"
         )
-        self.client.force_login(self.owner)
-        response = self.client.post(
-            f"/reports/{self.report.id}/edit/",
-            {
-                "title": "Updated blur test pothole",
-                "description": "Updated description for the blur replacement test.",
+        matched = {
+            "draft": {
+                "title": "Pothole on the road",
+                "description": "A large pothole on the road.",
                 "category": "road",
-                "priority": "medium",
-                "state": "UP",
-                "address": "",
-                "latitude": "",
-                "longitude": "",
-                "image": new_upload,
+                "hazards": [],
+                "department": "public_works",
+                "language": "en",
+                "confidence": 0.9,
             },
-        )
+            "image_check": "match",
+            "retry": False,
+            "failed_index": None,
+            "photo_results": ["match"],
+            "message": "",
+        }
+        self.client.force_login(self.owner)
+        with patch(
+            "reports.ai.quick_draft.generate_quick_draft", return_value=matched
+        ):
+            response = self.client.post(
+                f"/reports/{self.report.id}/edit/",
+                {
+                    "title": "Updated blur test pothole",
+                    "description": "Updated description for the blur replacement test.",
+                    "category": "road",
+                    "priority": "medium",
+                    "state": "UP",
+                    "address": "",
+                    "latitude": "",
+                    "longitude": "",
+                    "image": new_upload,
+                },
+            )
         self.assertEqual(response.status_code, 302)
         self.report.refresh_from_db()
         self.assertEqual(self.report.public_image_status, "pending")
@@ -310,9 +331,26 @@ class PublicPhotoBlurTests(TestCase):
         upload = SimpleUploadedFile(
             "new.jpg", _pattern_image(320, 240), content_type="image/jpeg"
         )
+        matched = {
+            "draft": {
+                "title": "Uploaded blur test report",
+                "description": "A photo report used to verify upload blurring.",
+                "category": "road",
+                "hazards": [],
+                "department": "public_works",
+                "language": "en",
+                "confidence": 0.9,
+            },
+            "image_check": "match",
+            "retry": False,
+            "failed_index": None,
+            "photo_results": ["match"],
+            "message": "",
+        }
         with (
             patch("reports.privacy_blur.call_gemini", return_value=_single_face_box()),
             patch("reports.privacy_blur._opencv_boxes", return_value=[]),
+            patch("reports.ai.quick_draft.generate_quick_draft", return_value=matched),
         ):
             response = self.client.post(
                 "/report/new/",
@@ -323,8 +361,8 @@ class PublicPhotoBlurTests(TestCase):
                     "priority": "medium",
                     "state": "UP",
                     "address": "",
-                    "latitude": "",
-                    "longitude": "",
+                    "latitude": "26.4499",
+                    "longitude": "80.3319",
                     "other_issue": "",
                     "image": upload,
                 },
@@ -342,6 +380,7 @@ class PublicPhotoBlurTests(TestCase):
         with (
             patch("reports.privacy_blur.call_gemini", return_value=_single_face_box()),
             patch("reports.privacy_blur._opencv_boxes", return_value=[]),
+            patch("reports.ai.quick_draft.generate_quick_draft", return_value=matched),
         ):
             response = self.client.post(
                 f"/reports/{created.id}/edit/",

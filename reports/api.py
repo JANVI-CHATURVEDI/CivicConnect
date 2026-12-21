@@ -17,10 +17,14 @@ class ReportSerializer(serializers.ModelSerializer):
     title = serializers.CharField(min_length=4, max_length=160)
     description = serializers.CharField(max_length=4000, trim_whitespace=True)
     state = serializers.ChoiceField(
-        choices=[code for code, _label in STATES], required=False, allow_blank=True
+        choices=[code for code, _label in STATES], required=True, allow_blank=False
     )
-    latitude = serializers.DecimalField(max_digits=10, decimal_places=7, required=False, allow_null=True)
-    longitude = serializers.DecimalField(max_digits=10, decimal_places=7, required=False, allow_null=True)
+    latitude = serializers.DecimalField(
+        max_digits=10, decimal_places=7, required=True, allow_null=False
+    )
+    longitude = serializers.DecimalField(
+        max_digits=10, decimal_places=7, required=True, allow_null=False
+    )
 
     class Meta:
         model = Report
@@ -43,11 +47,13 @@ class ReportSerializer(serializers.ModelSerializer):
     def validate(self, attrs):
         latitude = attrs.get("latitude")
         longitude = attrs.get("longitude")
-        if (latitude is None) != (longitude is None):
-            raise serializers.ValidationError("Provide both latitude and longitude, or neither.")
-        if latitude is not None and not (-90 <= float(latitude) <= 90):
+        if latitude is None or longitude is None:
+            raise serializers.ValidationError(
+                "A valid location (latitude and longitude) is required."
+            )
+        if not (-90 <= float(latitude) <= 90):
             raise serializers.ValidationError({"latitude": "Latitude is out of range."})
-        if longitude is not None and not (-180 <= float(longitude) <= 180):
+        if not (-180 <= float(longitude) <= 180):
             raise serializers.ValidationError({"longitude": "Longitude is out of range."})
         if attrs.get("category") == "other" and not attrs.get("description", "").strip():
             raise serializers.ValidationError({"description": "Describe an 'other' issue."})

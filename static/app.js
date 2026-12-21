@@ -300,52 +300,59 @@
   var photoPreview = $("#photoPreview");
   
   if (photoInput && photoPreview) {
-    var previewImage = $("img", photoPreview);
-    var previewUrl = null;
+    var previewList = $(".photo-preview-list", photoPreview) || photoPreview;
+    var previewUrls = [];
     var uploadZone = photoInput.closest(".upload-zone");
-    
+
+    function clearPreviews() {
+      previewUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+      previewUrls = [];
+      previewList.innerHTML = "";
+      photoPreview.hidden = true;
+      if (uploadZone) uploadZone.classList.remove("has-file");
+    }
+
     photoInput.addEventListener("change", function () {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      var file = photoInput.files && photoInput.files[0];
-      
-      if (!file) {
-        photoPreview.hidden = true;
-        if (uploadZone) uploadZone.classList.remove("has-file");
-        return;
-      }
-      
-      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
-        photoPreview.hidden = true;
-        if (uploadZone) uploadZone.classList.remove("has-file");
-        alert("Please select a JPEG, PNG, or WebP image.");
-        photoInput.value = "";
-        return;
-      }
-      
+      clearPreviews();
+      var files = Array.prototype.slice.call(photoInput.files || []);
+      if (!files.length) return;
+
       var maxMb = parseInt(photoInput.getAttribute("data-max-mb"), 10) || 5;
-      if (file.size > maxMb * 1024 * 1024) {
-        photoPreview.hidden = true;
-        if (uploadZone) uploadZone.classList.remove("has-file");
-        alert("Image must be " + maxMb + " MB or smaller.");
-        photoInput.value = "";
-        return;
+      for (var i = 0; i < files.length; i++) {
+        var file = files[i];
+        if (!/^image\/(jpeg|png|webp)$/.test(file.type)) {
+          alert("Please select only JPEG, PNG, or WebP images.");
+          photoInput.value = "";
+          return;
+        }
+        if (file.size > maxMb * 1024 * 1024) {
+          alert("Each image must be " + maxMb + " MB or smaller.");
+          photoInput.value = "";
+          return;
+        }
       }
-      
-      previewUrl = URL.createObjectURL(file);
-      previewImage.src = previewUrl;
+
+      files.forEach(function (file) {
+        var url = URL.createObjectURL(file);
+        previewUrls.push(url);
+        var img = document.createElement("img");
+        img.src = url;
+        img.alt = "Selected photo preview: " + file.name;
+        img.style.maxWidth = "160px";
+        img.style.maxHeight = "120px";
+        img.style.objectFit = "cover";
+        img.style.borderRadius = "8px";
+        previewList.appendChild(img);
+      });
       photoPreview.hidden = false;
       if (uploadZone) uploadZone.classList.add("has-file");
     });
-    
+
     var clearPreview = $("[data-clear-preview]", photoPreview);
     if (clearPreview) {
       clearPreview.addEventListener("click", function () {
         photoInput.value = "";
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        previewUrl = null;
-        previewImage.removeAttribute("src");
-        photoPreview.hidden = true;
-        if (uploadZone) uploadZone.classList.remove("has-file");
+        clearPreviews();
       });
     }
     
@@ -399,6 +406,24 @@
     initQuickDraft(reportForm);
     
     reportForm.addEventListener("submit", function(event) {
+      var latInput = $('input[name="latitude"]', reportForm);
+      var lonInput = $('input[name="longitude"]', reportForm);
+      var lat = parseFloat(latInput && latInput.value);
+      var lon = parseFloat(lonInput && lonInput.value);
+      if (!isFinite(lat) || !isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        event.preventDefault();
+        var locationStatus = $("#locationStatus");
+        if (locationStatus) {
+          locationStatus.textContent =
+            "Location is required. Choose the exact spot on the map or press \"Use my location\" before submitting.";
+          locationStatus.style.color = "var(--danger, #b42318)";
+        }
+        var locationMap = $("#locationMap");
+        if (locationMap && locationMap.scrollIntoView) {
+          locationMap.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        return;
+      }
       var submitButton = $('button[type="submit"]', reportForm);
       if (submitButton && !submitButton.disabled) {
         submitButton.disabled = true;
@@ -461,7 +486,10 @@
       }
       
       if (zoom !== false) map.setView([lat, lng], Math.max(map.getZoom(), 15));
-      if (status) status.textContent = "Location selected: " + Number(lat).toFixed(5) + ", " + Number(lng).toFixed(5);
+      if (status) {
+        status.style.color = "";
+        status.textContent = "Location selected: " + Number(lat).toFixed(5) + ", " + Number(lng).toFixed(5);
+      }
     }
 
     if (isFinite(existingLat) && isFinite(existingLon)) {
@@ -496,7 +524,7 @@
         })
         .then(function (data) {
           if (data.address && addressInput && !addressInput.value.trim()) addressInput.value = data.address;
-          if (data.state && stateInput && !stateInput.value) stateInput.value = data.state;
+          if (data.state && stateInput) stateInput.value = data.state;
           if (status) {
             status.textContent =
               "✓ Location selected. " + (data.address || "Address lookup unavailable; enter a landmark manually.");
@@ -545,7 +573,7 @@
       if (!isFinite(lat) || !isFinite(lng)) return;
       applyPoint(lat, lng, true);
       if (addressInput && detail.address && !addressInput.value.trim()) addressInput.value = detail.address;
-      if (stateInput && detail.state && !stateInput.value) stateInput.value = detail.state;
+      if (stateInput && detail.state) stateInput.value = detail.state;
       if (status && detail.address) status.textContent = "Location selected: " + detail.address;
     });
   }
@@ -733,6 +761,24 @@
 
     function applyDraft(data) {
       var draft = data.draft || {};
+      var check = data.image_check || "none";
+      if (check === "error" || data.retry) {
+        setStatus(
+          (data.message || "AI could not check the photo right now. Your draft and photo were kept. Please try again.") +
+            ' Press "Create draft" to try again.',
+          true
+        );
+        if (result) result.hidden = true;
+        return;
+      }
+      if (check === "mismatch" || check === "unclear") {
+        setStatus(
+          data.message || "That photo does not show a public infrastructure problem. Please choose another photo.",
+          true
+        );
+        if (result) result.hidden = true;
+        return;
+      }
       if (!draft.title && !draft.description && !draft.category) {
         setStatus(data.message || "AI is not available. Please fill in the form.", true);
         if (result) result.hidden = true;
@@ -773,9 +819,11 @@
 
     function sendDraft() {
       if (busy) return;
-      var file = quickPhoto && quickPhoto.files ? quickPhoto.files[0] : null;
+      var files = quickPhoto && quickPhoto.files
+        ? Array.prototype.slice.call(quickPhoto.files)
+        : [];
       var transcript = transcriptInput ? transcriptInput.value.trim() : "";
-      if (!file && !transcript) {
+      if (!files.length && !transcript) {
         setStatus("Add a photo or a short note first.", true);
         return;
       }
@@ -786,7 +834,7 @@
       var payload = new FormData();
       payload.append("transcript", transcript);
       if (languageSelect) payload.append("lang", languageSelect.value);
-      if (file) payload.append("image", file);
+      files.forEach(function (file) { payload.append("images", file); });
       if (latInput && latInput.value && lonInput && lonInput.value) {
         payload.append("lat", latInput.value);
         payload.append("lng", lonInput.value);
@@ -823,7 +871,7 @@
     if (submitButton) submitButton.addEventListener("click", sendDraft);
     if (quickPhoto) {
       quickPhoto.addEventListener("change", function () {
-        if (quickPhoto.files && quickPhoto.files[0]) sendDraft();
+        if (quickPhoto.files && quickPhoto.files.length) sendDraft();
       });
     }
 

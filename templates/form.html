@@ -31,13 +31,13 @@
                         <h2>Quick draft</h2>
                         <span>Optional · AI suggests, you decide</span>
                     </div>
-                    <p class="field-help">Start with a photo or a short voice note to draft the form below. Nothing is submitted until you press Submit report. Your photo is not attached here; add it in section 2 if you want to submit it.</p>
+                    <p class="field-help">Start with photos or a short voice note to draft the form below. Nothing is submitted until you press Submit report. Your photos are not attached here; add them in section 2 if you want to submit them. Every photo is checked before a draft is shown.</p>
                     <div class="quick-draft-grid">
                         <div class="form-row">
-                            <label class="form-label" for="quickDraftPhoto">Start with a photo</label>
+                            <label class="form-label" for="quickDraftPhoto">Start with photos</label>
                             <input class="form-control" type="file" id="quickDraftPhoto"
-                                   accept="image/jpeg,image/png,image/webp" capture="environment">
-                            <p class="field-help">JPEG, PNG or WEBP up to 5 MB. Metadata is read for location and not sent with the photo.</p>
+                                   accept="image/jpeg,image/png,image/webp" multiple>
+                            <p class="field-help">JPEG, PNG or WEBP up to 5 MB each. Every selected photo is checked by AI before a draft is filled. Metadata is read for location and not sent with the photo.</p>
                         </div>
                         <div class="form-row">
                             <label class="form-label" for="quickDraftLanguage">Voice note language</label>
@@ -133,33 +133,33 @@
 
                 <label class="upload-zone" for="{{ form.image.id_for_label }}">
                     <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
-                           accept="image/jpeg,image/png,image/webp" data-max-mb="5" data-preview-target="photoPreview">
+                           accept="image/jpeg,image/png,image/webp" data-max-mb="5" data-preview-target="photoPreview" multiple>
                     <svg class="icon icon-xl" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#camera"></use></svg>
-                    <strong>Choose a photo</strong>
-                    <span>JPEG, PNG or WEBP · up to 5 MB · metadata is removed</span>
+                    <strong>Choose photos</strong>
+                    <span>JPEG, PNG or WEBP · up to 5 MB each · metadata is removed</span>
                 </label>
                 {% if form.image.errors %}<div class="errorlist">{{ form.image.errors }}</div>{% endif %}
-                <p class="field-help">Photos shown publicly have faces and number plates blurred automatically.</p>
+                <p class="field-help">You can add several photos. Every uploaded photo is checked by AI before the report can be submitted; an unrelated or unclear photo is refused and you will be asked for another. Photos shown publicly have faces and number plates blurred automatically.</p>
                 {% if editing and report.image %}
-                    <p class="field-help">Current photo: <a href="{{ report.image.url }}" target="_blank" rel="noopener">open image</a>. A new upload replaces it.</p>
+                    <p class="field-help">Current photo: <a href="{{ report.image.url }}" target="_blank" rel="noopener">open image</a>. New uploads replace the current photo set.</p>
                 {% endif %}
                 <div class="photo-preview" id="photoPreview" hidden>
-                    <img alt="Selected photo preview">
-                    <button class="btn-secondary btn-sm" type="button" data-clear-preview>Remove preview</button>
+                    <div class="photo-preview-list" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+                    <button class="btn-secondary btn-sm" type="button" data-clear-preview>Remove selected photos</button>
                 </div>
             </section>
 
             <section class="form-section">
                 <div class="form-section-head">
                     <h2>3. Location</h2>
-                    <span>Street-level is enough</span>
+                    <span>Required</span>
                 </div>
                 <div class="location-row">
-                    <span id="locationStatus">No map point selected. Choose the exact spot on the map, or enter an address and state.</span>
+                    <span id="locationStatus">Location is required. Choose the exact spot on the map or press "Use my location". A typed address and state alone cannot pin the report.</span>
                     <button class="btn-secondary btn-sm" type="button" id="detectLocation">Use my location</button>
                 </div>
                 <div id="locationMap" class="map-canvas" aria-label="Map for choosing the report location"></div>
-                <p class="field-help" id="locationMapFallback" hidden>The map could not load. Enter a landmark below and choose your state instead.</p>
+                <p class="field-help" id="locationMapFallback" hidden>The map could not load. Press "Use my location" to share your position; a landmark and state alone cannot pin the report.</p>
                 <div class="form-grid" style="margin-top:16px">
                     <div class="form-row" style="margin:0">
                         <label class="form-label" for="{{ form.address.id_for_label }}">Landmark or street</label>

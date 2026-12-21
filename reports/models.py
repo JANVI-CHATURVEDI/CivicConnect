@@ -162,6 +162,23 @@ class Report(models.Model):
         )
 
 
+class ReportPhoto(models.Model):
+    """Additional photos submitted with a report (second and later images)."""
+
+    report = models.ForeignKey(Report, on_delete=models.CASCADE, related_name="photos")
+    image = models.ImageField(upload_to="reports/extra/")
+    image_thumb = models.ImageField(upload_to="reports/thumbs/", blank=True, null=True)
+    ai_status = models.CharField(max_length=12, default="match")
+    ai_summary = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"Photo for report #{self.report_id}"
+
+
 class Profile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
     role = models.CharField(max_length=12, choices=ROLES, default="citizen")
@@ -661,3 +678,9 @@ def _delete_report_uploaded_files(sender, instance, **kwargs):
     delete_stored_file(instance.image_thumb)
     delete_stored_file(instance.resolution_image)
     delete_stored_file(instance.public_image)
+
+
+@receiver(post_delete, sender=ReportPhoto)
+def _delete_report_photo_files(sender, instance, **kwargs):
+    delete_stored_file(instance.image)
+    delete_stored_file(instance.image_thumb)

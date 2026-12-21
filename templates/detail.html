@@ -79,6 +79,13 @@
                         {% else %}
                             <img class="detail-photo" src="{{ report.image.url }}" alt="Photo submitted with report #{{ report.id }}" loading="lazy">
                         {% endif %}
+                        {% if report.photos.all %}
+                            <div class="photo-gallery" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:12px">
+                                {% for photo in report.photos.all %}
+                                    <img class="detail-photo" src="{{ photo.image.url }}" alt="Additional photo {{ forloop.counter }} for report #{{ report.id }}" loading="lazy">
+                                {% endfor %}
+                            </div>
+                        {% endif %}
                         {% if profile.role != "citizen" %}
                             <div class="detail-section" data-public-photo-check>
                                 <h2>Public photo check <span class="tag">Best effort blur</span></h2>

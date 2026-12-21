@@ -56,12 +56,14 @@ from .models import (
     Profile,
     PublicBriefing,
     Report,
+    ReportPhoto,
     StatusEvent,
     Vote,
 )
 from .ratelimit import client_ip, exceeded
 from .roles import get_profile
 from .uploads import make_thumbnail, validate_and_clean_image
+from .validation import LocationRequired, parse_coordinates
 
 log = logging.getLogger(__name__)
 ESCALATION_HOURS = 48
@@ -126,6 +128,112 @@ def _run_analysis_and_apply(report, image_bytes=None, image_mime_type=None, excl
     )
     services.apply_analysis(report, analysis)
     return analysis
+
+
+def _form_context(form, **extra):
+    context = {
+        "form": form,
+        "states": STATES,
+        "quick_report_enabled": feature_enabled("QUICK_REPORT"),
+    }
+    context.update(extra)
+    return context
+
+
+def _collect_uploaded_images(request):
+    """Return every uploaded photo, supporting single or multi-file posts."""
+    uploads = []
+    seen = set()
+    for key in ("image", "images", "photos", "extra_images"):
+        for upload in request.FILES.getlist(key):
+            marker = id(upload)
+            if marker not in seen:
+                seen.add(marker)
+                uploads.append(upload)
+    return uploads
+
+
+def _clean_uploads(uploads):
+    """Validate/clean all uploads. Return ``(cleaned_list, first_gps, error)``."""
+    cleaned_list = []
+    gps_hint = None
+    for upload in uploads:
+        cleaned, hint, error = validate_and_clean_image(upload)
+        if error:
+            return [], gps_hint, error
+        if cleaned is not None:
+            cleaned_list.append(cleaned)
+            if hint and gps_hint is None:
+                gps_hint = hint
+    return cleaned_list, gps_hint, None
+
+
+def _check_images_for_submission(cleaned_list, title, description, category=""):
+    """Require AI confirmation that every uploaded photo shows a public issue.
+
+    Returns ``(error_message, retry)``; ``(None, False)`` means every photo was
+    checked and matched. No rules fallback title/category is used on failure.
+    """
+    transcript = f"{title or ''} {description or ''}".strip()
+    retry_message = (
+        "AI could not check the photo right now. Your draft and photo were kept. "
+        "Please try again."
+    )
+    for index, cleaned in enumerate(cleaned_list):
+        image_bytes, _mime = _read_upload(cleaned)
+        if not image_bytes:
+            return retry_message, True
+        try:
+            result = quick_draft_ai.generate_quick_draft(
+                transcript=transcript,
+                image_bytes=image_bytes,
+                lang="en",
+            )
+        except Exception:
+            log.exception("Image check failed before submission")
+            return retry_message, True
+        check = result.get("image_check")
+        if check is None:
+            # Older/mocked payloads may only include a draft.
+            draft = result.get("draft") or {}
+            verdict = str(draft.get("photo_match") or "").strip().lower()
+            if verdict in ("mismatch", "unclear"):
+                check = verdict
+            elif draft.get("title") or draft.get("category"):
+                check = "match"
+            else:
+                check = "error"
+        if check == "match":
+            continue
+        if check in ("mismatch", "unclear"):
+            message = result.get("message")
+            if message:
+                return message, False
+            if check == "mismatch":
+                return (
+                    f"Photo {index + 1} does not show a public infrastructure problem. "
+                    "Please send another photo.",
+                    False,
+                )
+            return (
+                f"Photo {index + 1} is unclear. Please send a clearer photo of the issue.",
+                False,
+            )
+        return retry_message, True
+    return None, False
+
+
+def _save_extra_photos(report, cleaned_list, replace=False):
+    """Store second and later photos after AI checks passed."""
+    if replace:
+        report.photos.all().delete()
+    for cleaned in cleaned_list:
+        cleaned.seek(0)
+        photo = ReportPhoto(report=report, ai_status="match")
+        photo.image.save(cleaned.name, cleaned, save=True)
+        thumb = make_thumbnail(photo.image)
+        if thumb:
+            photo.image_thumb.save(f"thumb_photo_{photo.pk}.jpg", thumb, save=True)
 
 
 def _record_analysis(report, analysis):
@@ -214,23 +322,27 @@ def new(request):
     requested_category = request.GET.get("category")
     if requested_category in dict(Report.CATEGORIES):
         initial["category"] = requested_category
-    form = ReportForm(request.POST or None, request.FILES or None, initial=initial)
+    uploads = _collect_uploaded_images(request)
+    form = ReportForm(
+        request.POST or None,
+        request.FILES or None,
+        initial=initial,
+        uploads=uploads,
+    )
     if request.method == "POST" and form.is_valid():
         if exceeded(
             f"report:{request.user.id}",
             getattr(settings, "REPORT_RATE_LIMIT", "30/hour"),
         ):
             form.add_error(None, "You're submitting reports too quickly. Try again later.")
-            return render(
-                request,
-                "form.html",
-                {
-                    "form": form,
-                    "states": STATES,
-                    "quick_report_enabled": feature_enabled("QUICK_REPORT"),
-                },
-                status=429,
-            )
+            return render(request, "form.html", _form_context(form), status=429)
+        form_image = form.cleaned_data.get("image")
+        if not uploads and form_image:
+            uploads = [form_image]
+        cleaned_list, gps_hint, upload_error = _clean_uploads(uploads)
+        if upload_error:
+            form.add_error("image", upload_error)
+            return render(request, "form.html", _form_context(form))
         report = form.save(commit=False)
         report.citizen = request.user
         other_issue = form.cleaned_data.get("other_issue", "").strip()
@@ -240,29 +352,35 @@ def new(request):
                 if report.description
                 else other_issue
             )
-        raw_image = form.cleaned_data.get("image")
-        cleaned, gps_hint, upload_error = validate_and_clean_image(raw_image)
-        if upload_error:
-            form.add_error("image", upload_error)
-            return render(
-                request,
-                "form.html",
-                {
-                    "form": form,
-                    "states": STATES,
-                    "quick_report_enabled": feature_enabled("QUICK_REPORT"),
-                },
-            )
         if gps_hint and not report.latitude:
             report.latitude, report.longitude = gps_hint
-        if cleaned:
-            report.image.save(cleaned.name, cleaned, save=False)
+        try:
+            report.latitude, report.longitude = parse_coordinates(
+                report.latitude, report.longitude
+            )
+        except LocationRequired as exc:
+            form.add_error("latitude", str(exc))
+            return render(request, "form.html", _form_context(form))
+        if cleaned_list:
+            check_error, _retry = _check_images_for_submission(
+                cleaned_list, report.title, report.description, report.category
+            )
+            if check_error:
+                form.add_error("image", check_error)
+                return render(request, "form.html", _form_context(form))
+            report.image.save(cleaned_list[0].name, cleaned_list[0], save=False)
         # Run the optional external analysis outside the write transaction so a
         # slow model never holds a database lock.
-        analysis = _run_analysis_and_apply(report, *_read_upload(cleaned))
-        services.persist_new_report(report, actor=request.user, analysis=analysis)
-        if cleaned:
+        first_bytes, first_mime = _read_upload(cleaned_list[0]) if cleaned_list else (None, None)
+        analysis = _run_analysis_and_apply(report, first_bytes, first_mime)
+        try:
+            services.persist_new_report(report, actor=request.user, analysis=analysis)
+        except LocationRequired as exc:
+            form.add_error("latitude", str(exc))
+            return render(request, "form.html", _form_context(form))
+        if cleaned_list:
             _save_thumbnail(report)
+            _save_extra_photos(report, cleaned_list[1:])
             privacy_blur.schedule_public_image(report.pk)
         if analysis["duplicates"]:
             messages.warning(
@@ -271,15 +389,7 @@ def new(request):
                 "A staff member will make the final call.",
             )
         return redirect("success", report.pk)
-    return render(
-        request,
-        "form.html",
-        {
-            "form": form,
-            "states": STATES,
-            "quick_report_enabled": feature_enabled("QUICK_REPORT"),
-        },
-    )
+    return render(request, "form.html", _form_context(form))
 
 
 def _save_thumbnail(report, overwrite=False):
@@ -1705,7 +1815,13 @@ def edit_report(request, pk):
     if report.status != "reported":
         messages.error(request, "This report can no longer be edited because staff have started work.")
         return redirect("detail", pk=pk)
-    form = ReportForm(request.POST or None, request.FILES or None, instance=report)
+    uploads = _collect_uploaded_images(request)
+    form = ReportForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=report,
+        uploads=uploads,
+    )
     if request.method == "POST" and form.is_valid():
         old_files = {
             report.image.name if report.image else "",
@@ -1713,6 +1829,17 @@ def edit_report(request, pk):
             report.resolution_image.name if report.resolution_image else "",
             report.public_image.name if report.public_image else "",
         }
+        form_image = form.cleaned_data.get("image")
+        if not uploads and form_image:
+            uploads = [form_image]
+        cleaned_list, gps_hint, upload_error = _clean_uploads(uploads)
+        if upload_error:
+            form.add_error("image", upload_error)
+            return render(
+                request,
+                "form.html",
+                _form_context(form, editing=True, report=report),
+            )
         updated = form.save(commit=False)
         other_issue = form.cleaned_data.get("other_issue", "").strip()
         if other_issue:
@@ -1721,33 +1848,49 @@ def edit_report(request, pk):
                 if updated.description
                 else other_issue
             )
-        raw_image = form.cleaned_data.get("image")
-        cleaned, gps_hint, upload_error = validate_and_clean_image(raw_image)
-        if upload_error:
-            form.add_error("image", upload_error)
+        if gps_hint and not updated.latitude:
+            updated.latitude, updated.longitude = gps_hint
+        try:
+            updated.latitude, updated.longitude = parse_coordinates(
+                updated.latitude, updated.longitude
+            )
+        except LocationRequired as exc:
+            form.add_error("latitude", str(exc))
             return render(
                 request,
                 "form.html",
-                {"form": form, "states": STATES, "editing": True, "report": report},
+                _form_context(form, editing=True, report=report),
             )
-        if gps_hint and not updated.latitude:
-            updated.latitude, updated.longitude = gps_hint
-        if cleaned:
-            updated.image.save(cleaned.name, cleaned, save=False)
+        if cleaned_list:
+            check_error, _retry = _check_images_for_submission(
+                cleaned_list, updated.title, updated.description, updated.category
+            )
+            if check_error:
+                form.add_error("image", check_error)
+                return render(
+                    request,
+                    "form.html",
+                    _form_context(form, editing=True, report=report),
+                )
+            updated.image.save(cleaned_list[0].name, cleaned_list[0], save=False)
             updated.public_image = None
             updated.public_image_status = "pending"
             updated.blur_count = 0
-        analysis = _run_analysis_and_apply(updated, *_read_upload(cleaned), exclude_pk=updated.pk)
+        first_bytes, first_mime = _read_upload(cleaned_list[0]) if cleaned_list else (None, None)
+        analysis = _run_analysis_and_apply(
+            updated, first_bytes, first_mime, exclude_pk=updated.pk
+        )
         with transaction.atomic():
             safety_changed = safety.apply_safety(updated, (analysis or {}).get("hazards", []))
             updated.save()
             services.record_analysis(updated, analysis)
             if safety_changed:
                 safety.schedule_notify(updated.pk)
-        if cleaned:
+        if cleaned_list:
             # Replace thumbnail only after the new image is stored; remove
             # fresh files, not the previous image that was already deleted.
             _save_thumbnail(updated, overwrite=True)
+            _save_extra_photos(updated, cleaned_list[1:], replace=True)
         new_files = {
             updated.image.name if updated.image else "",
             updated.image_thumb.name if updated.image_thumb else "",
@@ -1760,14 +1903,14 @@ def edit_report(request, pk):
                     updated.image.storage.delete(old_name)
                 except Exception:
                     log.warning("Could not remove replaced upload %s", old_name)
-        if cleaned:
+        if cleaned_list:
             privacy_blur.schedule_public_image(updated.pk)
         messages.success(request, "Your report was updated.")
         return redirect("detail", pk=pk)
     return render(
         request,
         "form.html",
-        {"form": form, "states": STATES, "editing": True, "report": report},
+        _form_context(form, editing=True, report=report),
     )
 
 
@@ -1878,21 +2021,30 @@ def quick_draft_api(request):
                 {"success": False, "error": "Location coordinates are invalid."}, status=400
             )
 
-    upload = request.FILES.get("image") or request.FILES.get("photo")
-    if not transcript and not upload:
+    uploads = []
+    seen = set()
+    for key in ("image", "photo", "images", "photos"):
+        for upload in request.FILES.getlist(key):
+            marker = id(upload)
+            if marker not in seen:
+                seen.add(marker)
+                uploads.append(upload)
+    if not transcript and not uploads:
         return JsonResponse(
             {"success": False, "error": "Add a photo or a short voice note first."}, status=400
         )
-    image_bytes = None
+    image_bytes_list = []
     gps_hint = None
-    if upload:
-        cleaned, gps_hint, upload_error = validate_and_clean_image(upload)
+    for upload in uploads:
+        cleaned, hint, upload_error = validate_and_clean_image(upload)
         if upload_error:
             return JsonResponse({"success": False, "error": upload_error}, status=400)
         if cleaned is None:
             return JsonResponse({"success": False, "error": "That file is not a valid image."}, status=400)
+        if hint and gps_hint is None:
+            gps_hint = hint
         cleaned.seek(0)
-        image_bytes = cleaned.read()
+        image_bytes_list.append(cleaned.read())
 
     latitude = longitude = None
     if pin_lat is not None:
@@ -1913,11 +2065,14 @@ def quick_draft_api(request):
 
     result = quick_draft_ai.generate_quick_draft(
         transcript=transcript,
-        image_bytes=image_bytes,
+        image_bytes_list=image_bytes_list or None,
         lang=request.POST.get("lang") or "",
     )
     draft = result["draft"]
-    duplicates = quick_draft_ai.duplicate_hints(draft, latitude, longitude)
+    image_ok = result.get("image_check") in (None, "match", "none")
+    duplicates = (
+        quick_draft_ai.duplicate_hints(draft, latitude, longitude) if image_ok else []
+    )
     return JsonResponse(
         {
             "success": True,
@@ -1932,6 +2087,10 @@ def quick_draft_api(request):
             "duplicates": duplicates,
             "ai_source": result["ai_source"],
             "message": result["message"],
+            "image_check": result.get("image_check", "none"),
+            "retry": bool(result.get("retry")),
+            "failed_index": result.get("failed_index"),
+            "photo_results": result.get("photo_results", []),
         }
     )
 

@@ -60,6 +60,7 @@ def _model_draft(**overrides):
         "department": "Roads & Infrastructure Dept.",
         "language": "en",
         "confidence": 0.82,
+        "photo_match": "match",
     }
     draft.update(overrides)
     return draft
@@ -241,12 +242,19 @@ class QuickDraftApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["draft"]["language"], "ta")
 
-    def test_image_only_without_ai_returns_exact_message_and_empty_draft(self):
+    def test_image_only_without_ai_keeps_draft_empty_and_offers_retry(self):
         response = self._post({"image": _upload()})
         self.assertEqual(response.status_code, 200)
         body = response.json()
-        self.assertEqual(body["ai_source"], "rules")
-        self.assertEqual(body["message"], "AI is not available. Please fill in the form.")
+        self.assertEqual(body["ai_source"], "unavailable")
+        self.assertEqual(
+            body["message"],
+            "AI could not check the photo right now. Your draft and photo were kept. "
+            "Please try again.",
+        )
+        self.assertEqual(body["image_check"], "error")
+        self.assertTrue(body["retry"])
+        self.assertEqual(body["failed_index"], 0)
         self.assertEqual(
             {
                 "title": body["draft"]["title"],
@@ -270,6 +278,101 @@ class QuickDraftApiTests(TestCase):
         self.assertEqual(body["location"]["source"], "none")
         self.assertIsNone(body["location"]["lat"])
         self.assertIsNone(body["location"]["lng"])
+        self.assertEqual(Report.objects.count(), self.report_count)
+
+    def test_unrelated_photo_is_rejected_without_fallback_draft(self):
+        with patch(
+            "reports.ai.quick_draft.call_gemini",
+            return_value=_model_draft(photo_match="mismatch"),
+        ) as gemini:
+            response = self._post({"image": _upload()})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["ai_source"], "gemini")
+        self.assertEqual(body["image_check"], "mismatch")
+        self.assertFalse(body["retry"])
+        self.assertEqual(body["failed_index"], 0)
+        self.assertEqual(body["photo_results"], ["mismatch"])
+        self.assertIn("does not show a public infrastructure problem", body["message"])
+        self.assertEqual(body["draft"]["title"], "")
+        self.assertEqual(body["draft"]["category"], "")
+        self.assertEqual(body["duplicates"], [])
+        self.assertEqual(gemini.call_count, 1)
+        self.assertEqual(Report.objects.count(), self.report_count)
+
+    def test_unclear_photo_is_rejected_without_fallback_draft(self):
+        with patch(
+            "reports.ai.quick_draft.call_gemini",
+            return_value=_model_draft(photo_match="unclear"),
+        ):
+            response = self._post({"image": _upload()})
+        body = response.json()
+        self.assertEqual(body["image_check"], "unclear")
+        self.assertFalse(body["retry"])
+        self.assertIn("is unclear", body["message"])
+        self.assertEqual(body["draft"]["title"], "")
+        self.assertEqual(body["draft"]["category"], "")
+        self.assertEqual(Report.objects.count(), self.report_count)
+
+    def test_several_photos_are_all_checked_and_second_mismatch_rejects(self):
+        first = _upload("first.jpg")
+        second = _upload("second.jpg")
+        with patch(
+            "reports.ai.quick_draft.call_gemini",
+            side_effect=[
+                _model_draft(photo_match="match"),
+                _model_draft(photo_match="mismatch"),
+            ],
+        ) as gemini:
+            response = self._post({"images": [first, second]})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(gemini.call_count, 2)
+        self.assertEqual(body["image_check"], "mismatch")
+        self.assertEqual(body["failed_index"], 1)
+        self.assertEqual(body["photo_results"], ["match", "mismatch"])
+        self.assertEqual(body["draft"]["title"], "")
+        self.assertEqual(Report.objects.count(), self.report_count)
+
+    def test_several_matching_photos_merge_into_draft(self):
+        first = _upload("first.jpg")
+        second = _upload("second.jpg")
+        with patch(
+            "reports.ai.quick_draft.call_gemini",
+            return_value=_model_draft(photo_match="match"),
+        ) as gemini:
+            response = self._post({"images": [first, second]})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(gemini.call_count, 2)
+        self.assertEqual(body["image_check"], "match")
+        self.assertFalse(body["retry"])
+        self.assertEqual(body["photo_results"], ["match", "match"])
+        self.assertEqual(body["draft"]["title"], "Deep pothole near school gate")
+        self.assertEqual(Report.objects.count(), self.report_count)
+
+    def test_ai_failure_on_second_photo_keeps_draft_and_offers_retry(self):
+        first = _upload("first.jpg")
+        second = _upload("second.jpg")
+        with patch(
+            "reports.ai.quick_draft.call_gemini",
+            side_effect=[
+                _model_draft(photo_match="match"),
+                AIUnavailable("timeout"),
+            ],
+        ) as gemini:
+            response = self._post({"images": [first, second]})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(gemini.call_count, 2)
+        self.assertEqual(body["ai_source"], "unavailable")
+        self.assertEqual(body["image_check"], "error")
+        self.assertTrue(body["retry"])
+        self.assertEqual(body["failed_index"], 1)
+        self.assertEqual(body["photo_results"], ["match"])
+        self.assertEqual(body["draft"]["title"], "")
+        self.assertEqual(body["draft"]["category"], "")
+        self.assertIn("Your draft and photo were kept", body["message"])
         self.assertEqual(Report.objects.count(), self.report_count)
 
     def test_generic_model_error_falls_back_without_500(self):
@@ -461,7 +564,10 @@ class QuickDraftApiTests(TestCase):
         body = self.client.get("/report/new/").content.decode()
         self.assertIn('id="quickDraft"', body)
         self.assertIn('data-quick-draft-url="/api/ai/quick-draft/"', body)
-        self.assertIn('capture="environment"', body)
+        quick_photo = body[body.index('id="quickDraftPhoto"') :]
+        quick_photo = quick_photo[: quick_photo.index(">")]
+        self.assertIn("multiple", quick_photo)
+        self.assertIn('accept="image/jpeg,image/png,image/webp"', quick_photo)
         self.assertIn("Please check everything before you submit.", body)
         self.assertIn("AI suggested", body)
         self.assertIn("never uploaded as audio", body)
@@ -477,3 +583,116 @@ class QuickDraftApiTests(TestCase):
         with override_settings(AI_FEATURES={"QUICK_REPORT": False}):
             disabled = self.client.get("/report/new/").content.decode()
         self.assertNotIn('id="quickDraft"', disabled)
+
+
+@override_settings(
+    GEMINI_API_KEY="",
+    AI_FEATURES={"QUICK_REPORT": True},
+    QUICK_DRAFT_RATE_LIMIT="10/hour",
+)
+class WebPhotoCheckTests(TestCase):
+    """The web form must not submit until every photo has been AI-checked."""
+
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("web_photo", "wp@example.com", "Pass12345")
+        self.client.force_login(self.user)
+
+    def tearDown(self):
+        cache.clear()
+
+    def _matched(self, **overrides):
+        payload = {
+            "draft": {
+                "title": "Pothole on the road",
+                "description": "A deep pothole near the school gate.",
+                "category": "road",
+                "hazards": [],
+                "department": "public_works",
+                "language": "en",
+                "confidence": 0.9,
+            },
+            "image_check": "match",
+            "retry": False,
+            "failed_index": None,
+            "photo_results": ["match"],
+            "message": "",
+        }
+        payload.update(overrides)
+        return payload
+
+    def _post_report(self, **overrides):
+        data = {
+            "title": "Pothole on the road",
+            "description": "A deep pothole near the school gate.",
+            "category": "road",
+            "priority": "medium",
+            "other_issue": "",
+            "latitude": "26.4499",
+            "longitude": "80.3319",
+            "address": "",
+            "state": "UP",
+            "image": _upload(),
+        }
+        data.update(overrides)
+        return self.client.post("/report/new/", data)
+
+    def test_unrelated_photo_blocks_web_submission(self):
+        rejected = self._matched(
+            draft={},
+            image_check="mismatch",
+            failed_index=0,
+            photo_results=["mismatch"],
+            message=(
+                "Photo 1 does not show a public infrastructure problem. "
+                "Please send another photo."
+            ),
+        )
+        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=rejected):
+            response = self._post_report()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "does not show a public infrastructure problem")
+        self.assertEqual(Report.objects.count(), 0)
+
+    def test_second_photo_is_checked_and_mismatch_blocks_web_submission(self):
+        first = _upload("first.jpg")
+        second = _upload("second.jpg")
+        with patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            side_effect=[
+                self._matched(),
+                self._matched(
+                    draft={},
+                    image_check="mismatch",
+                    failed_index=1,
+                    photo_results=["match", "mismatch"],
+                    message=(
+                        "Photo 2 does not show a public infrastructure problem. "
+                        "Please send another photo."
+                    ),
+                ),
+            ],
+        ) as check:
+            response = self._post_report(image=[first, second])
+        self.assertEqual(check.call_count, 2)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Photo 2 does not show")
+        self.assertEqual(Report.objects.count(), 0)
+
+    def test_ai_failure_blocks_web_submission_and_offers_retry(self):
+        failure = self._matched(
+            draft={},
+            image_check="error",
+            retry=True,
+            failed_index=0,
+            photo_results=[],
+            message=(
+                "AI could not check the photo right now. Your draft and photo were "
+                "kept. Please try again."
+            ),
+        )
+        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=failure):
+            response = self._post_report()
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "could not check the photo")
+        self.assertEqual(Report.objects.count(), 0)

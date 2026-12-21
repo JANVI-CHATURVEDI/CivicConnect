@@ -1,9 +1,13 @@
+from decimal import Decimal
+
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 
 from .constants import DEPARTMENTS, STATES
 from .models import Profile, Report, supported_language_choices
+from .uploads import extract_gps_hint
+from .validation import LocationRequired, parse_coordinates
 
 
 class ReportForm(forms.ModelForm):
@@ -21,6 +25,10 @@ class ReportForm(forms.ModelForm):
     )
 
     state = forms.ChoiceField(choices=[("", "Select a state"), *list(STATES)])
+
+    def __init__(self, *args, uploads=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.extra_uploads = list(uploads or [])
 
     class Meta:
         model = Report
@@ -57,16 +65,69 @@ class ReportForm(forms.ModelForm):
         description = (cleaned_data.get("description") or "").strip()
         latitude = cleaned_data.get("latitude")
         longitude = cleaned_data.get("longitude")
+        image = cleaned_data.get("image")
 
         if category == "other" and not description and not other_issue:
             self.add_error("description", "Describe the issue so the right team can act on it.")
 
-        if (latitude is None) != (longitude is None):
-            self.add_error("latitude", "Choose a location on the map or leave both coordinates empty.")
-        if latitude is not None and not (-90 <= float(latitude) <= 90):
-            self.add_error("latitude", "Latitude is out of range.")
-        if longitude is not None and not (-180 <= float(longitude) <= 180):
-            self.add_error("longitude", "Longitude is out of range.")
+        # Editing a report that already has real coordinates keeps them unless
+        # the resident picks a new point. A report without valid coordinates
+        # can never be saved.
+        if (
+            latitude is None
+            and longitude is None
+            and self.instance is not None
+            and self.instance.pk
+            and "latitude" not in self.errors
+            and "longitude" not in self.errors
+        ):
+            try:
+                existing = parse_coordinates(self.instance.latitude, self.instance.longitude)
+            except LocationRequired:
+                existing = None
+            if existing:
+                latitude = Decimal(str(round(existing[0], 7)))
+                longitude = Decimal(str(round(existing[1], 7)))
+                cleaned_data["latitude"] = latitude
+                cleaned_data["longitude"] = longitude
+
+        # A photo's own EXIF coordinates are a real location supplied by the
+        # resident, never a guess. Otherwise the resident must pick the point.
+        if (
+            latitude is None
+            and longitude is None
+            and "latitude" not in self.errors
+            and "longitude" not in self.errors
+        ):
+            candidates = [image] + [
+                upload
+                for upload in self.extra_uploads
+                if upload is not image and upload not in (None, "")
+            ]
+            for upload in candidates:
+                if not upload:
+                    continue
+                gps_hint = extract_gps_hint(upload)
+                if gps_hint:
+                    latitude = Decimal(str(round(gps_hint[0], 7)))
+                    longitude = Decimal(str(round(gps_hint[1], 7)))
+                    cleaned_data["latitude"] = latitude
+                    cleaned_data["longitude"] = longitude
+                    break
+
+        if latitude is None:
+            self.add_error(
+                "latitude", "Location is required. Choose the exact spot on the map before submitting."
+            )
+        if longitude is None:
+            self.add_error(
+                "longitude", "Location is required. Choose the exact spot on the map before submitting."
+            )
+        if latitude is not None and longitude is not None:
+            try:
+                parse_coordinates(latitude, longitude)
+            except LocationRequired as exc:
+                self.add_error("latitude", str(exc))
 
         cleaned_data["description"] = description
         cleaned_data["other_issue"] = other_issue

@@ -211,6 +211,8 @@ class SafetyActionTests(TestCase):
             department=department,
             assigned_to=assigned_to,
             priority=priority,
+            latitude=26.4499,
+            longitude=80.3319,
         )
         with self.captureOnCommitCallbacks(execute=True):
             persist_new_report(
