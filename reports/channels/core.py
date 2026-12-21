@@ -6,7 +6,7 @@ code — the adapter handles all Telegram specifics.  Imports from
 ``reports.channels.telegram`` are done lazily inside functions to avoid
 circular import issues at module load time.
 
-Conversation flow (per the Prompt 3 spec):
+Conversation flow:
   • /start       → greet, show main menu
   • /new         → start new report flow (photo or plain)
   • /status [id] → show report status (own reports only)
@@ -139,8 +139,6 @@ def _get_extract_callback_data(update: dict[str, Any]) -> str | None:
     return extract_callback_data(update)
 
 
-# ── Public API ─────────────────────────────────────────────────────────────
-
 def handle_incoming(
     channel: str,
     external_id: str,
@@ -263,8 +261,6 @@ def _handle_summary(
         return _handle_cancel(session)
     return _re_display_summary(session)
 
-
-# ── Command handlers ───────────────────────────────────────────────────────
 
 def _handle_start(session: ChannelSession, text: str) -> list[str]:
     """Handle /start, including the one-time account link code."""
@@ -481,8 +477,6 @@ def _handle_help() -> list[str]:
     ]
     return replies
 
-
-# ── State flow handlers ────────────────────────────────────────────────────
 
 def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
     """Handle inputs when in the START state."""
@@ -725,8 +719,6 @@ def _get_extract_callback_query(update: dict[str, Any]) -> dict[str, Any] | None
 
     return extract_callback_query(update)
 
-
-# ── Webhook entry point ────────────────────────────────────────────────────
 
 def process_webhook_update(update: dict[str, Any]) -> list[str]:
     """Process one Telegram update through the core state machine.

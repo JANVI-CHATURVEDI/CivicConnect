@@ -4,7 +4,7 @@ This module exposes the webhook endpoint that Telegram uses to send updates.
 It is deliberately standalone so it can be wired into django.urls with minimal
 configuration.
 
-Webhook requirements from the Prompt 3 spec:
+Webhook requirements:
   • POST-only, @csrf_exempt
   • Verify X-Telegram-Bot-Api-Secret-Token header via hmac.compare_digest
   • Return 403 if secret doesn't match TELEGRAM_WEBHOOK_SECRET

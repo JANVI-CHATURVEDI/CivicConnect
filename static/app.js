@@ -80,7 +80,6 @@
     requestAnimationFrame(step);
   }
 
-  /* ---------- header ---------- */
   var menuToggle = $("#menuToggle");
   var mainNav = $("#mainNav");
   var siteHeader = $(".site-header");
@@ -195,7 +194,6 @@
     }, 320);
   }
 
-  /* ---------- animate numbers on scroll ---------- */
   if ('IntersectionObserver' in window) {
     var numberObserver = new IntersectionObserver(function(entries) {
       entries.forEach(function(entry) {
@@ -218,7 +216,6 @@
     });
   }
 
-  /* ---------- animate timeline items ---------- */
   $all(".timeline li").forEach(function(item, index) {
     item.style.setProperty("--index", index);
   });
@@ -231,7 +228,6 @@
     item.style.setProperty("--index", index);
   });
 
-  /* ---------- animate bars ---------- */
   $all(".trend-bar").forEach(function(bar, index) {
     bar.style.setProperty("--index", index);
   });
@@ -244,7 +240,6 @@
     fill.style.setProperty("--index", index);
   });
 
-  /* ---------- copy link ---------- */
   $all("[data-copy-url]").forEach(function (button) {
     button.addEventListener("click", async function (event) {
       event.preventDefault();
@@ -282,7 +277,6 @@
     });
   });
 
-  /* ---------- before / after with keyboard support ---------- */
   $all("[data-compare]").forEach(function (comparison) {
     var range = $("input[type=range]", comparison);
     var after = $(".after", comparison);
@@ -302,7 +296,6 @@
     update();
   });
 
-  /* ---------- photo preview with better feedback ---------- */
   var photoInput = $("#id_image");
   var photoPreview = $("#photoPreview");
   
@@ -381,7 +374,6 @@
     }
   }
 
-  /* ---------- report form ---------- */
   var reportForm = $("#reportForm");
   var saveFormDraftNow = null;
   
@@ -655,7 +647,6 @@
     });
   }
 
-  /* ---------- quick draft (photo or voice note) ---------- */
   function initQuickDraft(form) {
     var panel = $("#quickDraft");
     if (!panel) return;
@@ -897,7 +888,6 @@
     }
   }
 
-  /* ---------- detail: least-loaded officers ---------- */
   var suggestAssignee = $("#suggestAssignee");
   
   if (suggestAssignee) {
@@ -949,7 +939,6 @@
     });
   }
 
-  /* ---------- dashboard selection ---------- */
   var checkAll = $("#checkAll");
   
   if (checkAll) {
@@ -1048,7 +1037,6 @@
       });
   }
 
-  /* ---------- civic pulse ---------- */
   var pulseMap = $("#pulseMap");
   
   if (pulseMap) {
@@ -1137,7 +1125,6 @@
     );
   }
 
-  /* ---------- fix-time equity map ---------- */
   var equityMap = $("#equityMap");
 
   if (equityMap) {
@@ -1215,7 +1202,6 @@
     }
   }
 
-  /* ---------- public preview dialog ---------- */
   var previewDialog = $("#reportPreview");
   
   if (previewDialog) {
@@ -1302,7 +1288,6 @@
     });
   }
 
-  /* ---------- smooth scroll for skip links ---------- */
   $all('a[href^="#"]').forEach(function(link) {
     link.addEventListener("click", function(event) {
       var targetId = link.getAttribute("href");
@@ -1321,7 +1306,6 @@
     });
   });
 
-  /* ---------- form validation feedback ---------- */
   function validationGroup(field) {
     if (field.type === "radio" && field.name) {
       return $all('input[type="radio"][name="' + CSS.escape(field.name) + '"]');
@@ -1372,7 +1356,6 @@
     field.addEventListener("change", clearValidationError);
   });
 
-  /* ---------- keyboard navigation improvements ---------- */
   $all(".data-table tbody tr").forEach(function(row) {
     var link = $("a", row);
     if (link) {
@@ -1395,7 +1378,6 @@
     }
   });
 
-  /* ---------- improved focus management ---------- */
   document.addEventListener("keydown", function(event) {
     if (event.key === "Tab") {
       document.body.classList.add("user-is-tabbing");
@@ -1406,7 +1388,6 @@
     document.body.classList.remove("user-is-tabbing");
   });
 
-  /* ---------- auto-save draft (session storage) ---------- */
   if (reportForm && reportForm.hasAttribute("data-draft")) {
     var draftKey = "civicconnect-draft";
     
@@ -1463,7 +1444,6 @@
     }
   }
 
-  /* ---------- content reveal + hero counters (styled by premium.css) ---------- */
   (function () {
     var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var canObserve = "IntersectionObserver" in window;
@@ -1640,7 +1620,6 @@
     });
   })();
 
-  /* ---------- print optimization ---------- */
 
   window.addEventListener("beforeprint", function() {
     $all("details").forEach(function(detail) {
@@ -1649,7 +1628,6 @@
   });
 })();
 
-/* ---------- CSP-safe staff form behaviour ---------- */
 
 (function () {
   function all(selector, root) {
@@ -1679,7 +1657,6 @@
   });
 })();
 
-/* ---------- CSP-safe staff copilot and route planner ---------- */
 (function () {
   function byId(id) {
     return document.getElementById(id);
@@ -1906,7 +1883,6 @@
   }
 })();
 
-/* ---------- civic pulse analyst ---------- */
 (function () {
   "use strict";
 

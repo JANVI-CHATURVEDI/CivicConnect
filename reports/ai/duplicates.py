@@ -18,6 +18,7 @@ MAX_TITLE_CHARS = 80
 
 
 def haversine_distance_m(lat1, lon1, lat2, lon2):
+    """Return the great-circle distance in metres between two lat/lng points."""
     lat1, lon1, lat2, lon2 = map(float, (lat1, lon1, lat2, lon2))
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     d_phi = math.radians(lat2 - lat1)
@@ -29,6 +30,7 @@ def haversine_distance_m(lat1, lon1, lat2, lon2):
 def find_possible_duplicates(
     category, latitude, longitude, title="", description="", exclude_pk=None, limit=5
 ):
+    """Find public-safe nearby reports with similar text within the duplicate window."""
     from reports.models import Report
 
     if latitude is None or longitude is None:

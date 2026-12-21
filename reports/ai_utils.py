@@ -25,6 +25,7 @@ GEMINI_MODEL = "gemini-2.5-flash"
 
 
 def suggest_priority(title="", description="", category=""):
+    """Return a legacy priority tier and urgency hits for old callers."""
     from .ai import rule_engine as re
 
     hits = re.text_urgency(title, description)[1]

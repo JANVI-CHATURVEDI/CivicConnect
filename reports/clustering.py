@@ -632,6 +632,7 @@ def reject_cluster(cluster_id, user):
 
 
 def reject_suggestion(suggestion_id, user):
+    """Mark a pending cluster suggestion as rejected and return it."""
     with transaction.atomic():
         suggestion = (
             ClusterSuggestion.objects.select_for_update()

@@ -1,12 +1,4 @@
-/* ============================================================
-   CivicConnect — homepage visual system
-   Scoped to body.home-page so every other page keeps its light
-   editorial system. 3-tier token architecture (primitives ->
-   semantic -> component), atmospheric lighting, glass surfaces,
-   luminous edges, accessible focus rings, and hairline rules.
-   ============================================================ */
-
-
+/* Homepage visual system scoped to body.home-page. */
 .home-page {
   /* Tier 1: Primitives */
   --cc-navy-950: #030b19;
@@ -107,7 +99,6 @@
   color: inherit;
 }
 
-/* ---------- header ---------- */
 
 .home-page .site-header,
 .home-page .site-header.is-scrolled {
@@ -232,7 +223,6 @@
   color: #fff;
 }
 
-/* ---------- hero ---------- */
 
 .home-page .hero--image {
   position: relative;
@@ -838,7 +828,6 @@
   filter: drop-shadow(0 0 14px rgba(22, 139, 255, 0.58));
 }
 
-/* ---------- shared section pieces ---------- */
 
 .home-page .section {
   position: relative;
@@ -934,7 +923,6 @@
   transform: translateX(3px);
 }
 
-/* ---------- how it works ---------- */
 
 .how-layout {
   display: grid;
@@ -1155,7 +1143,6 @@
   box-shadow: 0 6px 18px -6px rgba(16, 185, 129, 0.85);
 }
 
-/* ---------- common reports (2-column split + 3x2 grid) ---------- */
 
 .categories-layout {
   display: grid;
@@ -1361,7 +1348,6 @@
   box-shadow: 0 0 18px -8px rgba(148, 163, 184, 0.4);
 }
 
-/* ---------- civic pulse banner ---------- */
 
 .home-page .section--pulse {
   padding: clamp(28px, 3.2vw, 42px) 0;
@@ -1610,7 +1596,6 @@
   opacity: 0.85;
 }
 
-/* ---------- voices ---------- */
 
 .voices-layout {
   display: grid;
@@ -1733,7 +1718,6 @@
   height: 14px;
 }
 
-/* ---------- footer ---------- */
 
 .home-page .site-footer--home {
   position: relative;
@@ -1866,7 +1850,6 @@
   pointer-events: none;
 }
 
-/* ---------- motion ---------- */
 
 @media (prefers-reduced-motion: no-preference) {
   html.js .home-page .reveal {
@@ -1911,7 +1894,6 @@
   }
 }
 
-/* ---------- responsive ---------- */
 
 @media (max-width: 1180px) {
   .home-page .hero-grid {

@@ -6,6 +6,7 @@ from .roles import get_profile
 
 
 def can_view_report(user, report):
+    """Return True when the user owns the report or has staff scope access."""
     if not user.is_authenticated:
         return False
     if report.citizen_id == user.id:
@@ -25,14 +26,17 @@ def can_view_report(user, report):
 
 
 def can_comment(user, report):
+    """Only viewers of a report may comment on it."""
     return can_view_report(user, report)
 
 
 def can_vote(user, report):
+    """Any signed-in user may upvote a report."""
     return user.is_authenticated
 
 
 def can_change_status(user, report):
+    """Return True for staff allowed to move this report through the lifecycle."""
     if not user.is_authenticated:
         return False
     profile = get_profile(user)
@@ -46,6 +50,7 @@ def can_change_status(user, report):
 
 
 def can_assign(user, report):
+    """Return True for superadmins and in-state admins who may assign officers."""
     if not user.is_authenticated:
         return False
     profile = get_profile(user)
@@ -73,6 +78,7 @@ def is_eligible_officer(report, officer):
 
 
 def can_manage_assignments(user, report):
+    """Alias for can_assign kept for existing callers."""
     return can_assign(user, report)
 
 

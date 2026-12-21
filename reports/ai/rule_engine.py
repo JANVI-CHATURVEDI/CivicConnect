@@ -106,6 +106,7 @@ SCRIPT_LANGUAGE_PATTERNS = (
 
 
 def detect_language(text):
+    """Heuristically detect 'hi', 'hinglish' or 'en' from text."""
     t = (text or "").lower()
     if HINDI_RE.search(text or ""):
         return "hi"
@@ -119,6 +120,7 @@ def detect_language(text):
 
 
 def suggest_category(text):
+    """Suggest a report category from title and description keywords."""
     if not text:
         return None
     t = text.lower()
@@ -131,6 +133,7 @@ def suggest_category(text):
 
 
 def text_urgency(title, description):
+    """Return urgency score components and matched high/medium keywords."""
     t = f"{title or ''} {description or ''}".lower()
     high = [kw for kw in HIGH_PRIORITY_KEYWORDS if kw in t]
     med = [kw for kw in MEDIUM_PRIORITY_KEYWORDS if kw in t]
@@ -140,6 +143,7 @@ def text_urgency(title, description):
 
 
 def suggest_flag(title, description):
+    """Classify text as spam, vague or ok using rule keywords."""
     text = f"{title or ''} {description or ''}".strip()
     if len(text) < 12:
         return "vague"
@@ -153,14 +157,17 @@ def suggest_flag(title, description):
 
 
 def suggest_department(category):
+    """Map a category to its default department code."""
     return DEPARTMENT_MAP.get(category, "General Grievance Cell")
 
 
 def token_set(text):
+    """Return a normalised set of word tokens for text similarity."""
     return set(re.findall(r"[a-z\u0900-\u097F]{3,}", (text or "").lower()))
 
 
 def text_similarity(a, b):
+    """Return a 0-1 token-overlap similarity score for two texts."""
     sa, sb = token_set(a), token_set(b)
     if not sa or not sb:
         return 0.0
@@ -170,6 +177,7 @@ def text_similarity(a, b):
 def priority_score(
     severity=50, urgency=0, category="other", sensitive=False, upvotes=0, age_days=0, density=0
 ):
+    """Compute a bounded 0-100 priority score from urgency and context."""
     parts = {}
     parts["ai_severity"] = round(max(0, min(100, severity)) * 0.35, 1)
     parts["text_urgency"] = round(max(0, min(100, urgency)) * 0.25, 1)

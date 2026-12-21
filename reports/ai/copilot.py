@@ -271,6 +271,7 @@ def build_input_context(report):
 
 
 def format_input_context(context):
+    """Format scrubbed report fields into the delimited prompt data block."""
     lines = [
         f"Title: {context['title']}",
         f"Category: {context['category']} ({context['category_display']})",
@@ -303,6 +304,7 @@ def _data_block(context_text):
 
 
 def build_summary_prompt(context_text):
+    """Build the bounded prompt for a staff thread summary draft."""
     return (
         "You help a municipal field officer quickly understand a citizen "
         "infrastructure report thread.\n"
@@ -317,6 +319,7 @@ def build_summary_prompt(context_text):
 
 
 def build_reply_prompt(context_text, language_code):
+    """Build the bounded prompt for a citizen reply draft."""
     language_name = SUPPORTED_LANGUAGES.get(language_code, "English")
     return (
         "You draft a polite reply from municipal staff to a resident about their "
@@ -334,6 +337,7 @@ def build_reply_prompt(context_text, language_code):
 
 
 def build_resolution_prompt(context_text):
+    """Build the bounded prompt for a resolution note draft."""
     return (
         "You draft a short resolution note for a municipal field officer.\n"
         f"Write at most {MAX_RESOLUTION_WORDS} words in plain English listing what "
@@ -450,6 +454,7 @@ def _template_resolution_note(report, context):
 
 
 def generate_summary(report):
+    """Return a summary draft from Gemini or the deterministic template fallback."""
     context = build_input_context(report)
     context_text = format_input_context(context)
     prompt = build_summary_prompt(context_text)
@@ -483,6 +488,7 @@ def generate_summary(report):
 
 
 def generate_reply(report):
+    """Return a reply draft from Gemini or the deterministic template fallback."""
     context = build_input_context(report)
     context_text = format_input_context(context)
     language_code = detect_report_language(report)
@@ -518,6 +524,7 @@ def generate_reply(report):
 
 
 def generate_resolution_note(report):
+    """Return a resolution-note draft from Gemini or the deterministic fallback."""
     context = build_input_context(report)
     context_text = format_input_context(context)
     has_facts = _has_facts(context)
@@ -559,6 +566,7 @@ def generate_resolution_note(report):
 
 
 def generate_draft(report, kind):
+    """Dispatch draft generation by kind and mark template fallbacks."""
     if kind == "summary":
         return generate_summary(report)
     if kind == "reply":
@@ -569,6 +577,7 @@ def generate_draft(report, kind):
 
 
 def build_response(draft):
+    """Wrap a draft in the API response shape with source and review labels."""
     source_label = "Template" if draft.source == "template" else "Language model"
     return {
         "success": True,
@@ -584,6 +593,7 @@ def build_response(draft):
 
 
 def draft_payload_bullets(draft):
+    """Extract display bullets from a stored or generated draft payload."""
     if draft.kind != "summary":
         return []
     return [

@@ -122,6 +122,7 @@ def area_cell(latitude, longitude, state):
 
 
 def parse_cell_key(key):
+    """Parse a 'lat,lng' grid cell key into a coordinate tuple, or None."""
     parts = str(key or "").split(":")
     if len(parts) != 3 or not parts[0]:
         return None
@@ -386,6 +387,7 @@ def template_summary(payload):
 
 
 def call_gemini(prompt, **kwargs):
+    """Route equity summary calls through the shared AI gateway."""
     return gateway.call_gemini(prompt, **kwargs)
 
 
@@ -444,6 +446,7 @@ def _fmt(value):
 
 
 def summary_cache_key(snapshots):
+    """Return the cache key for an equity summary in the given scope."""
     fingerprint = "|".join(
         f"{item.scope}:{item.key}:{item.n_reports}:{_fmt(item.ratio)}:"
         f"{_fmt(item.ci_low)}:{_fmt(item.ci_high)}:{item.label}"
@@ -456,6 +459,7 @@ def summary_cache_key(snapshots):
 
 
 def summary_for(snapshots=None):
+    """Return a cached neutral summary for the latest equity snapshots."""
     snapshots = list(snapshots if snapshots is not None else latest_snapshots())
     key = summary_cache_key(snapshots)
     cached = cache.get(key)

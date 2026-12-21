@@ -382,10 +382,12 @@ def breach_risk(report, tables=None, now=None):
 
 
 def is_high_risk(risk):
+    """Return True when a breach-risk score crosses the high-risk threshold."""
     return bool(risk and risk["label"] in ("High", "Breached"))
 
 
 def format_days(hours):
+    """Format a fractional day estimate as a short human-readable string."""
     days = round(float(hours) / 24.0, 1)
     if days == int(days):
         return str(int(days))

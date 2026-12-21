@@ -369,6 +369,7 @@ def notify_safety_critical(report):
 
 
 def safety_escalation_recipients(report, stage):
+    """Return opted-in staff profiles who should receive safety escalations."""
     targets = {}
     if stage == 1 and report.state:
         for admin_user in User.objects.filter(

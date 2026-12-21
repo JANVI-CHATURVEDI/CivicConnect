@@ -1,10 +1,4 @@
-/* ============================================================
-   CivicConnect — refined interface layer
-   Loaded after app.css. One editorial system: warm paper,
-   ink navy, hairline rules, one accent blue, one ochre mark.
-   No gloss, no glow, no bounce.
-   ============================================================ */
-
+/* Refined interface layer loaded after app.css. */
 :root {
   --ink: #0b1a2b;
   --ink-2: #23374c;
@@ -45,7 +39,6 @@
   --header-h: 72px;
 }
 
-/* ---------- base ---------- */
 
 html {
   scroll-padding-top: calc(var(--header-h) + 16px);
@@ -137,7 +130,6 @@ summary:focus-visible {
   opacity: 0.7;
 }
 
-/* ---------- header and navigation ---------- */
 
 .site-header,
 .home-page .site-header {
@@ -482,7 +474,6 @@ summary:focus-visible {
   color: var(--ink);
 }
 
-/* ---------- buttons ---------- */
 
 .btn,
 .btn-primary,
@@ -576,7 +567,6 @@ textarea,
   font-size: 0.8rem;
 }
 
-/* ---------- forms ---------- */
 
 label,
 .form-label {
@@ -670,7 +660,6 @@ textarea:valid:not(:placeholder-shown) {
   text-transform: uppercase;
 }
 
-/* ---------- panels, stats, badges ---------- */
 
 .panel {
   border-radius: var(--radius-lg);
@@ -863,7 +852,6 @@ textarea:valid:not(:placeholder-shown) {
   background: var(--surface);
 }
 
-/* ---------- messages ---------- */
 
 .messages {
   gap: 8px;
@@ -878,7 +866,6 @@ textarea:valid:not(:placeholder-shown) {
   font-size: 0.88rem;
 }
 
-/* ---------- hero ---------- */
 
 .hero--image {
   display: flex;
@@ -1064,7 +1051,6 @@ textarea:valid:not(:placeholder-shown) {
   color: rgba(232, 241, 252, 0.68);
 }
 
-/* ---------- sections ---------- */
 
 .section {
   padding: clamp(52px, 5.8vw, 80px) 0;
@@ -1332,7 +1318,6 @@ main > section {
   font-size: 0.78rem;
 }
 
-/* ---------- call to action band ---------- */
 
 .cta-band {
   margin: clamp(44px, 5.2vw, 72px) 0;
@@ -1379,7 +1364,6 @@ main > section {
   box-shadow: none;
 }
 
-/* ---------- footer ---------- */
 
 .site-footer {
   margin-top: 0;
@@ -1463,7 +1447,6 @@ main > section {
   color: rgba(236, 242, 250, 0.8);
 }
 
-/* ---------- inner pages ---------- */
 
 .page {
   animation: none;
@@ -1600,7 +1583,6 @@ main > section {
   box-shadow: var(--shadow);
 }
 
-/* ---------- responsive ---------- */
 
 @media (max-width: 1100px) {
   /* A backdrop-filtered header would trap the fixed menu panel. */
@@ -2246,7 +2228,6 @@ main > section {
   }
 }
 
-/* ---------- hero stats bar (beats home.css / premium.css load order) ---------- */
 
 .home-page .hero--image .hero-stats-shell {
   margin-top: 18px;

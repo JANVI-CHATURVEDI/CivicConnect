@@ -45,6 +45,7 @@ BRIEFING_PROMPT = (
 
 
 def current_week_start(today=None):
+    """Return the Monday 00:00 datetime for the current ISO week."""
     today = today or timezone.localdate()
     return today - timedelta(days=today.weekday())
 
@@ -106,6 +107,7 @@ def _week_metrics(week_qs):
 
 
 def briefing_numbers(week_start=None):
+    """Collect the public aggregate numbers used in the weekly briefing."""
     week_start = week_start or current_week_start()
     this_start, this_end = _week_bounds(week_start)
     last_start, last_end = _week_bounds(week_start - timedelta(days=7))
@@ -134,6 +136,7 @@ def _hours_text(value):
 
 
 def template_briefing(numbers):
+    """Build the deterministic weekly briefing text without a model call."""
     this = numbers["this_week"]
     last = numbers["last_week"]
     this_week = numbers["this_week_start"]
@@ -180,6 +183,7 @@ def template_briefing(numbers):
 
 
 def explain_briefing(numbers):
+    """Return a short explanation of how the briefing numbers were computed."""
     payload = json.dumps(numbers, ensure_ascii=False, separators=(",", ":"))
     prompt = BRIEFING_PROMPT.format(data=payload)
     try:

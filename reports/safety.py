@@ -79,6 +79,7 @@ def _load_keyword_file(path):
 
 
 def keyword_data():
+    """Load and cache the bundled or configured safety keyword data."""
     path = getattr(settings, "SAFETY_KEYWORDS_FILE", "") or str(DEFAULT_KEYWORDS_PATH)
     return _load_keyword_file(str(path))
 
@@ -160,6 +161,7 @@ def detect_safety(text, hazards=None):
 
 
 def safety_sla_due(base=None):
+    """Return the safety-critical SLA deadline from the given base time."""
     hours = getattr(settings, "SAFETY_SLA_HOURS", 4)
     try:
         hours = float(hours)
@@ -220,6 +222,7 @@ def _notify_after_commit(report_pk):
 
 
 def escalate_report(report_pk, stage):
+    """Notify opted-in staff about an unacknowledged safety-critical report."""
     from . import notifications as notifier
     from .models import Report
 

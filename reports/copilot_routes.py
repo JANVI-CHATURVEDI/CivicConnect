@@ -89,6 +89,7 @@ def _coord_text(point):
 
 
 def maps_directions_url(ordered, start_point=None):
+    """Build a keyless Google Maps directions URL for an ordered list of stops."""
     points = [_coords(report) for report in ordered]
     points = [point for point in points if point is not None]
     if not points:

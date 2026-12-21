@@ -174,7 +174,7 @@ class Command(BaseCommand):
         n = options["count"]
         n_citizens = min(40, max(6, n // 4))
 
-        # ---- bulk users (one shared hash, two queries total) ----
+        # Bulk users share one password hash so seeding stays at two queries.
         pwd = make_password(DEMO_PASSWORD)
         states = sorted({c[0] for c in CITIES})
         specs = [("demo_superadmin", True, True, "superadmin", "", "", 0)]
@@ -447,7 +447,7 @@ class Command(BaseCommand):
             )
 
     def _safety_demo(self, citizen):
-        """Seeded safety-critical report for the Prompt 10 done-when check."""
+        """Seed a safety-critical report for the demo data set."""
         now = timezone.now()
         title = "nanga taar road par gira hai"
         description = (

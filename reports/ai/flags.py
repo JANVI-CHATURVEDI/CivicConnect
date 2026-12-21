@@ -22,10 +22,12 @@ FEATURE_NAMES = (
 
 
 def normalise_name(name):
+    """Normalise a feature flag name to its uppercase key."""
     return str(name or "").strip().upper().removeprefix("AI_FEATURE_")
 
 
 def feature_enabled(name):
+    """Return True only when the named AI feature flag is enabled in settings."""
     key = normalise_name(name)
     if not key:
         return False

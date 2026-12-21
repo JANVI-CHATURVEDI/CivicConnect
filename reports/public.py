@@ -30,16 +30,19 @@ PUBLIC_PAGE_SIZE = 60
 
 
 def public_reports():
+    """Return the public-safe report queryset: no flagged or spam rows."""
     return Report.objects.exclude(needs_review=True).exclude(flag_reason="spam")
 
 
 def period_start(period):
+    """Return the cutoff datetime for a public period key, or None for all time."""
     if period not in PUBLIC_PERIODS or PUBLIC_PERIODS[period][1] is None:
         return None
     return timezone.now() - timedelta(days=PUBLIC_PERIODS[period][1])
 
 
 def apply_public_filters(qs, state="", category="", status="", period="90d"):
+    """Apply validated period, state, category and status filters to a public queryset."""
     since = period_start(period)
     if since:
         qs = qs.filter(created_at__gte=since)
@@ -325,6 +328,7 @@ def grouped_issue_count(state="", category="", period="90d"):
 
 
 def public_dashboard_payload(state="", category="", status="", period="90d"):
+    """Return cached Civic Pulse summary, trend, breakdowns and coarse map points."""
     cache_key = f"civic-pulse:v4:{state}:{category}:{status}:{period}"
     cached = cache.get(cache_key)
     if cached is not None:
@@ -347,8 +351,10 @@ def public_dashboard_payload(state="", category="", status="", period="90d"):
 
 
 def public_state_options():
+    """Return state choices as code/label dicts for public filters."""
     return [{"code": code, "label": label} for code, label in STATES]
 
 
 def public_status_options():
+    """Return public status choices, excluding the internal initial state."""
     return [{"code": code, "label": label} for code, label in Report.STATUS if code not in ("reported",)]

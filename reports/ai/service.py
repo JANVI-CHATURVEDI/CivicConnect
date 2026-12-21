@@ -12,6 +12,7 @@ VALID_DEPARTMENTS = {code for code, _label in DEPARTMENTS if code}
 
 
 def content_hash(title="", description="", category="", lat=None, lon=None):
+    """Return a stable SHA-256 hash for AI suggestion caching."""
     h = hashlib.sha256()
     h.update(f"{title}|{description}|{category}|{lat}|{lon}".encode("utf-8", "ignore"))
     return h.hexdigest()
@@ -45,6 +46,7 @@ def analyze_report_full(
     upvotes=0,
     age_days=0,
 ):
+    """Run rule triage plus optional Gemini analysis and return a normalised dict."""
     t0 = time.monotonic()
     g = gemini_analyze(title, description, image_bytes, image_mime_type)
     failure_reason = ""
@@ -169,6 +171,7 @@ def analyze_report(
 
 
 def draft_action_brief(category, priority, summary):
+    """Build a short deterministic action brief for staff from an analysis dict."""
     crew = {
         "road": "2 road crew + roller",
         "water": "plumber team + valves",

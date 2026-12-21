@@ -83,14 +83,17 @@ def call_gemini(prompt, **kwargs):
 
 
 def normalise_language(code):
+    """Normalise a language code to the supported lowercase form or empty."""
     return str(code or "").strip().lower()
 
 
 def is_supported_language(code):
+    """Return True when the language code is in the translation allowlist."""
     return normalise_language(code) in _supported_languages()
 
 
 def language_name(code):
+    """Return the display name for a supported language code."""
     code = normalise_language(code)
     if code == "hinglish":
         code = "hi"
@@ -101,6 +104,7 @@ def language_name(code):
 
 
 def detect_language(text):
+    """Detect the source language using script and keyword heuristics."""
     detected = normalise_language(rule_engine.detect_language(text))
     if detected == "hinglish":
         detected = "hi"
@@ -147,10 +151,12 @@ def report_language(report):
 
 
 def normalise_source_text(text):
+    """Collapse whitespace for stable translation cache hashing."""
     return " ".join(str(text or "").split())
 
 
 def content_hash(text):
+    """Return the cache hash for normalised source text and language pair."""
     return hashlib.sha256(normalise_source_text(text).encode("utf-8", "ignore")).hexdigest()
 
 
