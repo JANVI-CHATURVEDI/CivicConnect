@@ -1,4 +1,4 @@
-"""Tests for Prompt 11 auto-translation: allowlist, cache, API, UI hooks and fallbacks."""
+"""Tests for auto-translation: allowlist, cache, API, UI hooks and fallbacks."""
 
 import json
 from unittest.mock import patch

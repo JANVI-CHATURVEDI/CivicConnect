@@ -1,4 +1,4 @@
-"""Tests for Prompt 5: root-cause clustering suggestions and staff decisions."""
+"""Tests for root-cause clustering suggestions and staff decisions."""
 
 from io import StringIO
 from unittest.mock import patch

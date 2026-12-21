@@ -1,4 +1,4 @@
-"""Tests for Prompt 9: public fix-time equity audit."""
+"""Tests for the public fix-time equity audit."""
 
 from datetime import timedelta
 from decimal import Decimal
