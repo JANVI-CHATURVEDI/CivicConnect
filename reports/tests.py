@@ -1453,9 +1453,12 @@ class DatabaseSslPolicyTests(TestCase):
         self.assertFalse(database_ssl_required("sqlite:///db.sqlite3"))
 
     def test_remote_host_requires_tls_by_default(self):
+        from unittest.mock import patch
+
         from civicconnect.settings import database_ssl_required
 
-        self.assertTrue(database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect"))
+        with patch.dict("os.environ", {"DATABASE_SSL_REQUIRED": ""}):
+            self.assertTrue(database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect"))
 
     def test_url_sslmode_and_explicit_flag_override_host(self):
         from civicconnect.settings import database_ssl_required

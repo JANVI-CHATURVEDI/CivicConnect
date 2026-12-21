@@ -1,6 +1,5 @@
 x-app-environment: &app-environment
   DATABASE_URL: "postgres://civic:${POSTGRES_PASSWORD:-civic}@db:5432/civicconnect"
-  DATABASE_SSL_REQUIRED: "False"
   REDIS_URL: "${REDIS_URL:-redis://redis:6379/1}"
   DJANGO_DEBUG: "False"
   DJANGO_ALLOWED_HOSTS: "localhost,127.0.0.1"

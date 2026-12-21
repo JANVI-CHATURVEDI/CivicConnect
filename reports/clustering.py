@@ -479,7 +479,6 @@ def accept_cluster(cluster_id, user):
     with transaction.atomic():
         cluster = (
             IssueCluster.objects.select_for_update()
-            .select_related("primary_report")
             .filter(pk=cluster_id)
             .first()
         )
@@ -547,7 +546,6 @@ def accept_suggestion(suggestion_id, user):
     with transaction.atomic():
         suggestion = (
             ClusterSuggestion.objects.select_for_update()
-            .select_related("cluster", "report")
             .filter(pk=suggestion_id)
             .first()
         )
@@ -559,7 +557,6 @@ def accept_suggestion(suggestion_id, user):
             return None
         cluster = (
             IssueCluster.objects.select_for_update()
-            .select_related("primary_report")
             .filter(pk=suggestion.cluster_id)
             .first()
         )
@@ -567,7 +564,6 @@ def accept_suggestion(suggestion_id, user):
             return None
         report = (
             Report.objects.select_for_update()
-            .select_related("cluster")
             .filter(pk=suggestion.report_id)
             .first()
         )
@@ -636,7 +632,6 @@ def reject_suggestion(suggestion_id, user):
     with transaction.atomic():
         suggestion = (
             ClusterSuggestion.objects.select_for_update()
-            .select_related("cluster", "report")
             .filter(pk=suggestion_id)
             .first()
         )
@@ -662,7 +657,6 @@ def remove_report_from_cluster(cluster_id, report_id, user):
     with transaction.atomic():
         cluster = (
             IssueCluster.objects.select_for_update()
-            .select_related("primary_report")
             .filter(pk=cluster_id)
             .first()
         )
