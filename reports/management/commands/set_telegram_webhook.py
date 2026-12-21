@@ -57,11 +57,7 @@ class Command(BaseCommand):
                 settings.TELEGRAM_WEBHOOK_SECRET = secret_token
                 settings.TELEGRAM_WEBHOOK_PATH_SECRET = url.rstrip("/").split("/")[-1]
                 self.stdout.write(
-                    self.style.SUCCESS(
-                        f"Telegram webhook set successfully:\n"
-                        f"  URL: {webhook_full_url}\n"
-                        f"  Secret token: {secret_token}"
-                    )
+                    self.style.SUCCESS("Telegram webhook set successfully.")
                 )
             else:
                 self.stderr.write(

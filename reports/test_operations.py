@@ -227,6 +227,8 @@ class TelegramCommandTests(TestCase):
             stderr=StringIO(),
         )
         self.assertIn("Telegram webhook set successfully", out.getvalue())
+        self.assertNotIn("hook-secret", out.getvalue())
+        self.assertNotIn("abc123", out.getvalue())
         self.assertEqual(post_mock.call_args.args[0], "https://api.telegram.org/bottest-token/setWebhook")
         self.assertEqual(post_mock.call_args.kwargs["timeout"], 10)
         self.assertEqual(
