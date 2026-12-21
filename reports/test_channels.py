@@ -400,6 +400,54 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.state, "summary")
         self.assertTrue(replies)
 
+    def test_summary_quick_draft_receives_photo_and_applies_confidence(self):
+        session = self._session(
+            draft={
+                "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+                "category": "",
+                "hazards": [],
+                "language": "en",
+                "confidence": 0.35,
+                "location_text": "Hardeo Nagar, Kanpur",
+            }
+        )
+        suggestion = {
+            "draft": {
+                "title": "Large pothole on Hardeo Nagar road",
+                "description": "A large pothole is blocking traffic near the market.",
+                "category": "road",
+                "hazards": [],
+                "department": "public_works",
+                "language": "en",
+                "confidence": 0.91,
+            }
+        }
+        with patch(
+            "reports.ai.quick_draft.generate_quick_draft", return_value=suggestion
+        ) as quick:
+            replies = core._handle_awaiting_location(session, "Hardeo Nagar, Kanpur", None)
+
+        kwargs = quick.call_args.kwargs
+        self.assertEqual(kwargs["image_bytes"], self.jpeg)
+        self.assertIn("Hardeo Nagar, Kanpur", kwargs["transcript"])
+        session.refresh_from_db()
+        self.assertEqual(session.draft["title"], "Large pothole on Hardeo Nagar road")
+        self.assertEqual(session.draft["category"], "road")
+        self.assertEqual(session.draft["confidence"], 0.91)
+        summary = "\n".join(replies)
+        self.assertIn("Title: Large pothole on Hardeo Nagar road", summary)
+        self.assertIn("Category: road", summary)
+        self.assertIn("Confidence: 0.91", summary)
+        self.assertTrue(all(reply.strip() for reply in replies))
+
+    def test_webhook_does_not_send_empty_replies(self):
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self._post(self._message(1, text="/start"))
+        sent = [call.kwargs["json"]["text"] for call in mocked.post.call_args_list]
+        self.assertTrue(sent)
+        self.assertTrue(all(text.strip() for text in sent))
+
     def test_handle_awaiting_location_text_skip_and_empty(self):
         typed = self._session(external_id="9002")
         core._handle_awaiting_location(typed, "  Sector 4 park  ", None)

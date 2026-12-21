@@ -76,7 +76,8 @@ def telegram_webhook(request, webhook_path_secret: str):
     if replies:
         chat_id = extract_chat_id(update_body)
         for reply in replies:
-            send_message(chat_id, reply)
+            if reply and str(reply).strip():
+                send_message(chat_id, reply)
 
     # Always return 200 immediately
     return HttpResponse("OK", status=200)

@@ -277,7 +277,6 @@ def _handle_start(session: ChannelSession, text: str) -> list[str]:
     replies = [
         "Welcome to CivicConnect Telegram bot!",
         "I can help you report local infrastructure issues and check your report status.",
-        "",
         "Main menu:",
         "/new - Create a new report",
         "/status <id> - Check a report's status",
@@ -285,7 +284,6 @@ def _handle_start(session: ChannelSession, text: str) -> list[str]:
         "/help - Show this help message",
     ]
     if not _linked_user(session):
-        replies.append("")
         replies.append(
             "To create or follow reports, link your account first: "
             "open your profile page on the website and press 'Connect Telegram'."
@@ -526,9 +524,19 @@ def _handle_awaiting_photo(
 
 def _show_summary_after_location(session: ChannelSession) -> list[str]:
     """Merge AI suggestions into the draft, then show the confirmation summary."""
+    import base64
+
     from reports.ai.quick_draft import generate_quick_draft
 
     draft = dict(session.draft or {})
+
+    image_bytes = None
+    photo_b64 = draft.get("photo_b64")
+    if photo_b64:
+        try:
+            image_bytes = base64.b64decode(photo_b64)
+        except (ValueError, TypeError):
+            image_bytes = None
 
     transcript_parts = []
     if draft.get("description"):
@@ -541,15 +549,18 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
     try:
         result = generate_quick_draft(
             transcript=transcript_text,
+            image_bytes=image_bytes,
             lang=draft.get("language", "en"),
         )
         suggestion = result.get("draft") or {}
     except Exception:
         log.exception("Quick draft generation failed")
 
-    for field in ("title", "description", "category", "hazards", "language", "confidence"):
+    for field in ("title", "description", "category", "hazards"):
         if not draft.get(field) and suggestion.get(field):
             draft[field] = suggestion[field]
+    if suggestion.get("confidence") is not None:
+        draft["confidence"] = suggestion["confidence"]
 
     draft.setdefault("title", "Issue report")
     draft.setdefault("description", transcript_text or "No description provided")
@@ -569,7 +580,6 @@ def _summary_replies(draft: dict) -> list[str]:
     return [
         "Here's a summary of your report for review: 📋",
         _format_summary_for_display(draft),
-        "",
         "Please confirm the details are correct:",
         "  Confirm - Submit this report",
         "  Change category - Modify the category",
