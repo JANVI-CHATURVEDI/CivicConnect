@@ -677,6 +677,43 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.state, "start")
         self.assertEqual(session.draft, {})
 
+    def test_confirm_without_state_asks_and_accepts_state_name(self):
+        self._link()
+        draft = {
+            "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+            "title": "Broken street light",
+            "description": "Street light is out near the school.",
+            "category": "light",
+            "hazards": [],
+            "language": "en",
+            "confidence": 0.8,
+            "location_text": "MG Road",
+            "latitude": 12.9716,
+            "longitude": 77.5946,
+            "image_check": "match",
+            "photo_results": ["match"],
+        }
+        session = self._session(state="summary", draft=draft, external_id=str(self.chat_id))
+        replies = core._handle_confirm(session)
+        session.refresh_from_db()
+        self.assertEqual(Report.objects.count(), 0)
+        self.assertEqual(session.state, "awaiting_state")
+        self.assertTrue(any("Which state" in reply for reply in replies))
+
+        replies = core._handle_awaiting_state(session, "Karnataka")
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertEqual(session.draft["state"], "KA")
+        self.assertTrue(any("State: KA" in reply for reply in replies))
+
+        core._handle_summary(session, "confirm")
+        report = Report.objects.get()
+        self.assertEqual(report.state, "KA")
+
+    def test_status_with_non_numeric_id_is_rejected(self):
+        replies = core._handle_status("/status abc", self._session())
+        self.assertTrue(any("numeric report ID" in reply for reply in replies))
+
     def test_handle_summary_change_category_cancel_and_unknown(self):
         draft = {"title": "Lamp", "description": "Dark", "category": "road"}
         session = self._session(state="summary", draft=draft)
@@ -752,6 +789,15 @@ class TelegramChannelTests(TestCase):
         joined = " ".join(sent)
         self.assertIn("3 day(s) ago", joined)
         self.assertIn("... and 1 more", joined)
+
+        Report.objects.filter(citizen=self.user).first().delete()
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self._post(self._message(5, text="/myreports"))
+        joined = " ".join(
+            c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list
+        )
+        self.assertNotIn("... and", joined)
 
     def test_awaiting_photo_rate_limited_and_missing_photo(self):
         cache.set("ratelimit:telegram:chat:9007", 20, 60)
