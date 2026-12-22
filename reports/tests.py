@@ -6,7 +6,7 @@ from django.core import mail
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from . import ai_utils
+from .ai import duplicates, gemini_client, rule_engine, service
 from .models import Comment, Profile, Report, StatusEvent, Vote
 from .roles import get_profile
 
@@ -14,19 +14,25 @@ from .roles import get_profile
 @override_settings(GEMINI_API_KEY="")
 class AiUtilsTests(TestCase):
     def test_gemini_analyze_returns_none_without_key(self):
-        self.assertIsNone(ai_utils.gemini_analyze("Pothole", "Big pothole"))
+        self.assertIsNone(gemini_client.gemini_analyze("Pothole", "Big pothole"))
 
     def test_rule_engine_priority_scoring(self):
-        priority, hits = ai_utils.suggest_priority("Fire near electric pole", "urgent danger fire")
-        self.assertEqual(priority, "high")
+        urgency, hits, _sensitive = rule_engine.text_urgency(
+            "Fire near electric pole", "urgent danger fire"
+        )
+        _score, label, reasons = rule_engine.priority_score(
+            severity=75, urgency=urgency, category="light"
+        )
+        self.assertIn(label, ("high", "critical"))
         self.assertTrue(hits)
+        self.assertTrue(reasons)
 
     def test_vague_report_flagged(self):
-        analysis = ai_utils.analyze_report(title="x", description="")
+        analysis = service.analyze_report(title="x", description="")
         self.assertEqual(analysis["flag"], "vague")
 
     def test_good_report_not_flagged(self):
-        analysis = ai_utils.analyze_report(
+        analysis = service.analyze_report(
             title="Pothole on Main Street",
             description="Deep pothole causing traffic jams every morning",
         )
@@ -55,7 +61,7 @@ class AiUtilsTests(TestCase):
             mock_settings.GEMINI_API_KEY = "TEST-key"
             mock_settings.GEMINI_MODEL = "gemini-2.0-flash"
             mock_settings.GEMINI_TIMEOUT_S = 12
-            result = ai_utils.gemini_analyze(
+            result = gemini_client.gemini_analyze(
                 "Pothole", "desc", image_bytes=b"fakejpeg", image_mime_type="image/jpeg"
             )
 
@@ -66,7 +72,7 @@ class AiUtilsTests(TestCase):
         self.assertEqual(result["category"], "road")
 
     def test_haversine_distance_is_small_for_nearby_points(self):
-        distance = ai_utils.haversine_distance_m(28.6139, 77.2090, 28.6140, 77.2091)
+        distance = duplicates.haversine_distance_m(28.6139, 77.2090, 28.6140, 77.2091)
         self.assertLess(distance, 50)
 
 
