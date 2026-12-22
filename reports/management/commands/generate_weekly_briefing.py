@@ -29,6 +29,4 @@ class Command(BaseCommand):
             except ValueError as exc:
                 raise CommandError("--week-start must be a date in YYYY-MM-DD form.") from exc
         record = briefing.generate_briefing(week_start)
-        self.stdout.write(
-            f"Generated weekly briefing for {record.week_start.isoformat()} ({record.source})."
-        )
+        self.stdout.write(f"Generated weekly briefing for {record.week_start.isoformat()} ({record.source}).")

@@ -259,9 +259,7 @@ def run_resolution_check(report_id):
                     exc.reason,
                 )
             except Exception:
-                log.exception(
-                    "Resolution verification fallback feature=resolution_verify reason=error"
-                )
+                log.exception("Resolution verification fallback feature=resolution_verify reason=error")
 
     confidence = _clamp_confidence(result.get("confidence"))
     verdict = result.get("verdict", "inconclusive")

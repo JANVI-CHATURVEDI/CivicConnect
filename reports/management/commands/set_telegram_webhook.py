@@ -1,6 +1,5 @@
 """Management command to set the Telegram webhook URL and secret token."""
 
-
 from django.conf import settings
 from django.core.management.base import BaseCommand
 
@@ -32,8 +31,7 @@ class Command(BaseCommand):
         token = getattr(settings, "TELEGRAM_BOT_TOKEN", "")
         if not token:
             self.stderr.write(
-                "Error: TELEGRAM_BOT_TOKEN is not configured. "
-                "Set it in .env or environment variables."
+                "Error: TELEGRAM_BOT_TOKEN is not configured. Set it in .env or environment variables."
             )
             return
 
@@ -56,12 +54,8 @@ class Command(BaseCommand):
                 # We just update the module-level settings dict
                 settings.TELEGRAM_WEBHOOK_SECRET = secret_token
                 settings.TELEGRAM_WEBHOOK_PATH_SECRET = url.rstrip("/").split("/")[-1]
-                self.stdout.write(
-                    self.style.SUCCESS("Telegram webhook set successfully.")
-                )
+                self.stdout.write(self.style.SUCCESS("Telegram webhook set successfully."))
             else:
-                self.stderr.write(
-                    f"Failed to set webhook: {result}"
-                )
+                self.stderr.write(f"Failed to set webhook: {result}")
         except Exception as exc:
             self.stderr.write(f"Error setting webhook: {exc}")

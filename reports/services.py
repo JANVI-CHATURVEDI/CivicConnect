@@ -83,9 +83,7 @@ def persist_new_report(report, *, actor, analysis, note="Report submitted", awar
     from .roles import get_profile
 
     try:
-        report.latitude, report.longitude = coordinates_decimal(
-            report.latitude, report.longitude
-        )
+        report.latitude, report.longitude = coordinates_decimal(report.latitude, report.longitude)
     except LocationRequired as exc:
         raise LocationRequired(str(exc)) from exc
 

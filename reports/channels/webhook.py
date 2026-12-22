@@ -12,6 +12,7 @@ Webhook requirements:
   • Cache update_id for 1 day to ignore duplicates
   • Return 200 immediately, do work via enqueue(..., queue="default")
 """
+
 import hmac
 import json
 import logging
@@ -37,9 +38,7 @@ def telegram_webhook(request, webhook_path_secret: str):
     URL pattern: /channels/telegram/webhook/<TELEGRAM_WEBHOOK_PATH_SECRET>/
     """
     # If no webhook secret is configured, the feature is off → 404
-    expected_secret = getattr(
-        settings, "TELEGRAM_WEBHOOK_SECRET", ""
-    )
+    expected_secret = getattr(settings, "TELEGRAM_WEBHOOK_SECRET", "")
     if (
         not feature_enabled("CHANNELS")
         or not getattr(settings, "TELEGRAM_BOT_TOKEN", "")

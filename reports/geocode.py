@@ -11,9 +11,7 @@ from .constants import STATE_NAME_LOOKUP
 
 log = logging.getLogger(__name__)
 
-NOMINATIM_HEADERS = {
-    "User-Agent": "CivicConnect/1.0 (contact: noreply@civicconnect.local)"
-}
+NOMINATIM_HEADERS = {"User-Agent": "CivicConnect/1.0 (contact: noreply@civicconnect.local)"}
 
 
 def geocode_address(query):
@@ -76,9 +74,7 @@ def geocode_address(query):
                 "latitude": float(props["lat"]),
                 "longitude": float(props["lon"]),
                 "address": str(props.get("formatted") or text)[:255],
-                "state": STATE_NAME_LOOKUP.get(
-                    (props.get("state") or "").strip().lower(), ""
-                ),
+                "state": STATE_NAME_LOOKUP.get((props.get("state") or "").strip().lower(), ""),
             }
             cache.set(key, payload, 86400)
             return {"success": True, **payload}, 200

@@ -146,8 +146,7 @@ ALLOWED_HOSTS = [h for h in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if 
 )
 if not DEBUG and "*" in ALLOWED_HOSTS:
     raise RuntimeError(
-        "Refusing to boot with DEBUG=False and a wildcard DJANGO_ALLOWED_HOSTS. "
-        "Set explicit host names."
+        "Refusing to boot with DEBUG=False and a wildcard DJANGO_ALLOWED_HOSTS. Set explicit host names."
     )
 CSRF_TRUSTED_ORIGINS = [h for h in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if h]
 # Defaults follow DEBUG; the test runner assumes plain HTTP so a production
@@ -344,9 +343,7 @@ if REDIS_URL and not _RUNNING_TESTS:
     _cache_backend = "django.core.cache.backends.redis.RedisCache"
     _cache_location = REDIS_URL
 else:
-    _cache_backend = os.getenv(
-        "CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"
-    )
+    _cache_backend = os.getenv("CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache")
     _cache_location = os.getenv("CACHE_LOCATION", "civicconnect")
 CACHES = {
     "default": {
@@ -355,6 +352,7 @@ CACHES = {
         "TIMEOUT": CACHE_TIMEOUT,
     }
 }
+
 
 def _init_sentry(dsn):
     if not dsn:

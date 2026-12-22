@@ -18,9 +18,7 @@ from .models import HotspotSnapshot, Notification, Profile, Report
 class PredictionTestBase(TestCase):
     def setUp(self):
         cache.clear()
-        self.citizen = User.objects.create_user(
-            "pred_citizen", "pred_citizen@example.com", "Pass12345"
-        )
+        self.citizen = User.objects.create_user("pred_citizen", "pred_citizen@example.com", "Pass12345")
         self.officer = User.objects.create_user(
             "pred_officer", "pred_officer@example.com", "Pass12345", is_staff=True
         )
@@ -35,15 +33,9 @@ class PredictionTestBase(TestCase):
         self.admin = User.objects.create_user(
             "pred_admin", "pred_admin@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin, defaults={"role": "admin", "state": "UP"}
-        )
-        self.boss = User.objects.create_superuser(
-            "pred_boss", "pred_boss@example.com", "Pass12345"
-        )
-        Profile.objects.update_or_create(
-            user=self.boss, defaults={"role": "superadmin", "state": ""}
-        )
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
+        self.boss = User.objects.create_superuser("pred_boss", "pred_boss@example.com", "Pass12345")
+        Profile.objects.update_or_create(user=self.boss, defaults={"role": "superadmin", "state": ""})
 
     def tearDown(self):
         cache.clear()
@@ -211,9 +203,7 @@ class PredictionMathAndEstimateTests(PredictionTestBase):
         candidate = Report(state="UP", category="road", priority="high")
         first = prediction.estimate(candidate)
         self.assertEqual(first["sample_size"], 20)
-        self.assertIsNotNone(
-            cache.get("prediction:v1:group:state_category_priority:UP|road|high")
-        )
+        self.assertIsNotNone(cache.get("prediction:v1:group:state_category_priority:UP|road|high"))
         with patch("reports.prediction._sqlite_group_stats") as query:
             second = prediction.estimate(candidate)
         query.assert_not_called()
@@ -293,9 +283,7 @@ class PredictionMathAndEstimateTests(PredictionTestBase):
 
         cursor = FakeCursor(row=(12.5, 30.24, 20))
         with patch.object(prediction, "connection", FakeConnection(cursor)):
-            stats = prediction._pg_group_stats(
-                ("state", "category", "priority"), ("UP", "road", "high")
-            )
+            stats = prediction._pg_group_stats(("state", "category", "priority"), ("UP", "road", "high"))
         self.assertIn("percentile_cont(0.5)", cursor.sql)
         self.assertIn("percentile_cont(0.8)", cursor.sql)
         self.assertIn("::double precision", cursor.sql)
@@ -404,8 +392,7 @@ class PredictionUiTests(PredictionTestBase):
         cache.clear()
         body = self.client.get(f"/reports/{report.id}/").content.decode()
         self.assertIn(
-            "Similar reports are usually fixed in about 0.4 to 0.7 days "
-            "(based on 20 past reports).",
+            "Similar reports are usually fixed in about 0.4 to 0.7 days (based on 20 past reports).",
             body,
         )
         self.assertIn("This is an estimate, not a promise.", body)
@@ -630,12 +617,8 @@ class SlaRiskNotificationTests(PredictionTestBase):
             user=self.officer, report=assigned, message__contains="75.0%"
         )
         self.assertEqual(officer_notice.count(), 1)
-        self.assertEqual(
-            Notification.objects.filter(user=self.admin, report=unassigned).count(), 1
-        )
-        self.assertFalse(
-            Notification.objects.filter(user=self.officer, report=unassigned).exists()
-        )
+        self.assertEqual(Notification.objects.filter(user=self.admin, report=unassigned).count(), 1)
+        self.assertFalse(Notification.objects.filter(user=self.officer, report=unassigned).exists())
         total_notifications = Notification.objects.count()
         notified_at = assigned.risk_notified_at
 

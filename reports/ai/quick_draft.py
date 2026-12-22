@@ -252,11 +252,7 @@ def _merge_drafts(drafts, transcript, requested_language):
 def _run_gemini_draft(transcript, requested_language, image_bytes=None):
     """Call Gemini once and return ``(draft, photo_match, error_reason)``."""
     has_image = bool(image_bytes)
-    language_line = (
-        f"Write the draft in language code: {requested_language}.\n"
-        if requested_language
-        else ""
-    )
+    language_line = f"Write the draft in language code: {requested_language}.\n" if requested_language else ""
     prompt = QUICK_DRAFT_PROMPT.format(
         language_line=language_line,
         transcript=transcript or "(no transcript provided)",
@@ -275,9 +271,7 @@ def _run_gemini_draft(transcript, requested_language, image_bytes=None):
     except Exception:
         log.warning("Quick draft fallback feature=quick_draft reason=error")
         return None, None, "error"
-    draft = _normalise_model_draft(
-        result, transcript, requested_language, has_image=has_image
-    )
+    draft = _normalise_model_draft(result, transcript, requested_language, has_image=has_image)
     if draft is None:
         log.warning("Quick draft fallback feature=quick_draft reason=bad_draft")
         return None, None, "bad_draft"
@@ -285,9 +279,7 @@ def _run_gemini_draft(transcript, requested_language, image_bytes=None):
     return draft, photo_match, ""
 
 
-def generate_quick_draft(
-    transcript="", image_bytes=None, lang="", image_bytes_list=None
-):
+def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_list=None):
     """Return ``{"draft": dict, "ai_source": str, "message": str, ...}``.
 
     Every supplied photo is sent to Gemini itself and must be judged a public
@@ -316,9 +308,7 @@ def generate_quick_draft(
         }
 
     if not images:
-        draft, _match, _reason = _run_gemini_draft(
-            safe_transcript, requested_language, image_bytes=None
-        )
+        draft, _match, _reason = _run_gemini_draft(safe_transcript, requested_language, image_bytes=None)
         if draft is not None:
             return {
                 "draft": draft,
@@ -346,9 +336,7 @@ def generate_quick_draft(
     drafts = []
     results = []
     for index, image in enumerate(images):
-        draft, verdict, reason = _run_gemini_draft(
-            safe_transcript, requested_language, image_bytes=image
-        )
+        draft, verdict, reason = _run_gemini_draft(safe_transcript, requested_language, image_bytes=image)
         if draft is None:
             return {
                 "draft": _empty_draft(),
@@ -371,9 +359,7 @@ def generate_quick_draft(
                     "Please send another photo."
                 )
             else:
-                message = (
-                    f"Photo {index + 1} is unclear. Please send a clearer photo of the issue."
-                )
+                message = f"Photo {index + 1} is unclear. Please send a clearer photo of the issue."
             return {
                 "draft": _empty_draft(),
                 "ai_source": "gemini",

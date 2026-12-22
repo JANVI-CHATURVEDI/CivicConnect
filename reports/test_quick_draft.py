@@ -151,13 +151,16 @@ class QuickDraftApiTests(TestCase):
         self.assertEqual(body["draft"]["department"], "Roads & Infrastructure Dept.")
         self.assertEqual(body["draft"]["language"], "en")
         self.assertEqual(body["draft"]["confidence"], 1.0)
-        self.assertEqual(body["location"], {
-            "lat": None,
-            "lng": None,
-            "address": "",
-            "state": "",
-            "source": "none",
-        })
+        self.assertEqual(
+            body["location"],
+            {
+                "lat": None,
+                "lng": None,
+                "address": "",
+                "state": "",
+                "source": "none",
+            },
+        )
         self.assertEqual(body["duplicates"], [])
 
         args, kwargs = gemini.call_args
@@ -183,9 +186,7 @@ class QuickDraftApiTests(TestCase):
             confidence=5,
         )
         with patch("reports.ai.quick_draft.call_gemini", return_value=payload):
-            response = self._post(
-                {"transcript": "Deep pothole on the main road near the school gate"}
-            )
+            response = self._post({"transcript": "Deep pothole on the main road near the school gate"})
         self.assertEqual(response.status_code, 200)
         draft = response.json()["draft"]
         self.assertLessEqual(len(draft["title"]), 120)
@@ -200,9 +201,7 @@ class QuickDraftApiTests(TestCase):
     def test_model_unknown_category_is_rejected_and_rules_draft_used(self):
         payload = _model_draft(category="aliens")
         with patch("reports.ai.quick_draft.call_gemini", return_value=payload):
-            response = self._post(
-                {"transcript": "Deep pothole on the main road near the school gate"}
-            )
+            response = self._post({"transcript": "Deep pothole on the main road near the school gate"})
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["ai_source"], "rules")
@@ -213,11 +212,7 @@ class QuickDraftApiTests(TestCase):
 
     def test_rules_fallback_builds_draft_from_transcript_without_ai(self):
         response = self._post(
-            {
-                "transcript": (
-                    "Deep pothole and open manhole on the main road near the school gate."
-                )
-            }
+            {"transcript": ("Deep pothole and open manhole on the main road near the school gate.")}
         )
         self.assertEqual(response.status_code, 200)
         body = response.json()
@@ -249,8 +244,7 @@ class QuickDraftApiTests(TestCase):
         self.assertEqual(body["ai_source"], "unavailable")
         self.assertEqual(
             body["message"],
-            "AI could not check the photo right now. Your draft and photo were kept. "
-            "Please try again.",
+            "AI could not check the photo right now. Your draft and photo were kept. Please try again.",
         )
         self.assertEqual(body["image_check"], "error")
         self.assertTrue(body["retry"])
@@ -380,9 +374,7 @@ class QuickDraftApiTests(TestCase):
             "reports.ai.quick_draft.call_gemini",
             side_effect=RuntimeError("provider exploded"),
         ):
-            response = self._post(
-                {"transcript": "Deep pothole on the main road near the school gate"}
-            )
+            response = self._post({"transcript": "Deep pothole on the main road near the school gate"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["ai_source"], "rules")
 
@@ -391,9 +383,7 @@ class QuickDraftApiTests(TestCase):
             "reports.ai.quick_draft.call_gemini",
             side_effect=AIUnavailable("timeout"),
         ):
-            response = self._post(
-                {"transcript": "Deep pothole on the main road near the school gate"}
-            )
+            response = self._post({"transcript": "Deep pothole on the main road near the school gate"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["ai_source"], "rules")
 
@@ -573,7 +563,7 @@ class QuickDraftApiTests(TestCase):
         self.assertIn("never uploaded as audio", body)
         self.assertNotIn('name="quick_draft_photo"', body)
         self.assertNotIn('name="quick_draft_transcript"', body)
-        select = body[body.index('id="quickDraftLanguage"'):]
+        select = body[body.index('id="quickDraftLanguage"') :]
         select = select[: select.index("</select>")]
         self.assertEqual(
             re.findall(r'<option value="([^"]+)"', select),
@@ -643,10 +633,7 @@ class WebPhotoCheckTests(TestCase):
             image_check="mismatch",
             failed_index=0,
             photo_results=["mismatch"],
-            message=(
-                "Photo 1 does not show a public infrastructure problem. "
-                "Please send another photo."
-            ),
+            message=("Photo 1 does not show a public infrastructure problem. Please send another photo."),
         )
         with patch("reports.ai.quick_draft.generate_quick_draft", return_value=rejected):
             response = self._post_report()
@@ -667,8 +654,7 @@ class WebPhotoCheckTests(TestCase):
                     failed_index=1,
                     photo_results=["match", "mismatch"],
                     message=(
-                        "Photo 2 does not show a public infrastructure problem. "
-                        "Please send another photo."
+                        "Photo 2 does not show a public infrastructure problem. Please send another photo."
                     ),
                 ),
             ],
@@ -687,8 +673,7 @@ class WebPhotoCheckTests(TestCase):
             failed_index=0,
             photo_results=[],
             message=(
-                "AI could not check the photo right now. Your draft and photo were "
-                "kept. Please try again."
+                "AI could not check the photo right now. Your draft and photo were kept. Please try again."
             ),
         )
         with patch("reports.ai.quick_draft.generate_quick_draft", return_value=failure):

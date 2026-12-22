@@ -136,7 +136,7 @@ INTERPRET_PROMPT = (
     "Return JSON only with keys supported, metric, group_by, filters, compare. "
     "filters must contain state (a state code or null), category (a category code or null), "
     "and period. compare is null or a second filters object with the same shape. "
-    "If the question cannot be mapped to these options, return {{\"supported\": false}}.\n"
+    'If the question cannot be mapped to these options, return {{"supported": false}}.\n'
     "<question_data>\n{question}\n</question_data>\n"
 )
 
@@ -160,9 +160,7 @@ def call_gemini(prompt, **kwargs):
 def _clean_ai_text(value, limit, delimiter=None):
     text = scrub_text(str(value or ""))
     if delimiter:
-        text = re.sub(
-            rf"</?\s*{re.escape(delimiter)}\s*>", "", text, flags=re.IGNORECASE
-        )
+        text = re.sub(rf"</?\s*{re.escape(delimiter)}\s*>", "", text, flags=re.IGNORECASE)
     return " ".join(text.split())[:limit]
 
 
@@ -433,18 +431,10 @@ def _group_querysets(qs, group_by):
         ]
     if group_by == "state":
         present = set(qs.exclude(state="").values_list("state", flat=True).distinct())
-        return [
-            (code, label, qs.filter(state=code))
-            for code, label in STATES
-            if code in present
-        ]
+        return [(code, label, qs.filter(state=code)) for code, label in STATES if code in present]
     if group_by == "status":
         present = set(qs.values_list("status", flat=True).distinct())
-        return [
-            (code, label, qs.filter(status=code))
-            for code, label in Report.STATUS
-            if code in present
-        ]
+        return [(code, label, qs.filter(status=code)) for code, label in Report.STATUS if code in present]
     if group_by == "month":
         rows = (
             qs.annotate(_year=ExtractYear("created_at"), _month=ExtractMonth("created_at"))
@@ -642,9 +632,7 @@ def template_answer(data, metric=None):
             f"across {data.get('sample_size')} public reports (as of {data.get('as_of')})."
         )
     else:
-        sample_text = (
-            f" (sample {best_sample} reports)" if best_sample is not None else ""
-        )
+        sample_text = f" (sample {best_sample} reports)" if best_sample is not None else ""
         answer = (
             f"Based on public aggregate data, {best_label} has the highest {phrase} "
             f"at {value_text}{sample_text} (as of {data.get('as_of')})."
@@ -674,9 +662,7 @@ def explain_result(data, metric=None):
         )
         if key in data and data[key] not in (None, [], "")
     }
-    prompt = EXPLANATION_PROMPT.format(
-        data=json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    )
+    prompt = EXPLANATION_PROMPT.format(data=json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     try:
         raw = call_gemini(prompt, schema=EXPLANATION_SCHEMA, feature="analyst")
         validate_schema(raw, EXPLANATION_SCHEMA)
@@ -734,11 +720,7 @@ def answer_question(question):
         answer, source = result["message"], "rules"
     else:
         answer, source = explain_result(result, metric)
-    chart_type = (
-        "line"
-        if intent["group_by"] == "month" and not intent.get("compare")
-        else "bar"
-    )
+    chart_type = "line" if intent["group_by"] == "month" and not intent.get("compare") else "bar"
     chart = {
         "type": chart_type,
         "labels": result["labels"],

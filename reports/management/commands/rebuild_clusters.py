@@ -36,7 +36,5 @@ class Command(BaseCommand):
             created += len(suggestions)
             processed += 1
         self.stdout.write(
-            self.style.SUCCESS(
-                f"Processed {processed} report(s); created {created} suggestion(s)."
-            )
+            self.style.SUCCESS(f"Processed {processed} report(s); created {created} suggestion(s).")
         )

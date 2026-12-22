@@ -104,9 +104,7 @@ urlpatterns = [
     ),
     path(
         "password-reset/complete/",
-        av.PasswordResetCompleteView.as_view(
-            template_name="registration/password_reset_complete.html"
-        ),
+        av.PasswordResetCompleteView.as_view(template_name="registration/password_reset_complete.html"),
         name="password_reset_complete",
     ),
     path("robots.txt", robots, name="robots"),

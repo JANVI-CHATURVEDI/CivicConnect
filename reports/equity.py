@@ -143,10 +143,7 @@ def expected_hours(tables, state, category, priority):
         "state_category_priority",
         (str(state or ""), str(category or ""), str(priority or "")),
     )
-    if (
-        specific.get("sample_size", 0) >= prediction.MIN_GROUP_SAMPLE
-        and (specific.get("p50_hours") or 0) > 0
-    ):
+    if specific.get("sample_size", 0) >= prediction.MIN_GROUP_SAMPLE and (specific.get("p50_hours") or 0) > 0:
         return float(specific["p50_hours"])
     fallback = _session_stats(
         tables,
@@ -284,9 +281,7 @@ def store_snapshots(rows, now=None):
     with transaction.atomic():
         if delete_ids:
             EquitySnapshot.objects.filter(pk__in=delete_ids).delete()
-        objects = [
-            EquitySnapshot(computed_at=now, **row) for row in rows
-        ]
+        objects = [EquitySnapshot(computed_at=now, **row) for row in rows]
         if objects:
             EquitySnapshot.objects.bulk_create(objects)
     return len(rows)
@@ -294,16 +289,10 @@ def store_snapshots(rows, now=None):
 
 def latest_snapshots():
     """Rows from the most recent computed batch."""
-    latest = (
-        EquitySnapshot.objects.order_by("-computed_at")
-        .values_list("computed_at", flat=True)
-        .first()
-    )
+    latest = EquitySnapshot.objects.order_by("-computed_at").values_list("computed_at", flat=True).first()
     if latest is None:
         return []
-    return list(
-        EquitySnapshot.objects.filter(computed_at=latest).order_by("scope", "key")
-    )
+    return list(EquitySnapshot.objects.filter(computed_at=latest).order_by("scope", "key"))
 
 
 def _label_counts(rows):
@@ -326,12 +315,8 @@ def summary_payload(snapshots=None):
             "key": snapshot.key,
             "reports": snapshot.n_reports,
             "ratio": round(snapshot.ratio, 2),
-            "ci_low": round(snapshot.ci_low, 2)
-            if snapshot.ci_low is not None
-            else None,
-            "ci_high": round(snapshot.ci_high, 2)
-            if snapshot.ci_high is not None
-            else None,
+            "ci_low": round(snapshot.ci_low, 2) if snapshot.ci_low is not None else None,
+            "ci_high": round(snapshot.ci_high, 2) if snapshot.ci_high is not None else None,
             "label": snapshot.label,
         }
         if snapshot.scope == "state":
@@ -408,9 +393,7 @@ def explain_summary(snapshots=None, payload=None):
         return template_summary(payload), "template"
     if not payload["states_evaluated"] and not payload["cells_evaluated"]:
         return template_summary(payload), "template"
-    data = scrub_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    )
+    data = scrub_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
     prompt = SUMMARY_PROMPT.format(data=data)
     try:
         raw = call_gemini(

@@ -17,12 +17,8 @@ class AiUtilsTests(TestCase):
         self.assertIsNone(gemini_client.gemini_analyze("Pothole", "Big pothole"))
 
     def test_rule_engine_priority_scoring(self):
-        urgency, hits, _sensitive = rule_engine.text_urgency(
-            "Fire near electric pole", "urgent danger fire"
-        )
-        _score, label, reasons = rule_engine.priority_score(
-            severity=75, urgency=urgency, category="light"
-        )
+        urgency, hits, _sensitive = rule_engine.text_urgency("Fire near electric pole", "urgent danger fire")
+        _score, label, reasons = rule_engine.priority_score(severity=75, urgency=urgency, category="light")
         self.assertIn(label, ("high", "critical"))
         self.assertTrue(hits)
         self.assertTrue(reasons)
@@ -605,6 +601,7 @@ class ReportSummaryTests(TestCase):
         self.client.login(username="sum_owner", password="Pass12345")
         self.assertEqual(self.client.get("/reports/999999/summary/").status_code, 404)
 
+
 @override_settings(GEMINI_API_KEY="")
 class LifecycleAndAssignmentTests(TestCase):
     def setUp(self):
@@ -862,6 +859,7 @@ class UploadHardeningTests(TestCase):
         upload = SimpleUploadedFile("big.jpg", b"x" * (MAX_UPLOAD_BYTES + 1), content_type="image/jpeg")
         _, _, error = validate_and_clean_image(upload)
         self.assertIn("too large", error.lower())
+
     def test_non_image_rejected(self):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
@@ -884,10 +882,7 @@ class ApiLifecycleTests(TestCase):
         self.client.login(username="api_user", password="Pass12345")
         resp = self.client.post(
             "/api/reports/",
-            data=(
-                '{"title":"Broken pipe","description":"Water is leaking",'
-                '"category":"water","state":"UP"}'
-            ),
+            data=('{"title":"Broken pipe","description":"Water is leaking","category":"water","state":"UP"}'),
             content_type="application/json",
         )
         self.assertEqual(resp.status_code, 400)
@@ -1033,6 +1028,7 @@ class PageRenderingTests(TestCase):
         self.client.login(username="page_boss", password="Pass12345")
         for url in ("/console/", "/manage-admins/", "/analytics/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
 
 @override_settings(GEMINI_API_KEY="")
 class DuplicatePrivacyAndFlagMergeTests(TestCase):
@@ -1531,7 +1527,9 @@ class DatabaseSslPolicyTests(TestCase):
         from civicconnect.settings import database_ssl_required
 
         self.assertTrue(database_ssl_required("postgres://u:p@db:5432/civicconnect?sslmode=require"))
-        self.assertFalse(database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect?sslmode=disable"))
+        self.assertFalse(
+            database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect?sslmode=disable")
+        )
         self.assertTrue(database_ssl_required("postgres://u:p@db:5432/civicconnect", explicit="True"))
         self.assertFalse(
             database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect", explicit="False")

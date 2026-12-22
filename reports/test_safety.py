@@ -105,9 +105,7 @@ class SafetyDetectionTests(SimpleTestCase):
     def test_keyword_data_file_can_be_extended(self):
         path = ""
         try:
-            with tempfile.NamedTemporaryFile(
-                "w", suffix=".json", delete=False, encoding="utf-8"
-            ) as handle:
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as handle:
                 json.dump(
                     {
                         "hazards": {"gas_leak": ["custom danger phrase"]},
@@ -118,9 +116,7 @@ class SafetyDetectionTests(SimpleTestCase):
                 path = handle.name
             safety._load_keyword_file.cache_clear()
             with self.settings(SAFETY_KEYWORDS_FILE=path):
-                self.assertEqual(
-                    safety.detect_safety("custom danger phrase", []), "gas_leak"
-                )
+                self.assertEqual(safety.detect_safety("custom danger phrase", []), "gas_leak")
         finally:
             safety._load_keyword_file.cache_clear()
             if path and os.path.exists(path):
@@ -146,30 +142,20 @@ class SafetyActionTests(TestCase):
     def setUp(self):
         cache.clear()
         mail.outbox = []
-        self.citizen = User.objects.create_user(
-            "safety_citizen", "safety_citizen@example.com", "Pass12345"
-        )
+        self.citizen = User.objects.create_user("safety_citizen", "safety_citizen@example.com", "Pass12345")
         self.admin_up = self._staff("safety_admin_up", "admin", "UP", "")
         self.admin_mh = self._staff("safety_admin_mh", "admin", "MH", "")
         self.officer_up = self._staff("safety_officer_up", "officer", "UP", ROADS)
-        self.officer_up_water = self._staff(
-            "safety_officer_water", "officer", "UP", WATER
-        )
+        self.officer_up_water = self._staff("safety_officer_water", "officer", "UP", WATER)
         self.officer_mh = self._staff("safety_officer_mh", "officer", "MH", ROADS)
-        self.boss = User.objects.create_superuser(
-            "safety_boss", "safety_boss@example.com", "Pass12345"
-        )
-        Profile.objects.update_or_create(
-            user=self.boss, defaults={"role": "superadmin", "state": ""}
-        )
+        self.boss = User.objects.create_superuser("safety_boss", "safety_boss@example.com", "Pass12345")
+        Profile.objects.update_or_create(user=self.boss, defaults={"role": "superadmin", "state": ""})
 
     def tearDown(self):
         cache.clear()
 
     def _staff(self, username, role, state, department):
-        user = User.objects.create_user(
-            username, f"{username}@example.com", "Pass12345", is_staff=True
-        )
+        user = User.objects.create_user(username, f"{username}@example.com", "Pass12345", is_staff=True)
         Profile.objects.update_or_create(
             user=user,
             defaults={"role": role, "state": state, "department": department},
@@ -223,11 +209,7 @@ class SafetyActionTests(TestCase):
         return Report.objects.get(pk=report.pk)
 
     def _notified_usernames(self, report):
-        return set(
-            Notification.objects.filter(report=report).values_list(
-                "user__username", flat=True
-            )
-        )
+        return set(Notification.objects.filter(report=report).values_list("user__username", flat=True))
 
     def test_detection_raises_priority_short_sla_and_notifies_right_people(self):
         report = self._make_report(
@@ -242,9 +224,7 @@ class SafetyActionTests(TestCase):
             4,
             delta=0.1,
         )
-        self.assertEqual(
-            self._notified_usernames(report), {"safety_officer_up", "safety_admin_up"}
-        )
+        self.assertEqual(self._notified_usernames(report), {"safety_officer_up", "safety_admin_up"})
         self.assertNotIn("safety_officer_mh", self._notified_usernames(report))
         self.assertNotIn("safety_officer_water", self._notified_usernames(report))
         self.assertNotIn("safety_boss", self._notified_usernames(report))
@@ -291,9 +271,7 @@ class SafetyActionTests(TestCase):
 
     def test_feature_flag_off_leaves_report_unchanged(self):
         with self.settings(AI_FEATURES={"SAFETY_LANE": False}):
-            report = self._make_report(
-                "nanga taar road par gira hai", "Live wire on the road."
-            )
+            report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.assertFalse(report.safety_critical)
         self.assertEqual(report.priority, "low")
         self.assertEqual(Notification.objects.filter(report=report).count(), 0)
@@ -323,14 +301,10 @@ class SafetyActionTests(TestCase):
         self.assertTrue(report.safety_critical)
         self.assertEqual(report.safety_type, "exposed_wire")
         self.assertEqual(report.priority, "critical")
-        self.assertEqual(
-            self._notified_usernames(report), {"safety_officer_up", "safety_admin_up"}
-        )
+        self.assertEqual(self._notified_usernames(report), {"safety_officer_up", "safety_admin_up"})
 
     def test_edit_never_lets_ai_lower_rules_based_critical_flag(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.client.force_login(self.citizen)
         response = self.client.post(
             f"/reports/{report.id}/edit/",
@@ -363,9 +337,7 @@ class SafetyActionTests(TestCase):
         admin_profile.save(update_fields=["phone", "sms_opt_in"])
 
         with patch("reports.notifications.sms_service.send_sms") as sms_mock:
-            report = self._make_report(
-                "nanga taar road par gira hai", "Live wire on the road."
-            )
+            report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         sms_mock.assert_called_once()
         self.assertEqual(sms_mock.call_args.args[0], "+919999999999")
         text = sms_mock.call_args.args[1]
@@ -381,9 +353,7 @@ class SafetyActionTests(TestCase):
                 TELEGRAM_BOT_TOKEN="test-token",
             ),
         ):
-            report = self._make_report(
-                "nanga taar road par gira hai", "Live wire on the road."
-            )
+            report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         post_mock.assert_called_once()
         payload = post_mock.call_args.kwargs["json"]
         self.assertEqual(payload["chat_id"], "-100123")
@@ -392,9 +362,7 @@ class SafetyActionTests(TestCase):
         self.assertNotIn("nanga", payload["text"].lower())
 
     def test_acknowledgement_sets_staff_and_only_once(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.client.force_login(self.officer_up)
         response = self.client.post(f"/reports/{report.id}/safety-ack/")
         self.assertEqual(response.status_code, 302)
@@ -411,9 +379,7 @@ class SafetyActionTests(TestCase):
         self.assertEqual(report.safety_ack_at, first_ack)
 
     def test_acknowledgement_is_permission_checked(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         for user in (self.citizen, self.officer_mh, self.officer_up_water):
             self.client.force_login(user)
             response = self.client.post(f"/reports/{report.id}/safety-ack/")
@@ -423,9 +389,7 @@ class SafetyActionTests(TestCase):
         self.assertIsNone(report.safety_ack_by)
 
     def test_acknowledgement_endpoint_hidden_when_flag_off(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.client.force_login(self.officer_up)
         with self.settings(AI_FEATURES={"SAFETY_LANE": False}):
             response = self.client.post(f"/reports/{report.id}/safety-ack/")
@@ -434,17 +398,13 @@ class SafetyActionTests(TestCase):
         self.assertIsNone(report.safety_ack_at)
 
     def test_downgrade_requires_reason_and_is_audited(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.client.force_login(self.officer_up)
         response = self.client.post(f"/reports/{report.id}/safety-downgrade/", {})
         self.assertEqual(response.status_code, 302)
         report.refresh_from_db()
         self.assertTrue(report.safety_critical)
-        self.assertFalse(
-            StatusEvent.objects.filter(note__icontains="downgraded").exists()
-        )
+        self.assertFalse(StatusEvent.objects.filter(note__icontains="downgraded").exists())
 
         response = self.client.post(
             f"/reports/{report.id}/safety-downgrade/",
@@ -459,21 +419,15 @@ class SafetyActionTests(TestCase):
         self.assertIn("kitchen", event.note)
 
     def test_downgrade_is_permission_checked(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.client.force_login(self.officer_mh)
-        response = self.client.post(
-            f"/reports/{report.id}/safety-downgrade/", {"reason": "Out of scope"}
-        )
+        response = self.client.post(f"/reports/{report.id}/safety-downgrade/", {"reason": "Out of scope"})
         self.assertEqual(response.status_code, 403)
         report.refresh_from_db()
         self.assertTrue(report.safety_critical)
 
     def test_dashboard_banner_badges_and_safety_filter(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         benign = self._make_report("Pothole on road", "Small pothole near the kerb.")
 
         self.client.force_login(self.admin_up)
@@ -492,9 +446,7 @@ class SafetyActionTests(TestCase):
         self.assertNotIn(report.title, body)
 
     def test_citizen_sees_fixed_safety_message_but_staff_do_not(self):
-        report = self._make_report(
-            "nanga taar road par gira hai", "Live wire on the road."
-        )
+        report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         message = "Please stay away from the danger. In an emergency call 112."
         self.client.force_login(self.citizen)
         body = self.client.get(f"/reports/{report.id}/").content.decode()
@@ -507,9 +459,7 @@ class SafetyActionTests(TestCase):
     def test_escalation_fires_once_at_each_stage(self):
         base = timezone.now()
         with patch("django.utils.timezone.now", return_value=base):
-            report = self._make_report(
-                "nanga taar road par gira hai", "Live wire on the road."
-            )
+            report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         Notification.objects.all().delete()
 
         def run_at(minutes):
@@ -527,48 +477,30 @@ class SafetyActionTests(TestCase):
         run_at(30)
         self.assertIsNotNone(report.safety_escalated_at)
         self.assertEqual(
-            set(
-                Notification.objects.filter(report=report).values_list(
-                    "user__username", flat=True
-                )
-            ),
+            set(Notification.objects.filter(report=report).values_list("user__username", flat=True)),
             {"safety_admin_up", "safety_boss"},
         )
 
         run_at(35)
-        self.assertEqual(
-            Notification.objects.filter(report=report, user=self.admin_up).count(), 1
-        )
-        self.assertEqual(
-            Notification.objects.filter(report=report, user=self.boss).count(), 1
-        )
+        self.assertEqual(Notification.objects.filter(report=report, user=self.admin_up).count(), 1)
+        self.assertEqual(Notification.objects.filter(report=report, user=self.boss).count(), 1)
 
         run_at(60)
         self.assertIsNotNone(report.safety_escalated_again_at)
-        self.assertEqual(
-            Notification.objects.filter(report=report, user=self.admin_up).count(), 1
-        )
-        self.assertEqual(
-            Notification.objects.filter(report=report, user=self.boss).count(), 2
-        )
+        self.assertEqual(Notification.objects.filter(report=report, user=self.admin_up).count(), 1)
+        self.assertEqual(Notification.objects.filter(report=report, user=self.boss).count(), 2)
 
         run_at(65)
-        self.assertEqual(
-            Notification.objects.filter(report=report, user=self.boss).count(), 2
-        )
+        self.assertEqual(Notification.objects.filter(report=report, user=self.boss).count(), 2)
 
     def test_escalation_skips_acknowledged_reports(self):
         base = timezone.now()
         with patch("django.utils.timezone.now", return_value=base):
-            report = self._make_report(
-                "nanga taar road par gira hai", "Live wire on the road."
-            )
+            report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.client.force_login(self.officer_up)
         self.client.post(f"/reports/{report.id}/safety-ack/")
         Notification.objects.all().delete()
-        with patch(
-            "django.utils.timezone.now", return_value=base + timedelta(minutes=61)
-        ):
+        with patch("django.utils.timezone.now", return_value=base + timedelta(minutes=61)):
             call_command("escalate_safety", stdout=StringIO())
         report.refresh_from_db()
         self.assertIsNone(report.safety_escalated_at)
@@ -584,9 +516,7 @@ class SafetyActionTests(TestCase):
     def test_seeded_safety_report_banners_right_staff_and_escalates(self):
         base = timezone.now()
         with patch("django.utils.timezone.now", return_value=base):
-            call_command(
-                "seed_demo_data", count=6, offline=True, stdout=StringIO()
-            )
+            call_command("seed_demo_data", count=6, offline=True, stdout=StringIO())
         report = Report.objects.get(
             title="nanga taar road par gira hai", citizen__username__startswith="demo_"
         )
@@ -603,17 +533,11 @@ class SafetyActionTests(TestCase):
         body = self.client.get("/dashboard/").content.decode()
         self.assertNotIn("safety-critical report", body)
 
-        with patch(
-            "django.utils.timezone.now", return_value=base + timedelta(minutes=31)
-        ):
+        with patch("django.utils.timezone.now", return_value=base + timedelta(minutes=31)):
             call_command("escalate_safety", stdout=StringIO())
         report.refresh_from_db()
         self.assertIsNotNone(report.safety_escalated_at)
-        notified = set(
-            Notification.objects.filter(report=report).values_list(
-                "user__username", flat=True
-            )
-        )
+        notified = set(Notification.objects.filter(report=report).values_list("user__username", flat=True))
         self.assertIn("demo_admin_up", notified)
         self.assertIn("demo_superadmin", notified)
         self.assertNotIn("demo_admin_mh", notified)
@@ -651,12 +575,8 @@ class SafetyPublicMetricTests(TestCase):
         return report
 
     def test_civic_pulse_counts_only_safety_reports_resolved_within_sla(self):
-        self._resolved_report(
-            "Inside safety SLA", created_hours=2, resolved_hours=1, sla_hours=-1
-        )
-        self._resolved_report(
-            "Outside safety SLA", created_hours=10, resolved_hours=1, sla_hours=5
-        )
+        self._resolved_report("Inside safety SLA", created_hours=2, resolved_hours=1, sla_hours=-1)
+        self._resolved_report("Outside safety SLA", created_hours=10, resolved_hours=1, sla_hours=5)
         summary = public.summary_metrics(public.public_reports())
         self.assertEqual(summary["safety_resolved_within_sla"], 1)
 

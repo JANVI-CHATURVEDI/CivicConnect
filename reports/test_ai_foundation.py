@@ -33,9 +33,7 @@ def _response(payload):
     response = MagicMock()
     response.status_code = 200
     response.raise_for_status = lambda: None
-    response.json.return_value = {
-        "candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]
-    }
+    response.json.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]}
     return response
 
 
@@ -85,9 +83,7 @@ class GatewayTests(TestCase):
         response = MagicMock()
         response.status_code = 200
         response.raise_for_status = lambda: None
-        response.json.return_value = {
-            "candidates": [{"content": {"parts": [{"text": "not json"}]}}]
-        }
+        response.json.return_value = {"candidates": [{"content": {"parts": [{"text": "not json"}]}}]}
         mock_post.return_value = response
         with self.assertRaises(AIUnavailable) as caught:
             call_gemini("hello", schema=SCHEMA, feature="foundation")
@@ -265,16 +261,10 @@ class AIJobEndpointTests(TestCase):
         self.owner = User.objects.create_user("job_owner", "jo@e.com", "Pass12345")
         self.other = User.objects.create_user("job_other", "jx@e.com", "Pass12345")
         self.admin_up = User.objects.create_user("job_admin_up", "jau@e.com", "Pass12345")
-        Profile.objects.update_or_create(
-            user=self.admin_up, defaults={"role": "admin", "state": "UP"}
-        )
+        Profile.objects.update_or_create(user=self.admin_up, defaults={"role": "admin", "state": "UP"})
         self.admin_mh = User.objects.create_user("job_admin_mh", "jam@e.com", "Pass12345")
-        Profile.objects.update_or_create(
-            user=self.admin_mh, defaults={"role": "admin", "state": "MH"}
-        )
-        self.superadmin = User.objects.create_user(
-            "job_super", "js@e.com", "Pass12345", is_superuser=True
-        )
+        Profile.objects.update_or_create(user=self.admin_mh, defaults={"role": "admin", "state": "MH"})
+        self.superadmin = User.objects.create_user("job_super", "js@e.com", "Pass12345", is_superuser=True)
         self.report = Report.objects.create(
             citizen=self.owner,
             title="Job endpoint pothole",

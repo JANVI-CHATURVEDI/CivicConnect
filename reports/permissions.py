@@ -109,9 +109,7 @@ def staff_scope(profile):
                 | Q(assigned_to__profile__user=profile.user)
             )
         else:
-            qs = qs.filter(
-                Q(state=profile.state) | Q(assigned_to__profile__user=profile.user)
-            )
+            qs = qs.filter(Q(state=profile.state) | Q(assigned_to__profile__user=profile.user))
     return qs
 
 

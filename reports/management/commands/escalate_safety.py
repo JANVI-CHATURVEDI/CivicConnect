@@ -44,9 +44,8 @@ class Command(BaseCommand):
         now = timezone.now()
         first_cutoff = now - timedelta(minutes=ack_minutes)
         second_cutoff = now - timedelta(minutes=2 * ack_minutes)
-        base = (
-            Report.objects.filter(safety_critical=True, safety_ack_at__isnull=True)
-            .exclude(status__in=("resolved", "confirmed"))
+        base = Report.objects.filter(safety_critical=True, safety_ack_at__isnull=True).exclude(
+            status__in=("resolved", "confirmed")
         )
 
         first_count = 0
@@ -72,11 +71,7 @@ class Command(BaseCommand):
         ).only("pk"):
             with transaction.atomic():
                 locked = Report.objects.select_for_update().get(pk=report.pk)
-                if (
-                    locked.safety_ack_at
-                    or locked.safety_escalated_again_at
-                    or not locked.safety_escalated_at
-                ):
+                if locked.safety_ack_at or locked.safety_escalated_again_at or not locked.safety_escalated_at:
                     continue
                 locked.safety_escalated_again_at = now
                 locked.save(update_fields=["safety_escalated_again_at", "updated_at"])

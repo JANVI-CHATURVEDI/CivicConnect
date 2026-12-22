@@ -228,13 +228,9 @@ class EscalateStaleReportsCommandTests(TestCase):
     def setUp(self):
         self.citizen = User.objects.create_user("stale_cit", "sc@e.com", "Pass12345")
         self.admin = User.objects.create_user("stale_admin", "sa@e.com", "Pass12345")
-        Profile.objects.update_or_create(
-            user=self.admin, defaults={"role": "admin", "state": "UP"}
-        )
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
         self.superadmin = User.objects.create_user("stale_super", "ss@e.com", "Pass12345")
-        Profile.objects.update_or_create(
-            user=self.superadmin, defaults={"role": "superadmin"}
-        )
+        Profile.objects.update_or_create(user=self.superadmin, defaults={"role": "superadmin"})
 
     def _stale_report(self):
         report = Report.objects.create(

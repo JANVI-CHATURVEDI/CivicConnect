@@ -88,15 +88,13 @@ def summary_metrics(qs):
         .filter(_latest_verdict="verified")
         .count()
     )
-    safety_resolved_within_sla = (
-        qs.filter(
-            safety_critical=True,
-            status__in=("resolved", "confirmed"),
-            resolved_at__isnull=False,
-            sla_due__isnull=False,
-            resolved_at__lte=F("sla_due"),
-        ).count()
-    )
+    safety_resolved_within_sla = qs.filter(
+        safety_critical=True,
+        status__in=("resolved", "confirmed"),
+        resolved_at__isnull=False,
+        sla_due__isnull=False,
+        resolved_at__lte=F("sla_due"),
+    ).count()
     return {
         "total": total,
         "resolved": resolved,
@@ -278,9 +276,7 @@ def public_report_preview(report):
     it is ready. Originals and old thumbnails are never returned.
     """
     image_url = (
-        report.public_image.url
-        if report.public_image and report.public_image_status == "ready"
-        else ""
+        report.public_image.url if report.public_image and report.public_image_status == "ready" else ""
     )
     return {
         "id": report.id,
@@ -330,9 +326,7 @@ def public_dashboard_payload(state="", category="", status="", period="90d"):
         return cached
     qs = apply_public_filters(public_reports(), state, category, status, period)
     summary = summary_metrics(qs)
-    summary["grouped_issues"] = grouped_issue_count(
-        state=state, category=category, period=period
-    )
+    summary["grouped_issues"] = grouped_issue_count(state=state, category=category, period=period)
     payload = {
         "summary": summary,
         "trend": trend_series(qs, period),

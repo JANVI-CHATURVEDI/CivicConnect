@@ -26,9 +26,7 @@ def _pattern_image(width=640, height=480, with_exif=False):
     pixels = image.load()
     for y in range(height):
         for x in range(width):
-            in_detail = (
-                width * 0.2 <= x <= width * 0.6 and height * 0.2 <= y <= height * 0.6
-            )
+            in_detail = width * 0.2 <= x <= width * 0.6 and height * 0.2 <= y <= height * 0.6
             if in_detail:
                 pixels[x, y] = (
                     ((x // 3) * 53 + (y // 2) * 29) % 256,
@@ -73,18 +71,10 @@ class PublicPhotoBlurTests(TestCase):
 
         self.owner = User.objects.create_user("blur_owner", "bo@e.com", "Pass12345")
         self.other = User.objects.create_user("blur_other", "bx@e.com", "Pass12345")
-        self.admin_up = User.objects.create_user(
-            "blur_admin_up", "bau@e.com", "Pass12345", is_staff=True
-        )
-        Profile.objects.update_or_create(
-            user=self.admin_up, defaults={"role": "admin", "state": "UP"}
-        )
-        self.admin_mh = User.objects.create_user(
-            "blur_admin_mh", "bam@e.com", "Pass12345", is_staff=True
-        )
-        Profile.objects.update_or_create(
-            user=self.admin_mh, defaults={"role": "admin", "state": "MH"}
-        )
+        self.admin_up = User.objects.create_user("blur_admin_up", "bau@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin_up, defaults={"role": "admin", "state": "UP"})
+        self.admin_mh = User.objects.create_user("blur_admin_mh", "bam@e.com", "Pass12345", is_staff=True)
+        Profile.objects.update_or_create(user=self.admin_mh, defaults={"role": "admin", "state": "MH"})
         self.report = self._make_report()
 
     def tearDown(self):
@@ -151,9 +141,7 @@ class PublicPhotoBlurTests(TestCase):
         self.assertLessEqual(max(public.size), privacy_blur.MAX_PUBLIC_SIDE)
         self.assertEqual(public.size, (800, 500))
         original = Image.open(io.BytesIO(original_bytes)).convert("RGB").resize((800, 500))
-        self.assertGreater(
-            _mean_diff(original, public.convert("RGB"), (200, 150, 500, 350)), 5
-        )
+        self.assertGreater(_mean_diff(original, public.convert("RGB"), (200, 150, 500, 350)), 5)
 
     def test_person_box_only_blurs_upper_head(self):
         original_bytes = self._attach_image(self.report)
@@ -183,9 +171,7 @@ class PublicPhotoBlurTests(TestCase):
 
     def test_gemini_failure_marks_withheld(self):
         self._attach_image(self.report)
-        with patch(
-            "reports.privacy_blur.call_gemini", side_effect=AIUnavailable("timeout")
-        ):
+        with patch("reports.privacy_blur.call_gemini", side_effect=AIUnavailable("timeout")):
             privacy_blur.build_public_image(self.report)
         self.report.refresh_from_db()
         self.assertEqual(self.report.public_image_status, "withheld")
@@ -261,9 +247,7 @@ class PublicPhotoBlurTests(TestCase):
             public_image_status="ready",
             blur_count=4,
         )
-        new_upload = SimpleUploadedFile(
-            "new.jpg", _pattern_image(320, 240), content_type="image/jpeg"
-        )
+        new_upload = SimpleUploadedFile("new.jpg", _pattern_image(320, 240), content_type="image/jpeg")
         matched = {
             "draft": {
                 "title": "Pothole on the road",
@@ -281,9 +265,7 @@ class PublicPhotoBlurTests(TestCase):
             "message": "",
         }
         self.client.force_login(self.owner)
-        with patch(
-            "reports.ai.quick_draft.generate_quick_draft", return_value=matched
-        ):
+        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=matched):
             response = self.client.post(
                 f"/reports/{self.report.id}/edit/",
                 {
@@ -317,7 +299,6 @@ class PublicPhotoBlurTests(TestCase):
         ready = Report.objects.filter(public_image_status="ready").count()
         self.assertEqual(ready, 1)
 
-
     def _build_public(self, report):
         with (
             patch("reports.privacy_blur.call_gemini", return_value=_single_face_box()),
@@ -328,9 +309,7 @@ class PublicPhotoBlurTests(TestCase):
 
     def test_upload_and_replace_run_public_blur(self):
         self.client.force_login(self.owner)
-        upload = SimpleUploadedFile(
-            "new.jpg", _pattern_image(320, 240), content_type="image/jpeg"
-        )
+        upload = SimpleUploadedFile("new.jpg", _pattern_image(320, 240), content_type="image/jpeg")
         matched = {
             "draft": {
                 "title": "Uploaded blur test report",
@@ -413,9 +392,7 @@ class PublicPhotoBlurTests(TestCase):
         statuses = {first.pk: "ready", second.pk: "pending", third.pk: "withheld"}
 
         def fake_build(report_id):
-            Report.objects.filter(pk=report_id).update(
-                public_image_status=statuses[report_id]
-            )
+            Report.objects.filter(pk=report_id).update(public_image_status=statuses[report_id])
             return report_id
 
         out = StringIO()
@@ -449,9 +426,7 @@ class PublicPhotoBlurTests(TestCase):
         self.assertIn("Withhold public photo", staff_detail)
 
         self.client.logout()
-        Report.objects.filter(pk=self.report.pk).update(
-            public_image_status="withheld"
-        )
+        Report.objects.filter(pk=self.report.pk).update(public_image_status="withheld")
         home = self.client.get("/").content.decode()
         self.assertNotIn(public_url, home)
         self.assertNotIn("Photo is blurred for privacy", home)
@@ -459,9 +434,7 @@ class PublicPhotoBlurTests(TestCase):
 
     def test_staff_dashboard_keeps_original_thumbnail(self):
         self._attach_image(self.report)
-        self.report.image_thumb.save(
-            "thumb.jpg", ContentFile(_pattern_image(120, 90)), save=True
-        )
+        self.report.image_thumb.save("thumb.jpg", ContentFile(_pattern_image(120, 90)), save=True)
         self._build_public(self.report)
         self.client.force_login(self.admin_up)
         body = self.client.get("/dashboard/").content.decode()
@@ -470,12 +443,8 @@ class PublicPhotoBlurTests(TestCase):
 
     def test_media_headers_scope_and_traversal(self):
         self._attach_image(self.report)
-        self.report.image_thumb.save(
-            "thumb.jpg", ContentFile(_pattern_image(120, 90)), save=True
-        )
-        self.report.resolution_image.save(
-            "resolved.jpg", ContentFile(_pattern_image(120, 90)), save=True
-        )
+        self.report.image_thumb.save("thumb.jpg", ContentFile(_pattern_image(120, 90)), save=True)
+        self.report.resolution_image.save("resolved.jpg", ContentFile(_pattern_image(120, 90)), save=True)
         self._build_public(self.report)
         report = self.report
         original = report.image.url
@@ -532,17 +501,13 @@ class PublicPhotoBlurTests(TestCase):
             request.user = AnonymousUser()
             with self.assertRaises(Http404):
                 serve_media(request, bad_path)
-        self.assertEqual(
-            self.client.get("/media/public/../reports/source.jpg").status_code, 404
-        )
+        self.assertEqual(self.client.get("/media/public/../reports/source.jpg").status_code, 404)
 
     def test_form_notice_and_staff_controls(self):
         self._attach_image(self.report)
         self.client.force_login(self.owner)
         body = self.client.get("/report/new/").content.decode()
-        self.assertIn(
-            "Photos shown publicly have faces and number plates blurred automatically.", body
-        )
+        self.assertIn("Photos shown publicly have faces and number plates blurred automatically.", body)
         self.client.force_login(self.admin_up)
         body = self.client.get(f"/reports/{self.report.id}/").content.decode()
         self.assertIn("Withhold public photo", body)

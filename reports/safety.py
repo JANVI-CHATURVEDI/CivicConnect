@@ -208,11 +208,7 @@ def _notify_after_commit(report_pk):
     from . import notifications as notifier
     from .models import Report
 
-    report = (
-        Report.objects.select_related("citizen", "assigned_to")
-        .filter(pk=report_pk)
-        .first()
-    )
+    report = Report.objects.select_related("citizen", "assigned_to").filter(pk=report_pk).first()
     if not report or not report.safety_critical:
         return
     try:
@@ -226,11 +222,7 @@ def escalate_report(report_pk, stage):
     from . import notifications as notifier
     from .models import Report
 
-    report = (
-        Report.objects.select_related("citizen", "assigned_to")
-        .filter(pk=report_pk)
-        .first()
-    )
+    report = Report.objects.select_related("citizen", "assigned_to").filter(pk=report_pk).first()
     if not report or not report.safety_critical:
         return
     try:

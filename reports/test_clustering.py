@@ -59,9 +59,7 @@ class ClusterScoringTests(SimpleTestCase):
         ]
         for distance, similarity, expected in cases:
             with self.subTest(distance=distance, similarity=similarity):
-                self.assertAlmostEqual(
-                    clustering.cluster_score(distance, similarity), expected, places=4
-                )
+                self.assertAlmostEqual(clustering.cluster_score(distance, similarity), expected, places=4)
 
 
 @override_settings(GEMINI_API_KEY="", AI_FEATURES={"CLUSTERING": True})
@@ -80,9 +78,7 @@ class ClusteringServiceTests(TestCase):
         cache.clear()
 
     def _citizen(self, username):
-        return User.objects.create_user(
-            username, f"{username}@example.com", "Pass12345"
-        )
+        return User.objects.create_user(username, f"{username}@example.com", "Pass12345")
 
     def _staff(self, username, role, state, department):
         user = User.objects.create_user(
@@ -367,9 +363,7 @@ class ClusteringServiceTests(TestCase):
         )
         clustering.suggest_clusters(third.pk)
         cluster = IssueCluster.objects.get()
-        before_statuses = {
-            report.pk: report.status for report in (first, second, third)
-        }
+        before_statuses = {report.pk: report.status for report in (first, second, third)}
         self.client.force_login(self.admin_up)
         resp = self.client.post(reverse("accept_cluster", args=[cluster.pk]))
         self.assertEqual(resp.status_code, 302)
@@ -389,9 +383,7 @@ class ClusteringServiceTests(TestCase):
                 ).exists()
             )
         self.assertEqual(
-            set(
-                cluster.suggestions.values_list("status", flat=True)
-            ),
+            set(cluster.suggestions.values_list("status", flat=True)),
             {"accepted"},
         )
         self.assertEqual(Report.objects.count(), 3)
@@ -492,9 +484,7 @@ class ClusteringServiceTests(TestCase):
     def test_public_civic_pulse_shows_only_grouped_count(self):
         cluster, _reports = self._proposal()
         clustering.accept_cluster(cluster.pk, self.admin_up)
-        IssueCluster.objects.filter(pk=cluster.pk).update(
-            title="Secret cluster title not for public"
-        )
+        IssueCluster.objects.filter(pk=cluster.pk).update(title="Secret cluster title not for public")
         open_unconfirmed = IssueCluster.objects.create(
             title="Hidden unconfirmed cluster title",
             summary="Not confirmed by staff.",
@@ -597,9 +587,7 @@ class ClusteringServiceTests(TestCase):
                 self._persist_report(
                     title=f"Deep pothole near school gate on MG Road {index}",
                     latitude=latitude,
-                    citizen=(self.citizen_one, self.citizen_two, self.citizen_three)[
-                        index % 3
-                    ],
+                    citizen=(self.citizen_one, self.citizen_two, self.citizen_three)[index % 3],
                 )
             )
         self.assertEqual(IssueCluster.objects.count(), 1)
@@ -616,12 +604,7 @@ class ClusteringServiceTests(TestCase):
         self.assertIsNotNone(cluster.confirmed_by_id)
         self.assertEqual(cluster.primary_report_id, reports[0].pk)
         self.assertEqual(Report.objects.filter(cluster=cluster).count(), 5)
-        self.assertTrue(
-            all(
-                Report.objects.get(pk=report.pk).cluster_id == cluster.pk
-                for report in reports
-            )
-        )
+        self.assertTrue(all(Report.objects.get(pk=report.pk).cluster_id == cluster.pk for report in reports))
         self.assertEqual(Report.objects.filter(cluster=cluster, status="reported").count(), 5)
 
         resp = self.client.post(

@@ -442,8 +442,7 @@ class EquitySummaryTests(TestCase):
             "This comparison uses 1000 bootstrap resamples. "
         )
         bad_outputs = {
-            "invented number": good_prefix
-            + "It reports a 999% confidence interval.",
+            "invented number": good_prefix + "It reports a 999% confidence interval.",
             "cause guess": (
                 "Across 32 reports in 1 state, the median ratio is 1.25 because of reporting habits. "
                 "The data covers the last 12 months and 1 evaluated area. "
@@ -567,9 +566,7 @@ class EquityCommandTests(TestCase):
         self.assertEqual(typical.label, "no_clear")
         self.assertAlmostEqual(typical.ratio, 1.0, places=4)
 
-        self.assertFalse(
-            EquitySnapshot.objects.filter(scope="cell", key=self.noisy_key).exists()
-        )
+        self.assertFalse(EquitySnapshot.objects.filter(scope="cell", key=self.noisy_key).exists())
         state = EquitySnapshot.objects.get(scope="state", key="UP")
         self.assertEqual(state.n_reports, 140)
         self.assertEqual(state.label, "no_clear")

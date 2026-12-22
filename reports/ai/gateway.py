@@ -270,10 +270,7 @@ def call_gemini(prompt, *, schema, feature, image_bytes_list=None, timeout=12, _
         if part:
             parts.append(part)
 
-    url = (
-        "https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{config['model']}:generateContent"
-    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{config['model']}:generateContent"
     body = {
         "contents": [{"parts": parts}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.2},
@@ -289,13 +286,9 @@ def call_gemini(prompt, *, schema, feature, image_bytes_list=None, timeout=12, _
 
     for attempt in range(attempts):
         try:
-            response = requester.post(
-                url=url, json=body, headers=headers, timeout=config["timeout"]
-            )
+            response = requester.post(url=url, json=body, headers=headers, timeout=config["timeout"])
             status = getattr(response, "status_code", None)
-            retryable_http = isinstance(status, int) and (
-                status == 429 or 500 <= status < 600
-            )
+            retryable_http = isinstance(status, int) and (status == 429 or 500 <= status < 600)
             if retryable_http:
                 last_reason = "http"
                 if attempt + 1 < attempts:

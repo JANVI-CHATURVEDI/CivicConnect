@@ -37,11 +37,7 @@ class Command(BaseCommand):
         withheld = 0
         for report_id in queryset.iterator():
             build_public_image(report_id)
-            status = (
-                Report.objects.filter(pk=report_id)
-                .values_list("public_image_status", flat=True)
-                .first()
-            )
+            status = Report.objects.filter(pk=report_id).values_list("public_image_status", flat=True).first()
             if status == "ready":
                 ready += 1
             elif status == "withheld":

@@ -16,15 +16,10 @@ from .models import Comment, Notification, Profile, Report, TextTranslation
 
 ROADS = "Roads & Infrastructure Dept."
 HINDI_TITLE = "सड़क पर गहरा गड्ढा"
-HINDI_DESC = (
-    "स्कूल गेट के पास सड़क पर बहुत गहरा गड्ढा है और दो बाइक फिसल चुकी हैं।"
-)
+HINDI_DESC = "स्कूल गेट के पास सड़क पर बहुत गहरा गड्ढा है और दो बाइक फिसल चुकी हैं।"
 HINDI_REPLY = "गड्ढा कल सुबह तक ठीक कर दिया जाएगा।"
 EN_TITLE = "Deep pothole on the road"
-EN_DESC = (
-    "There is a very deep pothole on the road near the school gate and two "
-    "bikes have already skidded."
-)
+EN_DESC = "There is a very deep pothole on the road near the school gate and two bikes have already skidded."
 
 
 def _fake_report_translation(prompt, **kwargs):
@@ -176,18 +171,14 @@ class TranslationApiTests(TestCase):
         cache.clear()
 
     def _user(self, username, preferred="en"):
-        user = User.objects.create_user(
-            username, f"{username}@example.com", "Pass12345"
-        )
+        user = User.objects.create_user(username, f"{username}@example.com", "Pass12345")
         profile = Profile.objects.get(user=user)
         profile.preferred_language = preferred
         profile.save(update_fields=["preferred_language"])
         return user
 
     def _staff(self, username, role, department, state="UP"):
-        user = User.objects.create_user(
-            username, f"{username}@example.com", "Pass12345", is_staff=True
-        )
+        user = User.objects.create_user(username, f"{username}@example.com", "Pass12345", is_staff=True)
         Profile.objects.update_or_create(
             user=user,
             defaults={
@@ -330,12 +321,8 @@ class TranslationApiTests(TestCase):
             mixed = self._post_translate(
                 {"report_id": self.report.id, "text": "Translate this arbitrary text"}
             )
-            unknown_key = self._post_translate(
-                {"report_id": self.report.id, "extra": "not allowed"}
-            )
-            both = self._post_translate(
-                {"report_id": self.report.id, "comment_id": 1}
-            )
+            unknown_key = self._post_translate({"report_id": self.report.id, "extra": "not allowed"})
+            both = self._post_translate({"report_id": self.report.id, "comment_id": 1})
             bad_id = self._post_translate({"report_id": 0})
             empty = self._post_translate({})
         for resp in (only_text, mixed, unknown_key, both, bad_id, empty):

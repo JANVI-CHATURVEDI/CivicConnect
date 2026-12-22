@@ -14,6 +14,7 @@ def match_state(value):
             return code
     return ""
 
+
 ROLES = [
     ("citizen", "Citizen"),
     ("officer", "Field Officer"),

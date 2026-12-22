@@ -5,6 +5,7 @@ to follow) must satisfy.  The core conversation logic lives in
 ``reports.channels.core`` and only depends on this interface — it never
 imports Telegram- or WhatsApp-specific code.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 @dataclass
 class ChannelSendTextInput:
     """Input for :meth:`send_text`."""
+
     external_id: str
     text: str
     callback_data: str | None = None
@@ -21,6 +23,7 @@ class ChannelSendTextInput:
 @dataclass
 class ChannelSendButtonsInput:
     """Input for :meth:`send_buttons`."""
+
     external_id: str
     text: str
     buttons: list[str]  # label|payload pairs, e.g. ["Confirm|yes", "Cancel|no"]
@@ -29,6 +32,7 @@ class ChannelSendButtonsInput:
 @dataclass
 class ChannelDownloadPhotoInput:
     """Input for :meth:`download_photo`."""
+
     file_id: str
     file_size: int
 
@@ -55,4 +59,3 @@ class ChannelAdapter:
         upload validation.
         """
         raise NotImplementedError
-

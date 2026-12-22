@@ -22,6 +22,7 @@ def call_gemini(prompt, **kwargs):
     """Route every model call through the shared gateway module."""
     return gateway.call_gemini(prompt, **kwargs)
 
+
 GATEWAY_FEATURE = "copilot"
 MAX_COMMENTS = 20
 MAX_TIMELINE_EVENTS = 20
@@ -218,9 +219,7 @@ def build_input_context(report):
     status_labels = dict(report.STATUS)
     comments = []
     comment_rows = list(
-        report.comments.order_by("-created_at", "-id").values_list(
-            "text", "internal_only"
-        )[:MAX_COMMENTS]
+        report.comments.order_by("-created_at", "-id").values_list("text", "internal_only")[:MAX_COMMENTS]
     )
     comment_rows.reverse()
     for text, internal_only in comment_rows:
@@ -233,9 +232,9 @@ def build_input_context(report):
 
     timeline = []
     events = list(
-        report.timeline.order_by("-created_at", "-id").values(
-            "old_status", "new_status", "note"
-        )[:MAX_TIMELINE_EVENTS]
+        report.timeline.order_by("-created_at", "-id").values("old_status", "new_status", "note")[
+            :MAX_TIMELINE_EVENTS
+        ]
     )
     events.reverse()
     for event in events:
@@ -313,8 +312,7 @@ def build_summary_prompt(context_text):
         "not invent dates, names or promises.\n"
         + UNTRUSTED_NOTICE
         + 'Return JSON only with key "bullets": an array of at most 6 strings, '
-        "each at most 220 characters.\n"
-        + _data_block(context_text)
+        "each at most 220 characters.\n" + _data_block(context_text)
     )
 
 
@@ -422,8 +420,7 @@ def _template_reply(report, context, language_code):
         status = HINDI_STATUS.get(report.status, report.get_status_display())
         parts = [
             "नमस्ते, आपकी समस्या की रिपोर्ट के लिए धन्यवाद।",
-            f"यह रिपोर्ट {category} से जुड़ी है और इसकी वर्तमान स्थिति "
-            f"\"{status}\" है।",
+            f'यह रिपोर्ट {category} से जुड़ी है और इसकी वर्तमान स्थिति "{status}" है।',
         ]
         if report.sla_due:
             parts.append(f"इस रिपोर्ट का निर्धारित लक्ष्य समय {_format_date(report.sla_due)} है।")
@@ -434,7 +431,7 @@ def _template_reply(report, context, language_code):
     status = report.get_status_display()
     parts = [
         f"Hello, thank you for reporting this {category.lower()} issue.",
-        f"The report is currently marked \"{status}\".",
+        f'The report is currently marked "{status}".',
     ]
     if report.sla_due:
         parts.append(f"The target response time recorded for this report is {_format_date(report.sla_due)}.")
@@ -596,8 +593,4 @@ def draft_payload_bullets(draft):
     """Extract display bullets from a stored or generated draft payload."""
     if draft.kind != "summary":
         return []
-    return [
-        line.lstrip("• ").strip()
-        for line in draft.text.splitlines()
-        if line.lstrip("• ").strip()
-    ]
+    return [line.lstrip("• ").strip() for line in draft.text.splitlines() if line.lstrip("• ").strip()]

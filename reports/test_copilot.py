@@ -58,15 +58,11 @@ class CopilotApiTests(TestCase):
         self.admin_up = User.objects.create_user(
             "admin_up", "admin_up@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin_up, defaults={"role": "admin", "state": "UP"}
-        )
+        Profile.objects.update_or_create(user=self.admin_up, defaults={"role": "admin", "state": "UP"})
         self.admin_mh = User.objects.create_user(
             "admin_mh", "admin_mh@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin_mh, defaults={"role": "admin", "state": "MH"}
-        )
+        Profile.objects.update_or_create(user=self.admin_mh, defaults={"role": "admin", "state": "MH"})
         self.officer_up = User.objects.create_user(
             "officer_up", "officer_up@example.com", "Pass12345", is_staff=True
         )
@@ -448,9 +444,7 @@ class CopilotRouteTests(TestCase):
         self.admin = User.objects.create_user(
             "route_admin", "route_admin@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin, defaults={"role": "admin", "state": "UP"}
-        )
+        Profile.objects.update_or_create(user=self.admin, defaults={"role": "admin", "state": "UP"})
         self.other_officer = User.objects.create_user(
             "other_route_officer", "other_route@example.com", "Pass12345", is_staff=True
         )
@@ -568,9 +562,7 @@ class CopilotRouteTests(TestCase):
             timezone.now() + timedelta(hours=1),
             assigned_to=self.other_officer,
         )
-        with patch(
-            "reports.ai.copilot.call_gemini", side_effect=AssertionError("route must not call AI")
-        ):
+        with patch("reports.ai.copilot.call_gemini", side_effect=AssertionError("route must not call AI")):
             self.client.force_login(self.officer)
             response = self.client.get("/api/copilot/my-route/")
         self.assertEqual(response.status_code, 200)

@@ -100,9 +100,7 @@ class ReportForm(forms.ModelForm):
             and "longitude" not in self.errors
         ):
             candidates = [image] + [
-                upload
-                for upload in self.extra_uploads
-                if upload is not image and upload not in (None, "")
+                upload for upload in self.extra_uploads if upload is not image and upload not in (None, "")
             ]
             for upload in candidates:
                 if not upload:

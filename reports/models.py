@@ -11,10 +11,7 @@ from .uploads import delete_stored_file
 
 def supported_language_choices():
     labels = getattr(settings, "LANGUAGE_LABELS", {})
-    return [
-        (code, labels.get(code, code))
-        for code in getattr(settings, "SUPPORTED_LANGUAGES", ("en",))
-    ]
+    return [(code, labels.get(code, code)) for code in getattr(settings, "SUPPORTED_LANGUAGES", ("en",))]
 
 
 class Report(models.Model):
@@ -139,8 +136,7 @@ class Report(models.Model):
                 name="report_rating_range",
             ),
             models.CheckConstraint(
-                condition=models.Q(latitude__isnull=True)
-                | models.Q(latitude__gte=-90, latitude__lte=90),
+                condition=models.Q(latitude__isnull=True) | models.Q(latitude__gte=-90, latitude__lte=90),
                 name="report_latitude_range",
             ),
             models.CheckConstraint(
@@ -314,9 +310,7 @@ class ResolutionCheck(models.Model):
         ("gemini", "Language model + rules"),
         ("rules", "Rules fallback"),
     ]
-    report = models.ForeignKey(
-        Report, on_delete=models.CASCADE, related_name="resolution_checks"
-    )
+    report = models.ForeignKey(Report, on_delete=models.CASCADE, related_name="resolution_checks")
     verdict = models.CharField(max_length=12, choices=VERDICTS, default="not_run")
     confidence = models.FloatField(default=0.0)
     same_place = models.BooleanField(null=True, blank=True)
@@ -338,8 +332,7 @@ class ResolutionCheck(models.Model):
                 name="resolution_confidence_range",
             ),
             models.CheckConstraint(
-                condition=models.Q(gps_distance_m__isnull=True)
-                | models.Q(gps_distance_m__gte=0),
+                condition=models.Q(gps_distance_m__isnull=True) | models.Q(gps_distance_m__gte=0),
                 name="resolution_gps_distance_nonnegative",
             ),
         ]
@@ -360,15 +353,11 @@ class CopilotDraft(models.Model):
         ("gemini", "Language model"),
         ("template", "Template"),
     ]
-    report = models.ForeignKey(
-        Report, on_delete=models.CASCADE, related_name="copilot_drafts"
-    )
+    report = models.ForeignKey(Report, on_delete=models.CASCADE, related_name="copilot_drafts")
     kind = models.CharField(max_length=20, choices=KINDS)
     text = models.TextField()
     source = models.CharField(max_length=10, choices=SOURCES, default="template")
-    created_by = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="copilot_drafts"
-    )
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="copilot_drafts")
     created_at = models.DateTimeField(auto_now_add=True)
     used = models.BooleanField(default=False)
 
@@ -596,9 +585,7 @@ class Notification(models.Model):
 class ChannelLink(models.Model):
     """Link between a Django user and a Telegram chat identifier."""
 
-    user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="telegram_links"
-    )
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="telegram_links")
     channel = models.CharField(max_length=32, default="telegram")
     external_id = models.CharField(max_length=64)  # Telegram chat_id
     linked_at = models.DateTimeField(auto_now_add=True)
@@ -622,9 +609,7 @@ class ChannelLink(models.Model):
 class ChannelLinkCode(models.Model):
     """One-time linking code for Telegram account verification."""
 
-    user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="telegram_link_codes"
-    )
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="telegram_link_codes")
     code = models.CharField(max_length=8)  # 8 random characters
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()

@@ -21,12 +21,8 @@ def _localise_notification_text(text, user_or_language, source_lang=None):
     """Best-effort translation for notifications; never raises or blocks sending."""
     original = str(text or "")
     try:
-        if hasattr(user_or_language, "preferred_language") or hasattr(
-            user_or_language, "profile"
-        ):
-            return translate_service.localise_for_user(
-                original, user_or_language, source_lang=source_lang
-            )
+        if hasattr(user_or_language, "preferred_language") or hasattr(user_or_language, "profile"):
+            return translate_service.localise_for_user(original, user_or_language, source_lang=source_lang)
         target = translate_service.normalise_language(user_or_language)
         if not target:
             return original
@@ -90,7 +86,7 @@ def _send_staff_email(email, username, report):
         subject=f"Report #{report['id']} was reopened and needs attention",
         message=(
             f"Hi {username},\n\n"
-            f"Report #{report['id']} \"{report['title']}\" was reopened by the reporter "
+            f'Report #{report["id"]} "{report["title"]}" was reopened by the reporter '
             f"and is now: {report['status_label']}.\n\n"
             f"Review it at {settings.SITE_URL}/reports/{report['id']}/\n\nCivicConnect"
         ),
@@ -120,9 +116,7 @@ def notify_status_change(report):
             _preferred_language_for(report.citizen),
         )
     if feature_enabled("CHANNELS"):
-        link = ChannelLink.objects.filter(
-            user=report.citizen, channel="telegram"
-        ).first()
+        link = ChannelLink.objects.filter(user=report.citizen, channel="telegram").first()
         if link:
             site_url = getattr(settings, "SITE_URL", "").rstrip("/")
             telegram_text = message
@@ -163,10 +157,7 @@ def notify_suspicious_resolution(check):
             Notification(
                 user=admin_user,
                 report=report,
-                message=(
-                    f"Resolution check flagged report #{report.id} for review: "
-                    f"{report.title[:100]}"
-                ),
+                message=(f"Resolution check flagged report #{report.id} for review: {report.title[:100]}"),
             )
             for admin_user in admins
         ]
@@ -182,7 +173,7 @@ def _send_sla_risk_email(email, username, report):
         subject=f"Report #{report['id']} is at {report['label'].lower()} SLA risk",
         message=(
             f"Hi {username},\n\n"
-            f"Report #{report['id']} \"{report['title']}\" is predicted to have a "
+            f'Report #{report["id"]} "{report["title"]}" is predicted to have a '
             f"{report['percent']}% risk of breaching its SLA target ({report['label']}).\n\n"
             f"Review it at {settings.SITE_URL}/reports/{report['id']}/\n\nCivicConnect"
         ),
@@ -193,11 +184,7 @@ def _send_sla_risk_email(email, username, report):
 def sla_risk_recipients(report):
     """Assigned officer, or state admins when the report is unassigned."""
     if report.assigned_to_id:
-        officer = (
-            User.objects.filter(pk=report.assigned_to_id)
-            .only("id", "username", "email")
-            .first()
-        )
+        officer = User.objects.filter(pk=report.assigned_to_id).only("id", "username", "email").first()
         return [officer] if officer else []
     if not report.state:
         return []
@@ -216,9 +203,7 @@ def notify_sla_risk(report, recipients, risk):
     if len(message) > 255:
         message = message[:255]
     notifications = [
-        Notification(user=user, report=report, message=message)
-        for user in recipients
-        if user is not None
+        Notification(user=user, report=report, message=message) for user in recipients if user is not None
     ]
     if notifications:
         Notification.objects.bulk_create(notifications)
@@ -281,11 +266,7 @@ def safety_alert_recipients(report):
     """Assigned officer, or matching department officers in state, plus state admins."""
     targets = {}
     if report.assigned_to_id:
-        assigned = (
-            User.objects.filter(pk=report.assigned_to_id)
-            .only("id", "username", "email")
-            .first()
-        )
+        assigned = User.objects.filter(pk=report.assigned_to_id).only("id", "username", "email").first()
         if assigned:
             targets[assigned.id] = assigned
     elif report.state:
@@ -366,9 +347,7 @@ def notify_safety_critical(report):
     """In-app + email alerts to the right staff, optional Telegram and SMS."""
     recipients = safety_alert_recipients(report)
     context = _safety_alert_context(report)
-    message = (
-        f"Safety-critical report #{report.id} ({context['type_label']}) needs acknowledgement."
-    )[:255]
+    message = (f"Safety-critical report #{report.id} ({context['type_label']}) needs acknowledgement.")[:255]
     if recipients:
         Notification.objects.bulk_create(
             [Notification(user=user, report=report, message=message) for user in recipients]
@@ -394,9 +373,7 @@ def safety_escalation_recipients(report, stage):
             profile__state=report.state,
         ).only("id", "username", "email"):
             targets[admin_user.id] = admin_user
-    for superadmin in User.objects.filter(profile__role="superadmin").only(
-        "id", "username", "email"
-    ):
+    for superadmin in User.objects.filter(profile__role="superadmin").only("id", "username", "email"):
         targets[superadmin.id] = superadmin
     targets.pop(report.citizen_id, None)
     return list(targets.values())

@@ -116,9 +116,7 @@ def download_photo(file_id, file_size=0):
     except (TypeError, ValueError):
         file_size = 0
     try:
-        response = requests.get(
-            _api_url("getFile"), params={"file_id": file_id}, timeout=HTTP_TIMEOUT
-        )
+        response = requests.get(_api_url("getFile"), params={"file_id": file_id}, timeout=HTTP_TIMEOUT)
         response.raise_for_status()
         payload = response.json() or {}
         file_path = (payload.get("result") or {}).get("file_path")

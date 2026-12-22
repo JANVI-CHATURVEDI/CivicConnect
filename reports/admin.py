@@ -14,9 +14,7 @@ class ReportAdminForm(forms.ModelForm):
     def clean_state(self):
         state = (self.cleaned_data.get("state") or "").strip()
         if not state:
-            raise forms.ValidationError(
-                "Choose a state so this report reaches the right staff."
-            )
+            raise forms.ValidationError("Choose a state so this report reaches the right staff.")
         return state
 
 

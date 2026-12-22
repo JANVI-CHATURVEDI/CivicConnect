@@ -149,9 +149,10 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(sent_after_first, sent_after_second)
 
     def test_duplicate_update_id_atomic_add_skips_processing(self):
-        with patch("reports.channels.webhook.cache.add", return_value=False), patch(
-            "reports.channels.webhook.process_webhook_update"
-        ) as process:
+        with (
+            patch("reports.channels.webhook.cache.add", return_value=False),
+            patch("reports.channels.webhook.process_webhook_update") as process,
+        ):
             response = self._post(self._message(11, text="/help"))
         self.assertEqual(response.status_code, 200)
         process.assert_not_called()
@@ -205,9 +206,7 @@ class TelegramChannelTests(TestCase):
         self.assertNotContains(page, "Connect Telegram")
 
     def _link(self):
-        ChannelLink.objects.create(
-            user=self.user, channel="telegram", external_id=str(self.chat_id)
-        )
+        ChannelLink.objects.create(user=self.user, channel="telegram", external_id=str(self.chat_id))
 
     def _matched_draft(self, **overrides):
         payload = {
@@ -248,12 +247,16 @@ class TelegramChannelTests(TestCase):
 
     def test_full_flow_creates_exactly_one_report_owned_by_linked_user(self):
         self._link()
-        with patch("reports.channels.telegram.requests") as mocked, patch(
-            "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "MG Road, Bengaluru", "state": "KA"}, 200),
-        ), patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+        with (
+            patch("reports.channels.telegram.requests") as mocked,
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=({"success": True, "address": "MG Road, Bengaluru", "state": "KA"}, 200),
+            ),
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             mocked.get.side_effect = lambda url, **kw: (
                 FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
@@ -279,16 +282,18 @@ class TelegramChannelTests(TestCase):
         self.assertTrue(report.image)
 
     def test_unlinked_user_cannot_create_report(self):
-        with patch("reports.channels.telegram.requests") as mocked, patch(
-            "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
-        ), patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+        with (
+            patch("reports.channels.telegram.requests") as mocked,
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
+            ),
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
-            mocked.get.return_value = FakeResponse(
-                {"ok": True, "result": {"file_path": "photos/one.jpg"}}
-            )
+            mocked.get.return_value = FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
             mocked.post.return_value = FakeResponse({"ok": True})
             self._post(self._message(1, text="/new"))
             self._send_photo(2)
@@ -315,12 +320,16 @@ class TelegramChannelTests(TestCase):
 
     def test_change_category_then_confirm(self):
         self._link()
-        with patch("reports.channels.telegram.requests") as mocked, patch(
-            "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
-        ), patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+        with (
+            patch("reports.channels.telegram.requests") as mocked,
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
+            ),
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             mocked.get.side_effect = lambda url, **kw: (
                 FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
@@ -366,12 +375,16 @@ class TelegramChannelTests(TestCase):
     def test_daily_limit_blocks_sixth_report(self):
         self._link()
         cache.set(f"ratelimit:report:{self.user.id}", 5, 86400)
-        with patch("reports.channels.telegram.requests") as mocked, patch(
-            "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
-        ), patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+        with (
+            patch("reports.channels.telegram.requests") as mocked,
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=({"success": True, "address": "MG Road", "state": "KA"}, 200),
+            ),
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             mocked.get.side_effect = lambda url, **kw: (
                 FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
@@ -453,9 +466,7 @@ class TelegramChannelTests(TestCase):
     def test_handle_awaiting_location_pin_geocodes_via_http_only(self):
         session = self._session(draft={"description": "Pothole"})
         with patch("reports.geocode.requests.get", return_value=self._geo_http()) as http_get:
-            replies = core._handle_awaiting_location(
-                session, None, {"lat": 12.9716, "lng": 77.5946}
-            )
+            replies = core._handle_awaiting_location(session, None, {"lat": 12.9716, "lng": 77.5946})
         self.assertEqual(http_get.call_count, 1)
         session.refresh_from_db()
         self.assertEqual(session.state, "summary")
@@ -468,9 +479,7 @@ class TelegramChannelTests(TestCase):
     def test_handle_awaiting_location_geocode_failure_uses_placeholder(self):
         session = self._session()
         with patch("reports.geocode.requests.get", side_effect=requests.RequestException("down")):
-            replies = core._handle_awaiting_location(
-                session, None, {"lat": 12.9716, "lng": 77.5946}
-            )
+            replies = core._handle_awaiting_location(session, None, {"lat": 12.9716, "lng": 77.5946})
         session.refresh_from_db()
         self.assertEqual(session.draft["location_text"], "Location provided")
         self.assertEqual(session.state, "summary")
@@ -498,15 +507,14 @@ class TelegramChannelTests(TestCase):
                 "confidence": 0.91,
             }
         )
-        with patch(
-            "reports.ai.quick_draft.generate_quick_draft", return_value=suggestion
-        ) as quick, patch(
-            "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "Hardeo Nagar, Kanpur"}, 200),
+        with (
+            patch("reports.ai.quick_draft.generate_quick_draft", return_value=suggestion) as quick,
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=({"success": True, "address": "Hardeo Nagar, Kanpur"}, 200),
+            ),
         ):
-            replies = core._handle_awaiting_location(
-                session, None, {"lat": 26.4499, "lng": 80.3319}
-            )
+            replies = core._handle_awaiting_location(session, None, {"lat": 26.4499, "lng": 80.3319})
 
         kwargs = quick.call_args.kwargs
         self.assertEqual(kwargs["image_bytes_list"], [self.jpeg])
@@ -533,21 +541,24 @@ class TelegramChannelTests(TestCase):
 
     def test_handle_awaiting_location_verifies_typed_address(self):
         session = self._session(external_id="9002")
-        with patch(
-            "reports.geocode.geocode_address",
-            return_value=(
-                {
-                    "success": True,
-                    "latitude": 26.4499,
-                    "longitude": 80.3319,
-                    "address": "Hardeo Nagar, Kanpur, Uttar Pradesh",
-                    "state": "UP",
-                },
-                200,
+        with (
+            patch(
+                "reports.geocode.geocode_address",
+                return_value=(
+                    {
+                        "success": True,
+                        "latitude": 26.4499,
+                        "longitude": 80.3319,
+                        "address": "Hardeo Nagar, Kanpur, Uttar Pradesh",
+                        "state": "UP",
+                    },
+                    200,
+                ),
             ),
-        ), patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             replies = core._handle_awaiting_location(session, "  Hardeo Nagar Kanpur  ", None)
         session.refresh_from_db()
@@ -555,9 +566,7 @@ class TelegramChannelTests(TestCase):
         self.assertAlmostEqual(session.draft["latitude"], 26.4499)
         self.assertAlmostEqual(session.draft["longitude"], 80.3319)
         self.assertEqual(session.draft["state"], "UP")
-        self.assertEqual(
-            session.draft["location_text"], "Hardeo Nagar, Kanpur, Uttar Pradesh"
-        )
+        self.assertEqual(session.draft["location_text"], "Hardeo Nagar, Kanpur, Uttar Pradesh")
         self.assertTrue(any("Title:" in reply for reply in replies))
 
     def test_handle_awaiting_location_unknown_address_asks_again(self):
@@ -591,15 +600,18 @@ class TelegramChannelTests(TestCase):
         self._link()
         gps_jpeg = _jpeg_bytes(gps=(26.4499, 80.3319))
         session = self._session(state="awaiting_photo", external_id=str(self.chat_id))
-        with patch(
-            "reports.geocode.reverse_geocode",
-            return_value=(
-                {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
-                200,
+        with (
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=(
+                    {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
+                    200,
+                ),
+            ) as reverse,
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
             ),
-        ) as reverse, patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
         ):
             replies = core._handle_awaiting_photo(session, None, gps_jpeg)
         session.refresh_from_db()
@@ -639,15 +651,18 @@ class TelegramChannelTests(TestCase):
     def test_photo_with_gps_rejection_does_not_use_exif_location(self):
         gps_jpeg = _jpeg_bytes(gps=(26.4499, 80.3319))
         session = self._session(state="awaiting_photo", external_id="9021")
-        with patch(
-            "reports.geocode.reverse_geocode",
-            return_value=(
-                {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
-                200,
+        with (
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=(
+                    {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
+                    200,
+                ),
             ),
-        ), patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             core._handle_awaiting_photo(session, None, gps_jpeg)
         session.refresh_from_db()
@@ -668,9 +683,12 @@ class TelegramChannelTests(TestCase):
 
     def test_photo_without_gps_does_not_offer_exif_confirmation(self):
         session = self._session(state="awaiting_photo", external_id="9022")
-        with patch("reports.geocode.reverse_geocode") as reverse, patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+        with (
+            patch("reports.geocode.reverse_geocode") as reverse,
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             replies = core._handle_awaiting_photo(session, None, self.jpeg)
         session.refresh_from_db()
@@ -683,9 +701,12 @@ class TelegramChannelTests(TestCase):
     def test_photo_with_invalid_gps_is_treated_as_no_location(self):
         bad_jpeg = _jpeg_bytes(gps=(95, 200))
         session = self._session(state="awaiting_photo", external_id="9023")
-        with patch("reports.geocode.reverse_geocode") as reverse, patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+        with (
+            patch("reports.geocode.reverse_geocode") as reverse,
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             core._handle_awaiting_photo(session, None, bad_jpeg)
         session.refresh_from_db()
@@ -697,15 +718,19 @@ class TelegramChannelTests(TestCase):
     def test_photo_with_gps_webhook_sends_confirmation_buttons(self):
         self._link()
         gps_jpeg = _jpeg_bytes(gps=(26.4499, 80.3319))
-        with patch("reports.channels.telegram.requests") as mocked, patch(
-            "reports.geocode.reverse_geocode",
-            return_value=(
-                {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
-                200,
+        with (
+            patch("reports.channels.telegram.requests") as mocked,
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=(
+                    {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
+                    200,
+                ),
             ),
-        ), patch(
-            "reports.ai.quick_draft.generate_quick_draft",
-            return_value=self._matched_draft(),
+            patch(
+                "reports.ai.quick_draft.generate_quick_draft",
+                return_value=self._matched_draft(),
+            ),
         ):
             mocked.get.side_effect = lambda url, **kw: (
                 FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
@@ -721,9 +746,7 @@ class TelegramChannelTests(TestCase):
                     caption="Pothole near the market",
                 )
             )
-        session = ChannelSession.objects.get(
-            channel="telegram", external_id=str(self.chat_id)
-        )
+        session = ChannelSession.objects.get(channel="telegram", external_id=str(self.chat_id))
         self.assertEqual(session.state, "awaiting_location_confirm")
         markups = [
             call.kwargs["json"].get("reply_markup")
@@ -731,11 +754,7 @@ class TelegramChannelTests(TestCase):
             if call.kwargs["json"].get("reply_markup")
         ]
         self.assertTrue(markups)
-        labels = [
-            button["text"]
-            for row in markups[-1]["inline_keyboard"]
-            for button in row
-        ]
+        labels = [button["text"] for row in markups[-1]["inline_keyboard"] for button in row]
         self.assertIn("Yes, use this", labels)
         self.assertIn("No, send location", labels)
 
@@ -746,10 +765,7 @@ class TelegramChannelTests(TestCase):
             image_check="mismatch",
             failed_index=0,
             photo_results=["mismatch"],
-            message=(
-                "Photo 1 does not show a public infrastructure problem. "
-                "Please send another photo."
-            ),
+            message=("Photo 1 does not show a public infrastructure problem. Please send another photo."),
         )
         with patch("reports.ai.quick_draft.generate_quick_draft", return_value=rejected):
             replies = core._handle_awaiting_photo(session, None, self.jpeg)
@@ -800,12 +816,11 @@ class TelegramChannelTests(TestCase):
             photo_results=["mismatch"],
             message="Photo 1 does not show a public infrastructure problem. Please send another photo.",
         )
-        with patch("reports.geocode.reverse_geocode", return_value=({}, 0)), patch(
-            "reports.ai.quick_draft.generate_quick_draft", return_value=rejected
+        with (
+            patch("reports.geocode.reverse_geocode", return_value=({}, 0)),
+            patch("reports.ai.quick_draft.generate_quick_draft", return_value=rejected),
         ):
-            replies = core._handle_awaiting_location(
-                session, None, {"lat": 26.4499, "lng": 80.3319}
-            )
+            replies = core._handle_awaiting_location(session, None, {"lat": 26.4499, "lng": 80.3319})
         session.refresh_from_db()
         self.assertEqual(session.state, "awaiting_photo")
         self.assertEqual(session.draft["image_check"], "mismatch")
@@ -849,16 +864,14 @@ class TelegramChannelTests(TestCase):
             failed_index=0,
             photo_results=[],
             message=(
-                "AI could not check the photo right now. Your draft and photo were "
-                "kept. Please try again."
+                "AI could not check the photo right now. Your draft and photo were kept. Please try again."
             ),
         )
-        with patch("reports.geocode.reverse_geocode", return_value=({}, 0)), patch(
-            "reports.ai.quick_draft.generate_quick_draft", return_value=failure
-        ) as quick:
-            replies = core._handle_awaiting_location(
-                session, None, {"lat": 26.4499, "lng": 80.3319}
-            )
+        with (
+            patch("reports.geocode.reverse_geocode", return_value=({}, 0)),
+            patch("reports.ai.quick_draft.generate_quick_draft", return_value=failure) as quick,
+        ):
+            replies = core._handle_awaiting_location(session, None, {"lat": 26.4499, "lng": 80.3319})
             session.refresh_from_db()
             self.assertEqual(session.state, "awaiting_location")
             self.assertEqual(session.draft["image_check"], "error")
@@ -901,9 +914,7 @@ class TelegramChannelTests(TestCase):
             "image_check": "match",
             "photo_results": ["match"],
         }
-        session = self._session(
-            state="summary", draft=draft, external_id=str(self.chat_id)
-        )
+        session = self._session(state="summary", draft=draft, external_id=str(self.chat_id))
         replies = core._handle_summary(session, "confirm")
         report = Report.objects.get()
         self.assertEqual(report.citizen, self.user)
@@ -1033,25 +1044,19 @@ class TelegramChannelTests(TestCase):
         with patch("reports.channels.telegram.requests") as mocked:
             mocked.post.return_value = FakeResponse({"ok": True})
             self._post(self._message(5, text="/myreports"))
-        joined = " ".join(
-            c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list
-        )
+        joined = " ".join(c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list)
         self.assertNotIn("... and", joined)
 
     def test_awaiting_photo_rate_limited_and_missing_photo(self):
         cache.set("ratelimit:telegram:chat:9007", 20, 60)
         session = self._session(state="awaiting_photo", external_id="9007")
-        replies = core.handle_incoming(
-            channel="telegram", external_id="9007", photo_bytes=self.jpeg
-        )
+        replies = core.handle_incoming(channel="telegram", external_id="9007", photo_bytes=self.jpeg)
         self.assertIn("too quickly", replies[0])
         session.refresh_from_db()
         self.assertEqual(session.state, "awaiting_photo")
 
         cache.set("ratelimit:telegram:chat:9010", 20, 60)
-        command_replies = core.handle_incoming(
-            channel="telegram", external_id="9010", text="/help"
-        )
+        command_replies = core.handle_incoming(channel="telegram", external_id="9010", text="/help")
         self.assertIn("too quickly", command_replies[0])
 
         waiting = self._session(state="awaiting_photo", external_id="9008")
@@ -1065,9 +1070,7 @@ class TelegramChannelTests(TestCase):
         from reports import notifications
 
         user = User.objects.create_user("tg_status", "", "Pass12345")
-        ChannelLink.objects.create(
-            user=user, channel="telegram", external_id=str(self.chat_id)
-        )
+        ChannelLink.objects.create(user=user, channel="telegram", external_id=str(self.chat_id))
         report = Report.objects.create(
             citizen=user, title="Pothole", description="Deep pothole", category="road"
         )
@@ -1091,18 +1094,14 @@ class TelegramChannelTests(TestCase):
         notifications.notify_status_change(report)
         send_mock.assert_not_called()
 
-        ChannelLink.objects.create(
-            user=user, channel="telegram", external_id=str(self.chat_id)
-        )
+        ChannelLink.objects.create(user=user, channel="telegram", external_id=str(self.chat_id))
         with override_settings(AI_FEATURES={"CHANNELS": False}):
             notifications.notify_status_change(report)
         send_mock.assert_not_called()
 
     def test_choose_category_rejects_unknown(self):
         session = self._session(state="choose_category", external_id="9009")
-        replies = core.handle_incoming(
-            channel="telegram", external_id="9009", text="not-a-category"
-        )
+        replies = core.handle_incoming(channel="telegram", external_id="9009", text="not-a-category")
         session.refresh_from_db()
         self.assertEqual(session.state, "choose_category")
         self.assertIn("Unknown category", replies[0])
@@ -1132,15 +1131,14 @@ class TelegramChannelTests(TestCase):
 
     def test_quick_draft_exception_without_photo_still_shows_summary(self):
         session = self._session(draft={"description": "Broken pipe"})
-        with patch(
-            "reports.ai.quick_draft.generate_quick_draft", side_effect=RuntimeError("boom")
-        ), patch(
-            "reports.geocode.reverse_geocode",
-            return_value=({"success": True, "address": "MG Road"}, 200),
+        with (
+            patch("reports.ai.quick_draft.generate_quick_draft", side_effect=RuntimeError("boom")),
+            patch(
+                "reports.geocode.reverse_geocode",
+                return_value=({"success": True, "address": "MG Road"}, 200),
+            ),
         ):
-            replies = core._handle_awaiting_location(
-                session, None, {"lat": 26.4499, "lng": 80.3319}
-            )
+            replies = core._handle_awaiting_location(session, None, {"lat": 26.4499, "lng": 80.3319})
         session.refresh_from_db()
         self.assertEqual(session.state, "summary")
         self.assertEqual(session.draft["category"], "other")
@@ -1178,9 +1176,7 @@ class ChannelHelperTests(SimpleTestCase):
         with self.assertRaises(NotImplementedError):
             adapter.send_text(ChannelSendTextInput(external_id="1", text="hi"))
         with self.assertRaises(NotImplementedError):
-            adapter.send_buttons(
-                ChannelSendButtonsInput(external_id="1", text="hi", buttons=["Yes|yes"])
-            )
+            adapter.send_buttons(ChannelSendButtonsInput(external_id="1", text="hi", buttons=["Yes|yes"]))
         with self.assertRaises(NotImplementedError):
             adapter.download_photo(ChannelDownloadPhotoInput(file_id="f", file_size=1))
 
@@ -1204,9 +1200,7 @@ class ChannelHelperTests(SimpleTestCase):
             first_call = mocked.post.call_args_list[0]
             self.assertEqual(first_call.kwargs["json"], {"chat_id": "99", "text": "Hello"})
 
-            adapter.send_buttons(
-                {"external_id": "99", "text": "Pick", "buttons": ["Yes|yes", "No|no"]}
-            )
+            adapter.send_buttons({"external_id": "99", "text": "Pick", "buttons": ["Yes|yes", "No|no"]})
             second_text = mocked.post.call_args_list[1].kwargs["json"]["text"]
             self.assertIn("Buttons: Yes|yes | No|no", second_text)
 
@@ -1218,9 +1212,7 @@ class ChannelHelperTests(SimpleTestCase):
                 FakeResponse({"ok": True, "result": {"file_path": "photos/a.jpg"}}),
                 FakeResponse(content=b"jpeg-bytes"),
             ]
-            self.assertEqual(
-                adapter.download_photo({"file_id": "f1", "file_size": 10}), b"jpeg-bytes"
-            )
+            self.assertEqual(adapter.download_photo({"file_id": "f1", "file_size": 10}), b"jpeg-bytes")
             mocked.post.side_effect = requests.RequestException("down")
             with self.assertLogs("reports.channels.telegram", level="WARNING"):
                 adapter.send_text({"external_id": "99", "text": "fail"})

@@ -205,11 +205,7 @@ def generate_briefing(week_start=None):
     numbers = briefing_numbers(week_start)
     text, source = explain_briefing(numbers)
     with transaction.atomic():
-        briefing = (
-            PublicBriefing.objects.select_for_update()
-            .filter(week_start=week_start)
-            .first()
-        )
+        briefing = PublicBriefing.objects.select_for_update().filter(week_start=week_start).first()
         if briefing is None:
             briefing = PublicBriefing.objects.create(
                 week_start=week_start,

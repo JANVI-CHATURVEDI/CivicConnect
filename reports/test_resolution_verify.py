@@ -97,15 +97,11 @@ class ResolutionCheckTaskTests(TestCase):
         self.admin_up = User.objects.create_user(
             "rv_admin_up", "rv_admin_up@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin_up, defaults={"role": "admin", "state": "UP"}
-        )
+        Profile.objects.update_or_create(user=self.admin_up, defaults={"role": "admin", "state": "UP"})
         self.admin_mh = User.objects.create_user(
             "rv_admin_mh", "rv_admin_mh@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin_mh, defaults={"role": "admin", "state": "MH"}
-        )
+        Profile.objects.update_or_create(user=self.admin_mh, defaults={"role": "admin", "state": "MH"})
         self.report = Report.objects.create(
             citizen=self.owner,
             title="Resolution pothole 9876543210 owner@example.com",
@@ -126,9 +122,7 @@ class ResolutionCheckTaskTests(TestCase):
         cache.clear()
 
     def _attach(self, report, field, gps=None):
-        getattr(report, field).save(
-            f"{field}.jpg", ContentFile(_jpeg_bytes(gps=gps)), save=True
-        )
+        getattr(report, field).save(f"{field}.jpg", ContentFile(_jpeg_bytes(gps=gps)), save=True)
         report.refresh_from_db()
 
     def test_gps_far_is_suspicious_without_calling_gemini(self):
@@ -153,9 +147,7 @@ class ResolutionCheckTaskTests(TestCase):
             "remaining_hazards": "h" * 400,
         }
         with patch("reports.resolution_verify.call_gemini", return_value=payload) as gemini:
-            check = ResolutionCheck.objects.get(
-                pk=resolution_verify.run_resolution_check(self.report.pk)
-            )
+            check = ResolutionCheck.objects.get(pk=resolution_verify.run_resolution_check(self.report.pk))
         self.assertEqual(check.verdict, "verified")
         self.assertEqual(check.source, "gemini")
         self.assertEqual(check.confidence, 0.88)
@@ -177,9 +169,7 @@ class ResolutionCheckTaskTests(TestCase):
             "reports.resolution_verify.call_gemini",
             side_effect=AIUnavailable("timeout"),
         ):
-            check = ResolutionCheck.objects.get(
-                pk=resolution_verify.run_resolution_check(self.report.pk)
-            )
+            check = ResolutionCheck.objects.get(pk=resolution_verify.run_resolution_check(self.report.pk))
         self.assertEqual(check.verdict, "inconclusive")
         self.assertEqual(check.source, "rules")
         self.assertNotEqual(check.verdict, "verified")
@@ -196,9 +186,7 @@ class ResolutionCheckTaskTests(TestCase):
             patch("reports.resolution_verify.call_gemini", return_value=payload),
             patch("reports.notifications.enqueue") as enqueue_mock,
         ):
-            check = ResolutionCheck.objects.get(
-                pk=resolution_verify.run_resolution_check(self.report.pk)
-            )
+            check = ResolutionCheck.objects.get(pk=resolution_verify.run_resolution_check(self.report.pk))
         self.assertEqual(check.verdict, "suspicious")
         self.report.refresh_from_db()
         self.assertEqual(self.report.status, "progress")
@@ -257,15 +245,11 @@ class ResolutionWorkflowTests(TestCase):
         self.admin_up = User.objects.create_user(
             "rvw_admin_up", "rvw_admin_up@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin_up, defaults={"role": "admin", "state": "UP"}
-        )
+        Profile.objects.update_or_create(user=self.admin_up, defaults={"role": "admin", "state": "UP"})
         self.admin_mh = User.objects.create_user(
             "rvw_admin_mh", "rvw_admin_mh@example.com", "Pass12345", is_staff=True
         )
-        Profile.objects.update_or_create(
-            user=self.admin_mh, defaults={"role": "admin", "state": "MH"}
-        )
+        Profile.objects.update_or_create(user=self.admin_mh, defaults={"role": "admin", "state": "MH"})
         self.report = Report.objects.create(
             citizen=self.owner,
             title="Workflow pothole report",
@@ -390,9 +374,7 @@ class ResolutionWorkflowTests(TestCase):
     def test_upload_endpoint_permissions_gps_replace_and_audit(self):
         report = self._resolved_report("Upload endpoint report")
         report.resolution_image.delete(save=True)
-        Report.objects.filter(pk=report.pk).update(
-            resolution_lat=None, resolution_lng=None
-        )
+        Report.objects.filter(pk=report.pk).update(resolution_lat=None, resolution_lng=None)
         report.refresh_from_db()
         url = f"/reports/{report.id}/resolution-photo/"
 
@@ -403,9 +385,7 @@ class ResolutionWorkflowTests(TestCase):
 
         self.client.force_login(self.admin_up)
         with self.captureOnCommitCallbacks(execute=True):
-            response = self.client.post(
-                url, {"resolution_photo": _upload(gps=(26.4502, 80.0002))}
-            )
+            response = self.client.post(url, {"resolution_photo": _upload(gps=(26.4502, 80.0002))})
         self.assertEqual(response.status_code, 302)
         report.refresh_from_db()
         first_name = report.resolution_image.name
@@ -414,18 +394,12 @@ class ResolutionWorkflowTests(TestCase):
         self.assertAlmostEqual(float(report.resolution_lat), 26.4502, places=3)
         self.assertAlmostEqual(float(report.resolution_lng), 80.0002, places=3)
         self.assertTrue(
-            StatusEvent.objects.filter(
-                report=report, note="Resolution photo uploaded by staff"
-            ).exists()
+            StatusEvent.objects.filter(report=report, note="Resolution photo uploaded by staff").exists()
         )
 
         invalid = self.client.post(
             url,
-            {
-                "resolution_photo": SimpleUploadedFile(
-                    "bad.txt", b"not an image", content_type="text/plain"
-                )
-            },
+            {"resolution_photo": SimpleUploadedFile("bad.txt", b"not an image", content_type="text/plain")},
         )
         self.assertEqual(invalid.status_code, 302)
         report.refresh_from_db()
@@ -521,9 +495,7 @@ class ResolutionWorkflowTests(TestCase):
             second = self.client.post(url)
         self.assertEqual(first.status_code, 302)
         self.assertEqual(second.status_code, 302)
-        enqueue_mock.assert_called_once_with(
-            resolution_verify.run_resolution_check, report.pk, queue="ai"
-        )
+        enqueue_mock.assert_called_once_with(resolution_verify.run_resolution_check, report.pk, queue="ai")
         self.assertEqual(
             StatusEvent.objects.filter(
                 report=report, note="Resolution check re-run requested by staff"
@@ -582,9 +554,7 @@ class ResolutionCivicPulseTests(TestCase):
 
     def test_resolved_share_includes_latest_verified_check(self):
         verified = self._report("Verified public report")
-        ResolutionCheck.objects.create(
-            report=verified, verdict="verified", confidence=0.9, source="gemini"
-        )
+        ResolutionCheck.objects.create(report=verified, verdict="verified", confidence=0.9, source="gemini")
         suspicious = self._report("Suspicious public report")
         ResolutionCheck.objects.create(
             report=suspicious,

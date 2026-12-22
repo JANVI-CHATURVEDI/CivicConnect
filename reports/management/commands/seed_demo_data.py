@@ -403,9 +403,7 @@ class Command(BaseCommand):
                 public = make_thumbnail(r.image, size=(800, 800))
                 if public:
                     r.public_image.save(f"{uuid.uuid4().hex}.jpg", public, save=True)
-                    Report.objects.filter(pk=r.pk).update(
-                        public_image_status="ready", blur_count=0
-                    )
+                    Report.objects.filter(pk=r.pk).update(public_image_status="ready", blur_count=0)
             except Exception:
                 pass
             resolved = created + timedelta(hours=9)
@@ -416,9 +414,7 @@ class Command(BaseCommand):
                 sla_due=sla_due,
             )
             events = [
-                StatusEvent.objects.create(
-                    report=r, old_status="", new_status="reported", actor=citizen
-                ),
+                StatusEvent.objects.create(report=r, old_status="", new_status="reported", actor=citizen),
                 StatusEvent.objects.create(
                     report=r,
                     old_status="reported",
@@ -434,9 +430,7 @@ class Command(BaseCommand):
                     note="Repair completed and verified on site",
                 ),
             ]
-            for event, when in zip(
-                events, (created, created + timedelta(hours=2), resolved), strict=True
-            ):
+            for event, when in zip(events, (created, created + timedelta(hours=2), resolved), strict=True):
                 StatusEvent.objects.filter(pk=event.pk).update(created_at=when)
             AIAnalysis.objects.create(
                 report=r,

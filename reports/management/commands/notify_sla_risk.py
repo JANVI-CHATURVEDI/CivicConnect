@@ -35,11 +35,7 @@ class Command(BaseCommand):
             if not recipients:
                 continue
             with transaction.atomic():
-                locked = (
-                    Report.objects.select_for_update()
-                    .only("id", "risk_notified_at")
-                    .get(pk=report.pk)
-                )
+                locked = Report.objects.select_for_update().only("id", "risk_notified_at").get(pk=report.pk)
                 if locked.risk_notified_at is not None:
                     continue
                 locked.risk_notified_at = now

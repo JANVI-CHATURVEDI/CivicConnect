@@ -12,8 +12,7 @@ class Command(BaseCommand):
 
         if not token:
             self.stderr.write(
-                "Error: TELEGRAM_BOT_TOKEN is not configured. "
-                "Set it in .env or environment variables."
+                "Error: TELEGRAM_BOT_TOKEN is not configured. Set it in .env or environment variables."
             )
             return
 
@@ -32,9 +31,7 @@ class Command(BaseCommand):
                     del settings.TELEGRAM_WEBHOOK_SECRET
                 if hasattr(settings, "TELEGRAM_WEBHOOK_PATH_SECRET"):
                     del settings.TELEGRAM_WEBHOOK_PATH_SECRET
-                self.stdout.write(
-                    self.style.SUCCESS("Telegram webhook deleted successfully.")
-                )
+                self.stdout.write(self.style.SUCCESS("Telegram webhook deleted successfully."))
             else:
                 self.stderr.write(f"Failed to delete webhook: {result}")
         except Exception as exc:

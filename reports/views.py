@@ -176,8 +176,7 @@ def _check_images_for_submission(cleaned_list, title, description, category=""):
     """
     transcript = f"{title or ''} {description or ''}".strip()
     retry_message = (
-        "AI could not check the photo right now. Your draft and photo were kept. "
-        "Please try again."
+        "AI could not check the photo right now. Your draft and photo were kept. Please try again."
     )
     for index, cleaned in enumerate(cleaned_list):
         image_bytes, _mime = _read_upload(cleaned)
@@ -250,9 +249,7 @@ def home(request):
     stats = qs.aggregate(
         total=Count("id"),
         resolved=Count("id", filter=Q(status__in=("resolved", "confirmed"))),
-        in_progress=Count(
-            "id", filter=Q(status__in=("progress", "assigned", "acknowledged"))
-        ),
+        in_progress=Count("id", filter=Q(status__in=("progress", "assigned", "acknowledged"))),
         avg=Avg(
             ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField()),
             filter=Q(resolved_at__isnull=False),
@@ -355,9 +352,7 @@ def new(request):
         if gps_hint and not report.latitude:
             report.latitude, report.longitude = gps_hint
         try:
-            report.latitude, report.longitude = parse_coordinates(
-                report.latitude, report.longitude
-            )
+            report.latitude, report.longitude = parse_coordinates(report.latitude, report.longitude)
         except LocationRequired as exc:
             form.add_error("latitude", str(exc))
             return render(request, "form.html", _form_context(form))
@@ -490,10 +485,7 @@ def assign_reason(report):
         ).count()
         if matching == 0:
             depts = sorted(
-                set(
-                    in_state.exclude(profile__department="")
-                    .values_list("profile__department", flat=True)
-                )
+                set(in_state.exclude(profile__department="").values_list("profile__department", flat=True))
             )
             shown = ", ".join(depts[:3]) + ("…" if len(depts) > 3 else "")
             verb = "works" if total == 1 else "work"
@@ -518,8 +510,7 @@ def profile(request):
         return redirect("profile")
     telegram_enabled = feature_enabled("CHANNELS")
     telegram_linked = bool(
-        telegram_enabled
-        and ChannelLink.objects.filter(user=request.user, channel="telegram").exists()
+        telegram_enabled and ChannelLink.objects.filter(user=request.user, channel="telegram").exists()
     )
     return render(
         request,
@@ -569,9 +560,7 @@ def connect_telegram(request):
         expires_at = timezone.now() + timezone.timedelta(minutes=10)
 
         ChannelLinkCode.objects.filter(user=request.user, used=False).delete()
-        ChannelLinkCode.objects.create(
-            user=request.user, code=code, expires_at=expires_at
-        )
+        ChannelLinkCode.objects.create(user=request.user, code=code, expires_at=expires_at)
 
         # Increment rate limit counter
         cache.set(rate_key, code_count + 1, 60 * 60)  # 1 hour
@@ -640,9 +629,7 @@ def _detail_context(request, report):
         comment.detected_lang = translate_ai.detect_language(comment.original_text)
         comment.source_lang_label = translate_ai.language_name(comment.detected_lang)
         comment.auto_translate = bool(
-            translation_enabled
-            and is_staff
-            and comment.detected_lang != viewer_language
+            translation_enabled and is_staff and comment.detected_lang != viewer_language
         )
         comment.show_stored_translation = bool(
             translation_enabled
@@ -652,9 +639,7 @@ def _detail_context(request, report):
             and comment.body_translated != comment.original_text
         )
         author_profile = getattr(comment.user, "profile", None)
-        author_is_staff = bool(
-            author_profile and getattr(author_profile, "role", "citizen") != "citizen"
-        )
+        author_is_staff = bool(author_profile and getattr(author_profile, "role", "citizen") != "citizen")
         comment.show_translate_button = bool(
             translation_enabled
             and not is_staff
@@ -663,9 +648,7 @@ def _detail_context(request, report):
             and not comment.show_stored_translation
             and comment.detected_lang != viewer_language
         )
-    staff_translate_report = bool(
-        translation_enabled and is_staff and report_language != viewer_language
-    )
+    staff_translate_report = bool(translation_enabled and is_staff and report_language != viewer_language)
     latest_check = None
     if is_staff:
         latest_check = report.resolution_checks.order_by("-created_at", "-id").first()
@@ -676,9 +659,7 @@ def _detail_context(request, report):
         # or ids, so a citizen response cannot leak another reporter's data.
         cluster_info = {
             "count": Report.objects.filter(cluster_id=report.cluster_id).count(),
-            "combined_upvotes": Vote.objects.filter(
-                report__cluster_id=report.cluster_id
-            ).count(),
+            "combined_upvotes": Vote.objects.filter(report__cluster_id=report.cluster_id).count(),
         }
     officers = User.objects.none()
     assign_note = None
@@ -702,9 +683,7 @@ def _detail_context(request, report):
         "report": report,
         "analysis": report.analyses.order_by("-created_at").first(),
         "latest_check": latest_check,
-        "resolution_verify_enabled": resolution_verify.feature_enabled(
-            "RESOLUTION_VERIFY"
-        ),
+        "resolution_verify_enabled": resolution_verify.feature_enabled("RESOLUTION_VERIFY"),
         "copilot_enabled": feature_enabled("COPILOT"),
         "clustering_enabled": clustering_enabled,
         "cluster_info": cluster_info,
@@ -717,17 +696,14 @@ def _detail_context(request, report):
         "allowed_statuses": transitions,
         "can_assign": perm.can_assign(request.user, report),
         "can_change_status": perm.can_change_status(request.user, report),
-        "can_handle_safety": feature_enabled("SAFETY_LANE")
-        and perm.can_handle_safety(request.user, report),
+        "can_handle_safety": feature_enabled("SAFETY_LANE") and perm.can_handle_safety(request.user, report),
         "safety_enabled": feature_enabled("SAFETY_LANE"),
         "has_voted": report.votes.filter(user=request.user).exists(),
         "translation_enabled": translation_enabled,
         "viewer_language": viewer_language,
         "report_language": report_language,
         "report_language_label": translate_ai.language_name(report_language),
-        "citizen_language_label": translate_ai.language_name(
-            translate_ai.preferred_language(report.citizen)
-        ),
+        "citizen_language_label": translate_ai.language_name(translate_ai.preferred_language(report.citizen)),
         "staff_translate_report": staff_translate_report,
     }
 
@@ -782,9 +758,7 @@ def add_comment(request, pk):
     text = (request.POST.get("text") or "").strip()
     if not text:
         if preview_requested and _wants_json(request):
-            return JsonResponse(
-                {"success": False, "error": "Write a comment before previewing."}, status=400
-            )
+            return JsonResponse({"success": False, "error": "Write a comment before previewing."}, status=400)
         messages.error(request, "Write a comment before posting.")
         return redirect("detail", pk=pk)
     if len(text) > 2000:
@@ -798,9 +772,7 @@ def add_comment(request, pk):
     if preview_requested:
         if not perm.is_staff_role(request.user) or not feature_enabled("TRANSLATION"):
             if _wants_json(request):
-                return JsonResponse(
-                    {"success": False, "error": "Translation is not available."}, status=404
-                )
+                return JsonResponse({"success": False, "error": "Translation is not available."}, status=404)
             messages.error(request, "Translation is not available.")
             return redirect("detail", pk=pk)
         if exceeded(
@@ -865,9 +837,7 @@ def add_comment(request, pk):
         if preview.get("translated"):
             comment_fields["body_translated_lang"] = preview.get("target_lang") or ""
         if preview.get("fallback") or preview.get("notice"):
-            messages.info(
-                request, preview.get("notice") or translate_ai.NOT_AVAILABLE_NOTICE
-            )
+            messages.info(request, preview.get("notice") or translate_ai.NOT_AVAILABLE_NOTICE)
     Comment.objects.create(**comment_fields)
     _mark_copilot_draft_used(request, report)
     messages.success(request, "Comment posted.")
@@ -877,9 +847,7 @@ def add_comment(request, pk):
 def _safe_translate(text, target_lang, source_lang=None):
     original = str(text or "")
     try:
-        return translate_ai.translate(
-            original, target_lang, source_lang=source_lang
-        )
+        return translate_ai.translate(original, target_lang, source_lang=source_lang)
     except Exception:
         log.warning("Translation failed; returning original text")
         return {
@@ -949,11 +917,7 @@ def _translation_request_data(request):
         except (UnicodeDecodeError, ValueError, TypeError):
             return None
         return data if isinstance(data, dict) else None
-    return {
-        key: value
-        for key, value in request.POST.items()
-        if key not in ("csrfmiddlewaretoken",)
-    }
+    return {key: value for key, value in request.POST.items() if key not in ("csrfmiddlewaretoken",)}
 
 
 def _positive_int(value):
@@ -981,9 +945,7 @@ def translate_api(request):
         return _translation_error("Send JSON with report_id or comment_id.")
     keys = {str(key) for key in data if str(key) != "csrfmiddlewaretoken"}
     if "text" in keys or not keys.issubset({"report_id", "comment_id"}):
-        return _translation_error(
-            "Only report_id or comment_id object references are accepted."
-        )
+        return _translation_error("Only report_id or comment_id object references are accepted.")
     has_report = "report_id" in keys and str(data.get("report_id", "")).strip() != ""
     has_comment = "comment_id" in keys and str(data.get("comment_id", "")).strip() != ""
     if has_report == has_comment:
@@ -1000,11 +962,7 @@ def translate_api(request):
     is_staff = perm.is_staff_role(request.user)
     target_lang = translate_ai.preferred_language(profile)
     if has_report:
-        report = (
-            Report.objects.select_related("citizen", "assigned_to")
-            .filter(pk=object_id)
-            .first()
-        )
+        report = Report.objects.select_related("citizen", "assigned_to").filter(pk=object_id).first()
         if report is None:
             return _translation_error("Report not found.", status=404)
         if not perm.can_view_report(request.user, report):
@@ -1015,22 +973,12 @@ def translate_api(request):
             f"translate:{request.user.id}",
             getattr(settings, "TRANSLATION_RATE_LIMIT", "60/hour"),
         ):
-            return _translation_error(
-                "Too many translation requests. Try again later.", status=429
-            )
+            return _translation_error("Too many translation requests. Try again later.", status=429)
         source_lang = translate_ai.report_language(report)
-        title_result = _safe_translate(
-            report.title, target_lang, source_lang=source_lang
-        )
-        description_result = _safe_translate(
-            report.description, target_lang, source_lang=source_lang
-        )
-        title_payload = _translation_field_payload(
-            report.title, title_result, source_lang
-        )
-        description_payload = _translation_field_payload(
-            report.description, description_result, source_lang
-        )
+        title_result = _safe_translate(report.title, target_lang, source_lang=source_lang)
+        description_result = _safe_translate(report.description, target_lang, source_lang=source_lang)
+        title_payload = _translation_field_payload(report.title, title_result, source_lang)
+        description_payload = _translation_field_payload(report.description, description_result, source_lang)
         fields = {"title": title_payload, "description": description_payload}
         fields_with_results = [title_payload, description_payload]
         notice = next((item["notice"] for item in fields_with_results if item["notice"]), "")
@@ -1055,11 +1003,7 @@ def translate_api(request):
             "fields": fields,
         }
         return JsonResponse(payload)
-    comment = (
-        Comment.objects.select_related("report", "user")
-        .filter(pk=object_id)
-        .first()
-    )
+    comment = Comment.objects.select_related("report", "user").filter(pk=object_id).first()
     if comment is None:
         return _translation_error("Comment not found.", status=404)
     if comment.internal_only and not is_staff:
@@ -1072,16 +1016,10 @@ def translate_api(request):
         f"translate:{request.user.id}",
         getattr(settings, "TRANSLATION_RATE_LIMIT", "60/hour"),
     ):
-        return _translation_error(
-            "Too many translation requests. Try again later.", status=429
-        )
+        return _translation_error("Too many translation requests. Try again later.", status=429)
     original = comment.original_text
     source_lang = translate_ai.detect_language(original)
-    if (
-        comment.body_translated
-        and comment.body_translated_lang == target_lang
-        and source_lang != target_lang
-    ):
+    if comment.body_translated and comment.body_translated_lang == target_lang and source_lang != target_lang:
         result = {
             "text": comment.body_translated,
             "original": original,
@@ -1103,9 +1041,7 @@ def translate_api(request):
         "comment_id": comment.id,
         "report_id": comment.report_id,
         "source_lang": result.get("source_lang") or source_lang,
-        "source_label": translate_ai.language_name(
-            result.get("source_lang") or source_lang
-        ),
+        "source_label": translate_ai.language_name(result.get("source_lang") or source_lang),
         "target_lang": target_lang,
         "target_label": translate_ai.language_name(target_lang),
         "detected_lang": result.get("detected_lang") or source_lang,
@@ -1219,17 +1155,13 @@ def update_status(request, pk):
         messages.error(request, "You don't have permission to update that report.")
         return _redirect_after_action(request, report)
     new_status = request.POST.get("status", "")
-    cleaned, gps_hint, upload_error = validate_and_clean_image(
-        request.FILES.get("resolution_photo")
-    )
+    cleaned, gps_hint, upload_error = validate_and_clean_image(request.FILES.get("resolution_photo"))
     if upload_error:
         messages.error(request, upload_error)
         return _redirect_after_action(request, report)
     try:
         with transaction.atomic():
-            transition_report(
-                report, new_status, request.user, profile, request.POST.get("note", "")
-            )
+            transition_report(report, new_status, request.user, profile, request.POST.get("note", ""))
             if cleaned:
                 _save_resolution_photo(report, cleaned, gps_hint)
     except InvalidTransition as exc:
@@ -1273,9 +1205,7 @@ def upload_resolution_photo(request, pk):
     ):
         messages.error(request, "You're uploading photos too quickly. Try again later.")
         return redirect("detail", pk=pk)
-    cleaned, gps_hint, upload_error = validate_and_clean_image(
-        request.FILES.get("resolution_photo")
-    )
+    cleaned, gps_hint, upload_error = validate_and_clean_image(request.FILES.get("resolution_photo"))
     if upload_error:
         messages.error(request, upload_error)
         return redirect("detail", pk=pk)
@@ -1297,9 +1227,7 @@ def upload_resolution_photo(request, pk):
         )
         if locked.status == "resolved":
             report_pk = locked.pk
-            transaction.on_commit(
-                lambda: resolution_verify.schedule_resolution_check(report_pk)
-            )
+            transaction.on_commit(lambda: resolution_verify.schedule_resolution_check(report_pk))
     messages.success(request, "Resolution photo saved.")
     return redirect("detail", pk=pk)
 
@@ -1334,9 +1262,7 @@ def rerun_resolution_check(request, pk):
             note="Resolution check re-run requested by staff",
         )
         report_pk = report.pk
-        transaction.on_commit(
-            lambda: resolution_verify.schedule_resolution_check(report_pk)
-        )
+        transaction.on_commit(lambda: resolution_verify.schedule_resolution_check(report_pk))
     messages.success(request, "Resolution check queued.")
     return redirect("detail", pk=pk)
 
@@ -1384,9 +1310,7 @@ def dashboard(request):
     profile = get_profile(request.user)
     if profile.role == "citizen":
         return redirect("mine")
-    qs = (
-        _apply_common_filters(perm.staff_scope(profile), request)
-    )
+    qs = _apply_common_filters(perm.staff_scope(profile), request)
     safety_enabled = feature_enabled("SAFETY_LANE")
     safety_unacked_count = 0
     if safety_enabled:
@@ -1434,11 +1358,7 @@ def dashboard(request):
                 report.sla_risk = prediction.breach_risk(report, tables=risk_tables)
     status_labels = dict(Report.STATUS)
     clustering_enabled = feature_enabled("CLUSTERING")
-    groups = (
-        clustering.dashboard_groups(profile)
-        if clustering_enabled
-        else []
-    )
+    groups = clustering.dashboard_groups(profile) if clustering_enabled else []
     page_ids = [report.pk for report in page]
     latest_verdicts = {}
     if page_ids:
@@ -1509,9 +1429,7 @@ def civic_pulse(request):
     filters = public.clean_public_filters(request.GET)
     payload = public.public_dashboard_payload(**filters)
     analyst_enabled = feature_enabled("ANALYST")
-    latest_briefing = (
-        PublicBriefing.objects.order_by("-week_start").first() if analyst_enabled else None
-    )
+    latest_briefing = PublicBriefing.objects.order_by("-week_start").first() if analyst_enabled else None
     return render(
         request,
         "transparency.html",
@@ -1560,9 +1478,7 @@ def equity_transparency(request):
 @require_POST
 def analyst_api(request):
     if not feature_enabled("ANALYST"):
-        return JsonResponse(
-            {"success": False, "error": "Civic Pulse analyst is not available."}, status=404
-        )
+        return JsonResponse({"success": False, "error": "Civic Pulse analyst is not available."}, status=404)
     ip = client_ip(request)
     rate_limited = exceeded(
         f"analyst:minute:{ip}",
@@ -1574,9 +1490,7 @@ def analyst_api(request):
             getattr(settings, "ANALYST_DAILY_RATE_LIMIT", "60/day"),
         )
     if rate_limited:
-        return JsonResponse(
-            {"success": False, "error": "Too many questions. Try again later."}, status=429
-        )
+        return JsonResponse({"success": False, "error": "Too many questions. Try again later."}, status=429)
     question = (request.POST.get("question") or "").strip()
     if not question:
         return JsonResponse(
@@ -1768,9 +1682,7 @@ def edit_admin(request, user_id):
             target_profile.department = form.cleaned_data.get("department", "") if role == "officer" else ""
             target_profile.phone = form.cleaned_data.get("phone", "")
             target_profile.sms_opt_in = bool(form.cleaned_data.get("sms_opt_in"))
-            target_profile.save(
-                update_fields=["role", "state", "department", "phone", "sms_opt_in"]
-            )
+            target_profile.save(update_fields=["role", "state", "department", "phone", "sms_opt_in"])
         role_label = dict(EditAdminForm.base_fields["role"].choices).get(role, role)
         messages.success(request, f"{target.username} updated as {role_label}.")
         return redirect("manage_admins")
@@ -1851,9 +1763,7 @@ def edit_report(request, pk):
         if gps_hint and not updated.latitude:
             updated.latitude, updated.longitude = gps_hint
         try:
-            updated.latitude, updated.longitude = parse_coordinates(
-                updated.latitude, updated.longitude
-            )
+            updated.latitude, updated.longitude = parse_coordinates(updated.latitude, updated.longitude)
         except LocationRequired as exc:
             form.add_error("latitude", str(exc))
             return render(
@@ -1877,9 +1787,7 @@ def edit_report(request, pk):
             updated.public_image_status = "pending"
             updated.blur_count = 0
         first_bytes, first_mime = _read_upload(cleaned_list[0]) if cleaned_list else (None, None)
-        analysis = _run_analysis_and_apply(
-            updated, first_bytes, first_mime, exclude_pk=updated.pk
-        )
+        analysis = _run_analysis_and_apply(updated, first_bytes, first_mime, exclude_pk=updated.pk)
         with transaction.atomic():
             safety_changed = safety.apply_safety(updated, (analysis or {}).get("hazards", []))
             updated.save()
@@ -2013,13 +1921,9 @@ def quick_draft_api(request):
         try:
             pin_lat, pin_lng = float(raw_lat), float(raw_lng)
         except (TypeError, ValueError):
-            return JsonResponse(
-                {"success": False, "error": "Location coordinates are invalid."}, status=400
-            )
+            return JsonResponse({"success": False, "error": "Location coordinates are invalid."}, status=400)
         if not (-90 <= pin_lat <= 90 and -180 <= pin_lng <= 180):
-            return JsonResponse(
-                {"success": False, "error": "Location coordinates are invalid."}, status=400
-            )
+            return JsonResponse({"success": False, "error": "Location coordinates are invalid."}, status=400)
 
     uploads = []
     seen = set()
@@ -2070,9 +1974,7 @@ def quick_draft_api(request):
     )
     draft = result["draft"]
     image_ok = result.get("image_check") in (None, "match", "none")
-    duplicates = (
-        quick_draft_ai.duplicate_hints(draft, latitude, longitude) if image_ok else []
-    )
+    duplicates = quick_draft_ai.duplicate_hints(draft, latitude, longitude) if image_ok else []
     return JsonResponse(
         {
             "success": True,
@@ -2218,9 +2120,7 @@ def copilot_my_route_api(request):
         .exclude(status__in=("resolved", "confirmed"))
         .order_by(F("sla_due").asc(nulls_last=True), "-priority_score", "-created_at", "id")
     )
-    payload = copilot_routes.build_route(
-        reports, start_lat=start_lat, start_lng=start_lng
-    )
+    payload = copilot_routes.build_route(reports, start_lat=start_lat, start_lng=start_lng)
     return JsonResponse({"success": True, **payload})
 
 
@@ -2283,9 +2183,7 @@ def suggest_assignee(request, pk):
     if not perm.can_assign(request.user, report):
         return JsonResponse({"success": False, "error": "Not permitted."}, status=403)
     if not report.state:
-        return JsonResponse(
-            {"success": True, "officers": [], "reason": assign_reason(report)}
-        )
+        return JsonResponse({"success": True, "officers": [], "reason": assign_reason(report)})
     officers = (
         User.objects.filter(profile__role="officer", profile__state=report.state)
         .select_related("profile")
@@ -2298,9 +2196,7 @@ def suggest_assignee(request, pk):
         )
     )
     if report.department:
-        officers = officers.filter(
-            Q(profile__department=report.department) | Q(profile__department="")
-        )
+        officers = officers.filter(Q(profile__department=report.department) | Q(profile__department=""))
     rows = [
         {
             "id": officer.id,
@@ -2333,11 +2229,7 @@ def my_tasks(request):
         for report in reports:
             report.sla_risk = prediction.breach_risk(report, tables=tables)
         if risk_filter:
-            reports = [
-                report
-                for report in reports
-                if prediction.is_high_risk(report.sla_risk)
-            ]
+            reports = [report for report in reports if prediction.is_high_risk(report.sla_risk)]
     return render(
         request,
         "my_tasks.html",
@@ -2374,9 +2266,7 @@ def notifications_api(request):
             "id", "message", "read", "report_id", "created_at"
         )[:20]
     )
-    return JsonResponse(
-        {"unread": request.user.notifications.filter(read=False).count(), "items": items}
-    )
+    return JsonResponse({"unread": request.user.notifications.filter(read=False).count(), "items": items})
 
 
 @login_required
@@ -2550,9 +2440,7 @@ def console(request):
             "total": row["total"],
             "resolved": row["resolved"],
             "sla_ok": (
-                round(100 * (row["total"] - row["breached"]) / row["total"], 1)
-                if row["total"]
-                else 100
+                round(100 * (row["total"] - row["breached"]) / row["total"], 1) if row["total"] else 100
             ),
             "avg_rating": round(row["avg_rating"], 1) if row["avg_rating"] else None,
             "open": row["open"],
@@ -2575,9 +2463,7 @@ def console(request):
     prediction_enabled = feature_enabled("PREDICTION")
     hotspots = list(HotspotSnapshot.objects.all()[:20]) if prediction_enabled else []
     equity_enabled = feature_enabled("EQUITY")
-    equity_states, equity_cells = (
-        equity.public_rows() if equity_enabled else ([], [])
-    )
+    equity_states, equity_cells = equity.public_rows() if equity_enabled else ([], [])
     audit = StatusEvent.objects.select_related("report", "actor").order_by("-created_at")[:30]
     return render(
         request,
@@ -2627,9 +2513,7 @@ def bulk_update(request):
                 next_status = action.split(":", 1)[1]
                 if perm.can_change_status(request.user, report):
                     try:
-                        transition_report(
-                            report, next_status, request.user, profile, "Bulk status update"
-                        )
+                        transition_report(report, next_status, request.user, profile, "Bulk status update")
                         notify_reports.append(report)
                         changed = True
                     except InvalidTransition:
@@ -2709,9 +2593,7 @@ def reject_cluster(request, pk):
 def accept_cluster_suggestion(request, pk):
     if not feature_enabled("CLUSTERING"):
         return HttpResponse(status=404)
-    suggestion = get_object_or_404(
-        ClusterSuggestion.objects.select_related("cluster"), pk=pk
-    )
+    suggestion = get_object_or_404(ClusterSuggestion.objects.select_related("cluster"), pk=pk)
     if suggestion.cluster_id is None:
         return HttpResponse(status=404)
     if not perm.can_manage_cluster(request.user, suggestion.cluster):
@@ -2732,9 +2614,7 @@ def accept_cluster_suggestion(request, pk):
 def reject_cluster_suggestion(request, pk):
     if not feature_enabled("CLUSTERING"):
         return HttpResponse(status=404)
-    suggestion = get_object_or_404(
-        ClusterSuggestion.objects.select_related("cluster"), pk=pk
-    )
+    suggestion = get_object_or_404(ClusterSuggestion.objects.select_related("cluster"), pk=pk)
     if suggestion.cluster_id is None:
         return HttpResponse(status=404)
     if not perm.can_manage_cluster(request.user, suggestion.cluster):
@@ -2758,13 +2638,9 @@ def remove_cluster_report(request, pk):
     report_id = request.POST.get("report_id", "")
     if not str(report_id).isdigit():
         return HttpResponse("Choose a report to remove.", status=400)
-    removed = clustering.remove_report_from_cluster(
-        cluster.pk, int(report_id), request.user
-    )
+    removed = clustering.remove_report_from_cluster(cluster.pk, int(report_id), request.user)
     if removed:
-        messages.success(
-            request, f"Removed report #{report_id} from issue group #{cluster.pk}."
-        )
+        messages.success(request, f"Removed report #{report_id} from issue group #{cluster.pk}.")
     else:
         messages.info(request, "That report is not part of this issue group.")
     return redirect("dashboard")
@@ -2825,9 +2701,7 @@ def apply_cluster_action(request, pk):
                 labels.append("issue group")
         messages.warning(
             request,
-            f"Skipped {len(skipped)} member(s) where the action was not allowed: "
-            + ", ".join(labels)
-            + ".",
+            f"Skipped {len(skipped)} member(s) where the action was not allowed: " + ", ".join(labels) + ".",
         )
     return redirect("dashboard")
 

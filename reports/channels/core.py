@@ -34,6 +34,7 @@ States:
   STATE_SUMMARY           - showing summary with action buttons
   STATE_CANCELLED         - flow terminated
 """
+
 from __future__ import annotations
 
 import logging
@@ -236,8 +237,7 @@ def _handle_location_confirm(
             session.state = "awaiting_location"
             session.save(update_fields=["draft", "state", "updated_at"])
             return [
-                "That photo location is not valid. Please send your location pin or type "
-                "the full address."
+                "That photo location is not valid. Please send your location pin or type the full address."
             ]
         address = str(draft.get("pending_exif_address") or f"{lat:.6f}, {lon:.6f}")[:255]
         state_code = str(draft.get("pending_exif_state") or "").strip()
@@ -347,8 +347,7 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
             "image_check": "error",
             "retry": True,
             "message": (
-                "AI could not check the photo right now. Your draft and photo were "
-                "kept. Please try again."
+                "AI could not check the photo right now. Your draft and photo were kept. Please try again."
             ),
         }
 
@@ -374,8 +373,7 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
     failed = (result.get("failed_index") or 0) + 1
     if image_check == "mismatch":
         message = result.get("message") or (
-            f"Photo {failed} does not show a public infrastructure problem. "
-            "Please send another photo."
+            f"Photo {failed} does not show a public infrastructure problem. Please send another photo."
         )
         return False, [message, "Please send another photo. Your draft was kept."]
     if image_check == "unclear":
@@ -384,8 +382,7 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
         )
         return False, [message, "Please send another photo. Your draft was kept."]
     message = result.get("message") or (
-        "AI could not check the photo right now. Your draft and photo were kept. "
-        "Please try again."
+        "AI could not check the photo right now. Your draft and photo were kept. Please try again."
     )
     return False, [message, "Reply 'retry' to check the photo again, or send another photo."]
 
@@ -404,9 +401,7 @@ def _reset_old_sessions(channel: str, older_than_hours: int = 24) -> int:
 
     cutoff = timezone.now() - timezone.timedelta(hours=older_than_hours)
 
-    old_sessions = ChannelSession.objects.filter(
-        channel=channel, updated_at__lt=cutoff
-    )
+    old_sessions = ChannelSession.objects.filter(channel=channel, updated_at__lt=cutoff)
     count = old_sessions.count()
     old_sessions.delete()
     return count
@@ -554,9 +549,7 @@ def handle_incoming(
         return _handle_awaiting_photo(session, text_value or None, photo_bytes)
 
     if state == "awaiting_location":
-        return _handle_awaiting_location(
-            session, text_value or None, location, photo_bytes=photo_bytes
-        )
+        return _handle_awaiting_location(session, text_value or None, location, photo_bytes=photo_bytes)
 
     if state == "awaiting_location_confirm":
         return _handle_location_confirm(
@@ -685,9 +678,7 @@ def _handle_awaiting_location(
             geo_result, status = {}, 0
         if status == 200 and isinstance(geo_result, dict) and geo_result.get("success"):
             try:
-                lat, lon = parse_coordinates(
-                    geo_result.get("latitude"), geo_result.get("longitude")
-                )
+                lat, lon = parse_coordinates(geo_result.get("latitude"), geo_result.get("longitude"))
             except LocationRequired:
                 lat = lon = None
             if lat is not None:
@@ -706,10 +697,7 @@ def _handle_awaiting_location(
                 "I could not find that address. Please send a more specific address or "
                 "landmark, or send your location pin."
             ]
-        return [
-            "I could not verify that address right now. Please try again, or send "
-            "your location pin."
-        ]
+        return ["I could not verify that address right now. Please try again, or send your location pin."]
 
     return [
         "Please send your location pin, or type the full address and I will verify it.",
@@ -722,8 +710,7 @@ def _handle_awaiting_state(session: ChannelSession, text: str | None) -> list[st
     code = match_state(text)
     if not code:
         return [
-            "Which state is this issue in? Reply with a state name or code, "
-            "for example UP or Uttar Pradesh.",
+            "Which state is this issue in? Reply with a state name or code, for example UP or Uttar Pradesh.",
             "Type /cancel to stop.",
         ]
     draft["state"] = code
@@ -733,9 +720,7 @@ def _handle_awaiting_state(session: ChannelSession, text: str | None) -> list[st
     return _summary_replies(draft)
 
 
-def _handle_summary(
-    session: ChannelSession, callback_data: str | None, text: str | None = None
-) -> list[str]:
+def _handle_summary(session: ChannelSession, callback_data: str | None, text: str | None = None) -> list[str]:
     """Handle summary actions: Confirm, Change category or Cancel."""
     action = (callback_data or text or "").strip().lower()
     if action in ("confirm", "yes", "/confirm"):
@@ -792,9 +777,7 @@ def _link_account(session: ChannelSession, code: str) -> list[str]:
     from reports.models import ChannelLink, ChannelLinkCode
 
     code_obj = (
-        ChannelLinkCode.objects.filter(
-            code=code, used=False, expires_at__gt=timezone.now()
-        )
+        ChannelLinkCode.objects.filter(code=code, used=False, expires_at__gt=timezone.now())
         .select_related("user")
         .first()
     )
@@ -804,9 +787,9 @@ def _link_account(session: ChannelSession, code: str) -> list[str]:
             "Generate a new one from your profile page on the website.",
         ]
 
-    ChannelLink.objects.filter(
-        channel=session.channel, external_id=session.external_id
-    ).exclude(user=code_obj.user).delete()
+    ChannelLink.objects.filter(channel=session.channel, external_id=session.external_id).exclude(
+        user=code_obj.user
+    ).delete()
     ChannelLink.objects.get_or_create(
         user=code_obj.user,
         channel=session.channel,
@@ -850,9 +833,7 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
     try:
         from reports.models import ChannelLink
 
-        link = ChannelLink.objects.get(
-            channel=session.channel, external_id=session.external_id
-        )
+        link = ChannelLink.objects.get(channel=session.channel, external_id=session.external_id)
     except ChannelLink.DoesNotExist:
         return [
             "Please link your account on the website first. "
@@ -895,9 +876,7 @@ def _handle_myreports(session: ChannelSession) -> list[str]:
     try:
         from reports.models import ChannelLink
 
-        link = ChannelLink.objects.get(
-            channel=session.channel, external_id=session.external_id
-        )
+        link = ChannelLink.objects.get(channel=session.channel, external_id=session.external_id)
     except ChannelLink.DoesNotExist:
         return [
             "Please link your account on the website first. "
@@ -927,9 +906,7 @@ def _handle_myreports(session: ChannelSession) -> list[str]:
     if total > 10:
         replies.append(f"... and {total - 10} more")
 
-    replies.append(
-        "Use /new to create a new report, or /status <id> to check a specific report."
-    )
+    replies.append("Use /new to create a new report, or /status <id> to check a specific report.")
     return replies
 
 
@@ -972,9 +949,7 @@ def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
     return _handle_start(session, text or "")
 
 
-def _handle_awaiting_photo(
-    session: ChannelSession, text: str | None, photo_bytes: bytes | None
-) -> list[str]:
+def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_bytes: bytes | None) -> list[str]:
     """Store an incoming photo, check it with AI, then ask for the location."""
     import base64
 
@@ -1217,8 +1192,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
         session.save(update_fields=["draft", "state", "updated_at"])
         return [
             "I couldn't determine the state from the location.",
-            "Which state is this issue in? Reply with a state name or code, "
-            "for example UP or Uttar Pradesh.",
+            "Which state is this issue in? Reply with a state name or code, for example UP or Uttar Pradesh.",
         ]
 
     if not _photos_already_checked(draft, len(cleaned_photos)):
@@ -1256,8 +1230,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
                 session.state = "awaiting_photo"
                 session.save(update_fields=["draft", "state", "updated_at"])
                 message = result.get("message") or (
-                    "That photo does not show a public infrastructure problem. "
-                    "Please send another photo."
+                    "That photo does not show a public infrastructure problem. Please send another photo."
                 )
                 return [message, "Please send another photo. Your draft was kept."]
             draft["image_check"] = "error"
@@ -1265,8 +1238,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
             session.state = "awaiting_location"
             session.save(update_fields=["draft", "state", "updated_at"])
             message = result.get("message") or (
-                "AI could not check the photo right now. Your draft and photo were kept. "
-                "Please try again."
+                "AI could not check the photo right now. Your draft and photo were kept. Please try again."
             )
             return [
                 message,
@@ -1297,9 +1269,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
         cleaned_photos[0].seek(0)
         report.image.save(cleaned_photos[0].name, cleaned_photos[0], save=False)
 
-    analysis = services.analyze_for_report(
-        report, image_bytes=first_bytes, image_mime_type="image/jpeg"
-    )
+    analysis = services.analyze_for_report(report, image_bytes=first_bytes, image_mime_type="image/jpeg")
     services.apply_analysis(report, analysis)
     try:
         services.persist_new_report(

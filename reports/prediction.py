@@ -122,8 +122,7 @@ def _pg_group_stats(fields, values):
         clauses.append(f"AND {field} = %s")
         params.append(value)
     where_extra = " ".join(clauses)
-    sql = (
-        f"""
+    sql = f"""
         SELECT
             COALESCE(
                 percentile_cont(0.5) WITHIN GROUP (
@@ -146,7 +145,6 @@ def _pg_group_stats(fields, values):
           AND COALESCE(flag_reason, '') <> 'spam'
           {where_extra}
         """
-    )
     with connection.cursor() as cursor:
         cursor.execute(sql, params)
         row = cursor.fetchone()
@@ -180,8 +178,7 @@ def _pg_grouped_stats(level):
     selected = ", ".join(fields)
     prefix = f"{selected}, " if fields else ""
     group_by = f"GROUP BY {selected}" if fields else ""
-    sql = (
-        f"""
+    sql = f"""
         SELECT {prefix}
             COALESCE(
                 percentile_cont(0.5) WITHIN GROUP (
@@ -204,7 +201,6 @@ def _pg_grouped_stats(level):
           AND COALESCE(flag_reason, '') <> 'spam'
         {group_by}
         """
-    )
     stats = {}
     with connection.cursor() as cursor:
         cursor.execute(sql, [since])
@@ -251,19 +247,14 @@ class PredictionTables:
     @classmethod
     def load(cls):
         rows = list(
-            history_queryset().values_list(
-                "state", "category", "priority", "created_at", "resolved_at"
-            )
+            history_queryset().values_list("state", "category", "priority", "created_at", "resolved_at")
         )
         durations = _duration_maps(rows)
         if connection.vendor == "postgresql":
             stats = {level: _pg_grouped_stats(level) for level, _fields in GROUPS}
         else:
             stats = {
-                level: {
-                    key: _stats_from_durations(ordered)
-                    for key, ordered in level_durations.items()
-                }
+                level: {key: _stats_from_durations(ordered) for key, ordered in level_durations.items()}
                 for level, level_durations in durations.items()
             }
         for level, _fields in GROUPS:
@@ -416,9 +407,7 @@ def hotspot_cells(now=None):
     local_now = timezone.localtime(now) if timezone.is_aware(now) else now
     month_start_date = date(local_now.year, local_now.month, 1)
     tz = timezone.get_current_timezone()
-    current_month_start = timezone.make_aware(
-        datetime.combine(month_start_date, time.min), tz
-    )
+    current_month_start = timezone.make_aware(datetime.combine(month_start_date, time.min), tz)
     cutoff = now - timedelta(days=365 * HOTSPOT_YEARS)
 
     qs = public.public_reports().filter(
@@ -445,7 +434,5 @@ def hotspot_cells(now=None):
         for (month, lat, lng), count in counts.items()
         if count >= HOTSPOT_MIN_REPORTS
     ]
-    rows.sort(
-        key=lambda row: (-row["count"], row["month"], row["cell_lat"], row["cell_lng"])
-    )
+    rows.sort(key=lambda row: (-row["count"], row["month"], row["cell_lat"], row["cell_lng"]))
     return rows[:HOTSPOT_TOP_CELLS]

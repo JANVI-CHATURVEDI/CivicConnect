@@ -102,10 +102,7 @@ def gemini_analyze(title="", description="", image_bytes=None, image_mime_type=N
         "</data>"
     )
     if image_bytes:
-        prompt += (
-            "\nA photo of the issue is attached - use it to inform severity, "
-            "hazards and photo_match."
-        )
+        prompt += "\nA photo of the issue is attached - use it to inform severity, hazards and photo_match."
 
     config = {
         "api_key": api_key,

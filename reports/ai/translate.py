@@ -35,10 +35,7 @@ class UnsupportedLanguage(ValueError):
 
 
 def _supported_languages():
-    return tuple(
-        str(code).strip().lower()
-        for code in getattr(settings, "SUPPORTED_LANGUAGES", ("en",))
-    )
+    return tuple(str(code).strip().lower() for code in getattr(settings, "SUPPORTED_LANGUAGES", ("en",)))
 
 
 def _schema():
@@ -364,12 +361,8 @@ def translate(text, target_lang, source_lang=None, timeout=None):
     translated = translated.strip()
     source_len = len(original.strip())
     output_len = len(translated)
-    if (
-        source_len
-        and (
-            output_len < source_len * MIN_LENGTH_RATIO
-            or output_len > source_len * MAX_LENGTH_RATIO
-        )
+    if source_len and (
+        output_len < source_len * MIN_LENGTH_RATIO or output_len > source_len * MAX_LENGTH_RATIO
     ):
         log.info("translation rejected: output length outside ratio bounds")
         return _fallback_result(original, source, target, source)
