@@ -7,9 +7,10 @@ from django.db import transaction
 
 from . import clustering, safety
 from .ai.service import analyze_report_full, content_hash
+from .constants import match_state
 from .lifecycle import sla_due_for
 from .models import AIAnalysis, StatusEvent
-from .validation import LocationRequired, coordinates_decimal
+from .validation import LocationRequired, StateRequired, coordinates_decimal
 
 log = logging.getLogger(__name__)
 
@@ -87,6 +88,11 @@ def persist_new_report(report, *, actor, analysis, note="Report submitted", awar
         )
     except LocationRequired as exc:
         raise LocationRequired(str(exc)) from exc
+
+    state_code = match_state(report.state)
+    if not state_code:
+        raise StateRequired("A report must have a valid Indian state.")
+    report.state = state_code
 
     with transaction.atomic():
         safety_changed = safety.apply_safety(report, (analysis or {}).get("hazards", []))

@@ -1,10 +1,28 @@
+from django import forms
 from django.contrib import admin
 
 from .models import AIAnalysis, Comment, Notification, Profile, Report, StatusEvent, Vote
 
 
+class ReportAdminForm(forms.ModelForm):
+    """Keep the admin from creating a report with no state."""
+
+    class Meta:
+        model = Report
+        fields = "__all__"
+
+    def clean_state(self):
+        state = (self.cleaned_data.get("state") or "").strip()
+        if not state:
+            raise forms.ValidationError(
+                "Choose a state so this report reaches the right staff."
+            )
+        return state
+
+
 @admin.register(Report)
 class ReportAdmin(admin.ModelAdmin):
+    form = ReportAdminForm
     list_display = (
         "id",
         "title",

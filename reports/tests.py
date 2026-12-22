@@ -909,6 +909,19 @@ class ApiLifecycleTests(TestCase):
         )
         self.assertEqual(resp.status_code, 400)
 
+    def test_api_rejects_missing_state(self):
+        self.client.login(username="api_user", password="Pass12345")
+        resp = self.client.post(
+            "/api/reports/",
+            data=(
+                '{"title":"No state report","description":"Water is leaking",'
+                '"category":"water","latitude":"26.4","longitude":"80.3"}'
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertIn("state", resp.json())
+
     def test_api_create_applies_triage_and_status_event(self):
         from reports.models import AIAnalysis
 

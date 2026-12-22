@@ -13,6 +13,10 @@ class LocationRequired(ValueError):
     """Raised when a report has no valid latitude/longitude pair."""
 
 
+class StateRequired(ValueError):
+    """Raised when a report has no valid Indian state."""
+
+
 def parse_coordinates(latitude, longitude):
     """Return ``(lat, lon)`` as finite floats or raise :class:`LocationRequired`."""
     if latitude is None or longitude is None:
