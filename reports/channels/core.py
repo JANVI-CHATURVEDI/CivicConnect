@@ -50,8 +50,8 @@ from . import messages
 
 log = logging.getLogger(__name__)
 
-EXIF_CONFIRM_YES = "exif_confirm_yes"
-EXIF_CONFIRM_NO = "exif_confirm_no"
+EXIF_CONFIRM_YES = messages.CB_EXIF_YES
+EXIF_CONFIRM_NO = messages.CB_EXIF_NO
 PENDING_EXIF_KEYS = (
     "pending_exif_latitude",
     "pending_exif_longitude",
@@ -75,10 +75,8 @@ def reply_markup_for_session(channel: str, external_id: str):
         return None
     return {
         "inline_keyboard": [
-            [
-                {"text": messages.EXIF_BUTTON_YES_LABEL, "callback_data": EXIF_CONFIRM_YES},
-                {"text": messages.EXIF_BUTTON_NO_LABEL, "callback_data": EXIF_CONFIRM_NO},
-            ]
+            [{"text": label, "callback_data": data} for label, data in row]
+            for row in messages.exif_keyboard()
         ]
     }
 
@@ -222,7 +220,14 @@ def _handle_location_confirm(
         return _handle_awaiting_location(session, text, location)
 
     action = (callback_data or text or "").strip().lower()
-    if action in (EXIF_CONFIRM_YES, "yes", "yes, use this", "use this", "use_this"):
+    if action in (
+        EXIF_CONFIRM_YES,
+        "yes",
+        "yes use this",
+        "yes, use this",
+        "use this",
+        "use_this",
+    ):
         try:
             lat, lon = parse_coordinates(
                 draft.get("pending_exif_latitude"),
@@ -247,7 +252,14 @@ def _handle_location_confirm(
         session.save(update_fields=["draft", "updated_at"])
         return _show_summary_after_location(session)
 
-    if action in (EXIF_CONFIRM_NO, "no", "no, send location", "send location", "send_location"):
+    if action in (
+        EXIF_CONFIRM_NO,
+        "no",
+        "no send location",
+        "no, send location",
+        "send location",
+        "send_location",
+    ):
         _clear_pending_exif(draft)
         session.draft = draft
         session.state = "awaiting_location"
@@ -679,11 +691,11 @@ def _handle_awaiting_state(session: ChannelSession, text: str | None) -> list[st
 def _handle_summary(session: ChannelSession, callback_data: str | None, text: str | None = None) -> list[str]:
     """Handle summary actions: Confirm, Change category or Cancel."""
     action = (callback_data or text or "").strip().lower()
-    if action in ("confirm", "yes", "/confirm"):
+    if action in ("confirm", "submit", "yes", "/confirm"):
         return _handle_confirm(session)
     if action in ("retry", "try again"):
         return _show_summary_after_location(session)
-    if action in ("change_category", "category", "/category"):
+    if action in ("change_category", "category", "edit category", "/category"):
         return _handle_change_category(session)
     if action in ("cancel", "/cancel"):
         return _handle_cancel(session)
@@ -779,15 +791,11 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
         return [messages.report_not_found()]
 
     # Build status reply
-    status_label = report.get_status_display()
-    created = report.created_at
-    if created:
-        age = timezone.now() - created
-        time_info = messages.status_time_info(age.days, age.seconds // 3600)
-    else:
-        time_info = ""
+    from django.conf import settings
 
-    return [messages.status_report(report.id, status_label, report.title, time_info)]
+    status_label = report.get_status_display()
+    site_url = getattr(settings, "SITE_URL", "").rstrip("/")
+    return [messages.status_report(report.id, status_label, report.title, site_url=site_url)]
 
 
 def _handle_myreports(session: ChannelSession) -> list[str]:
@@ -976,7 +984,10 @@ def _handle_choose_category(session: ChannelSession, text: str | None) -> list[s
     value = (text or "").strip().lower()
     valid = {code: label for code, label in Report.CATEGORIES}
     if value not in valid:
-        return [messages.unknown_category(valid)]
+        label_to_code = {label.lower(): code for code, label in Report.CATEGORIES}
+        value = label_to_code.get(value, value)
+    if value not in valid:
+        return [messages.unknown_category(Report.CATEGORIES)]
 
     draft = dict(session.draft or {})
     draft["category"] = value
@@ -989,7 +1000,6 @@ def _handle_choose_category(session: ChannelSession, text: str | None) -> list[s
 
 def _handle_confirm(session: ChannelSession) -> list[str]:
     """Create exactly one report from the confirmed draft."""
-    from django.conf import settings
     from django.core.files.uploadedfile import SimpleUploadedFile
 
     from reports import privacy_blur, services
@@ -1137,8 +1147,13 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
     session.draft = {}
     session.save(update_fields=["state", "draft", "updated_at"])
 
-    site_url = getattr(settings, "SITE_URL", "").rstrip("/")
-    return [messages.report_submitted(report.id, report.get_status_display(), site_url)]
+    return [
+        messages.report_submitted(
+            report.id,
+            report.get_category_display(),
+            report.get_priority_display(),
+        )
+    ]
 
 
 def _format_summary_for_display(draft: dict) -> str:

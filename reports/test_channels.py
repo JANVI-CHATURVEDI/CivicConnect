@@ -316,7 +316,7 @@ class TelegramChannelTests(TestCase):
             self._post(self._message(1, text=f"/status {report.id}"))
 
         sent = [call.kwargs.get("json", {}).get("text", "") for call in mocked.post.call_args_list]
-        self.assertTrue(any("Report not found" in text for text in sent))
+        self.assertTrue(any("couldn't find that report" in text for text in sent))
 
     def test_change_category_then_confirm(self):
         self._link()
@@ -363,7 +363,7 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.state, "awaiting_location")
         self.assertIn("photo_b64", session.draft)
         self.assertNotIn("latitude", session.draft)
-        self.assertTrue(any("location is required" in reply.lower() for reply in replies))
+        self.assertTrue(any("location is needed" in reply.lower() for reply in replies))
 
         replies = core._handle_confirm(session)
         session.refresh_from_db()
@@ -526,9 +526,9 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.draft["image_check"], "match")
         self.assertEqual(session.draft["latitude"], 26.4499)
         summary = "\n".join(replies)
-        self.assertIn("Title: Large pothole on Hardeo Nagar road", summary)
-        self.assertIn("Category: road", summary)
-        self.assertIn("Confidence: 0.91", summary)
+        self.assertIn("Problem: Large pothole on Hardeo Nagar road", summary)
+        self.assertIn("Category: Road Damage", summary)
+        self.assertNotIn("Confidence", summary)
         self.assertTrue(all(reply.strip() for reply in replies))
 
     def test_webhook_does_not_send_empty_replies(self):
@@ -567,7 +567,7 @@ class TelegramChannelTests(TestCase):
         self.assertAlmostEqual(session.draft["longitude"], 80.3319)
         self.assertEqual(session.draft["state"], "UP")
         self.assertEqual(session.draft["location_text"], "Hardeo Nagar, Kanpur, Uttar Pradesh")
-        self.assertTrue(any("Title:" in reply for reply in replies))
+        self.assertTrue(any("Problem:" in reply for reply in replies))
 
     def test_handle_awaiting_location_unknown_address_asks_again(self):
         session = self._session(external_id="9003")
@@ -579,7 +579,7 @@ class TelegramChannelTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.state, "awaiting_location")
         self.assertNotIn("latitude", session.draft)
-        self.assertTrue(any("could not find" in reply.lower() for reply in replies))
+        self.assertTrue(any("couldn't find" in reply.lower() for reply in replies))
 
     def test_handle_awaiting_location_skip_and_empty(self):
         skipped = self._session(external_id="9004")
@@ -588,13 +588,13 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(skipped.state, "awaiting_location")
         self.assertNotIn("location_text", skipped.draft)
         self.assertNotIn("latitude", skipped.draft)
-        self.assertTrue(any("location is required" in reply.lower() for reply in replies))
+        self.assertTrue(any("location is needed" in reply.lower() for reply in replies))
 
         empty = self._session(external_id="9005")
         replies = core._handle_awaiting_location(empty, None, None)
         empty.refresh_from_db()
         self.assertEqual(empty.state, "awaiting_location")
-        self.assertIn("Please send your location pin", replies[0])
+        self.assertIn("Where is this?", replies[0])
 
     def test_photo_with_gps_requires_confirmation_then_uses_location(self):
         self._link()
@@ -621,8 +621,10 @@ class TelegramChannelTests(TestCase):
         self.assertAlmostEqual(session.draft["pending_exif_latitude"], 26.4499, places=3)
         self.assertAlmostEqual(session.draft["pending_exif_longitude"], 80.3319, places=3)
         self.assertEqual(session.draft["pending_exif_address"], "Hardeo Nagar, Kanpur")
-        self.assertTrue(any("Yes, use this" in reply for reply in replies))
-        self.assertTrue(any("No, send location" in reply for reply in replies))
+        markup = core.reply_markup_for_session("telegram", str(self.chat_id))
+        labels = [button["text"] for row in markup["inline_keyboard"] for button in row]
+        self.assertIn("Yes use this", labels)
+        self.assertIn("No send location", labels)
         reverse.assert_called_once()
 
         replies = core.handle_incoming(
@@ -755,8 +757,8 @@ class TelegramChannelTests(TestCase):
         ]
         self.assertTrue(markups)
         labels = [button["text"] for row in markups[-1]["inline_keyboard"] for button in row]
-        self.assertIn("Yes, use this", labels)
-        self.assertIn("No, send location", labels)
+        self.assertIn("Yes use this", labels)
+        self.assertIn("No send location", labels)
 
     def test_photo_mismatch_on_receipt_is_refused_immediately(self):
         session = self._session(state="awaiting_photo", external_id="9013")
@@ -772,8 +774,8 @@ class TelegramChannelTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.state, "awaiting_photo")
         self.assertEqual(session.draft["image_check"], "mismatch")
-        self.assertTrue(any("does not show" in reply for reply in replies))
-        self.assertFalse(any("Where is the issue" in reply for reply in replies))
+        self.assertTrue(any("doesn't seem to show" in reply for reply in replies))
+        self.assertFalse(any("Where is this" in reply for reply in replies))
 
     def test_confirm_without_location_keeps_draft_and_photo(self):
         self._link()
@@ -827,7 +829,7 @@ class TelegramChannelTests(TestCase):
         self.assertIn("photos_b64", session.draft)
         self.assertNotIn("title", session.draft)
         self.assertNotIn("category", session.draft)
-        self.assertTrue(any("does not show" in reply for reply in replies))
+        self.assertTrue(any("doesn't seem to show" in reply for reply in replies))
 
         replacement = self._matched_draft(
             draft={
@@ -846,7 +848,7 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.state, "summary")
         self.assertEqual(session.draft["image_check"], "match")
         self.assertEqual(session.draft["title"], "Pothole on the road")
-        self.assertTrue(any("Title: Pothole on the road" in reply for reply in replies))
+        self.assertTrue(any("Problem: Pothole on the road" in reply for reply in replies))
 
     def test_ai_failure_keeps_draft_and_offers_retry(self):
         session = self._session(
@@ -922,7 +924,7 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(report.state, "KA")
         self.assertAlmostEqual(float(report.latitude), 12.9716)
         self.assertAlmostEqual(float(report.longitude), 77.5946)
-        self.assertTrue(any(f"Ticket #{report.id}" in reply for reply in replies))
+        self.assertTrue(any(f"Report #{report.id} submitted" in reply for reply in replies))
         session.refresh_from_db()
         self.assertEqual(session.state, "start")
         self.assertEqual(session.draft, {})
@@ -962,7 +964,7 @@ class TelegramChannelTests(TestCase):
 
     def test_status_with_non_numeric_id_is_rejected(self):
         replies = core._handle_status("/status abc", self._session())
-        self.assertTrue(any("numeric report ID" in reply for reply in replies))
+        self.assertTrue(any("type it as digits" in reply for reply in replies))
 
     def test_handle_summary_change_category_cancel_and_unknown(self):
         draft = {"title": "Lamp", "description": "Dark", "category": "road"}
@@ -983,7 +985,7 @@ class TelegramChannelTests(TestCase):
         replies = core._handle_summary(unknown, "something-else")
         unknown.refresh_from_db()
         self.assertEqual(unknown.state, "summary")
-        self.assertTrue(any("Title: Lamp" in reply for reply in replies))
+        self.assertTrue(any("Problem: Lamp" in reply for reply in replies))
 
     def test_handle_summary_accepts_text_actions(self):
         draft = {"title": "Lamp", "description": "Dark", "category": "road"}
@@ -1000,10 +1002,10 @@ class TelegramChannelTests(TestCase):
             self._post(self._message(2, text="/cancel"))
             self._post(self._message(3, text="hello again"))
         sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
-        self.assertTrue(any("Welcome to CivicConnect Telegram bot!" in t for t in sent))
+        self.assertTrue(any("CivicConnect helper" in t for t in sent))
         self.assertTrue(any("cancelled" in t.lower() for t in sent))
         self.assertTrue(
-            any("Type /new to start over" in t for t in sent),
+            any("/new" in t for t in sent),
             sent,
         )
 
@@ -1013,7 +1015,7 @@ class TelegramChannelTests(TestCase):
             self._post(self._message(1, text="/status"))
             self._post(self._message(2, text="/myreports"))
         sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
-        self.assertTrue(any("Please provide a report ID" in t for t in sent))
+        self.assertTrue(any("Which report should I check" in t for t in sent))
         self.assertTrue(any("link your account" in t for t in sent))
 
         self._link()
@@ -1021,7 +1023,7 @@ class TelegramChannelTests(TestCase):
             mocked.post.return_value = FakeResponse({"ok": True})
             self._post(self._message(3, text="/myreports"))
         sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
-        self.assertTrue(any("haven't created any reports" in t for t in sent))
+        self.assertTrue(any("haven't reported anything" in t for t in sent))
 
         old = timezone.now() - timedelta(days=3)
         for index in range(11):
@@ -1037,7 +1039,7 @@ class TelegramChannelTests(TestCase):
             self._post(self._message(4, text="/myreports"))
         sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
         joined = " ".join(sent)
-        self.assertIn("3 day(s) ago", joined)
+        self.assertIn("3 days ago", joined)
         self.assertIn("... and 1 more", joined)
 
         Report.objects.filter(citizen=self.user).first().delete()
@@ -1063,7 +1065,7 @@ class TelegramChannelTests(TestCase):
         replies = core.handle_incoming(channel="telegram", external_id="9008")
         waiting.refresh_from_db()
         self.assertEqual(waiting.state, "awaiting_photo")
-        self.assertTrue(any("waiting for your photo" in reply for reply in replies))
+        self.assertTrue(any("waiting for a photo" in reply for reply in replies))
 
     @patch("reports.channels.telegram.send_message", return_value=True)
     def test_status_change_notifies_linked_telegram_chat(self, send_mock):
@@ -1104,7 +1106,7 @@ class TelegramChannelTests(TestCase):
         replies = core.handle_incoming(channel="telegram", external_id="9009", text="not-a-category")
         session.refresh_from_db()
         self.assertEqual(session.state, "choose_category")
-        self.assertIn("Unknown category", replies[0])
+        self.assertIn("didn't recognize that category", replies[0])
 
     def test_confirm_edge_cases(self):
         session = self._session(
@@ -1119,15 +1121,15 @@ class TelegramChannelTests(TestCase):
         session.state = "summary"
         session.draft = {}
         session.save(update_fields=["state", "draft"])
-        self.assertIn("No photo stored", core._handle_confirm(session)[0])
+        self.assertIn("no photo saved", core._handle_confirm(session)[0])
 
         session.draft = {"photo_b64": "abc"}
         session.save(update_fields=["draft"])
-        self.assertIn("damaged", core._handle_confirm(session)[0])
+        self.assertIn("couldn't read the photo", core._handle_confirm(session)[0])
 
         session.draft = {"photo_b64": base64.b64encode(b"not an image").decode("ascii")}
         session.save(update_fields=["draft"])
-        self.assertIn("could not be used", core._handle_confirm(session)[0])
+        self.assertIn("couldn't use that photo", core._handle_confirm(session)[0])
 
     def test_quick_draft_exception_without_photo_still_shows_summary(self):
         session = self._session(draft={"description": "Broken pipe"})

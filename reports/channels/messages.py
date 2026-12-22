@@ -1,10 +1,85 @@
-"""All user-facing Telegram bot copy in one place.
+"""All user-facing Telegram bot copy and inline keyboards in one place.
 
-Each situation has a named constant or function here; ``core.py`` and
-``notifications.py`` must not carry inline bot text of their own.
+Each situation has a named constant or function here; ``core.py``,
+``webhook.py``, ``jobs.py`` and ``notifications.py`` must not carry inline
+bot text of their own.
 """
 
 from __future__ import annotations
+
+# ── Callback payloads ────────────────────────────────────────────────
+CB_REPORT = "menu_report"
+CB_MYREPORTS = "menu_myreports"
+CB_HELP = "menu_help"
+CB_MENU = "menu_home"
+CB_RETRY = "retry"
+CB_CANCEL = "cancel"
+CB_SUBMIT = "confirm"
+CB_EDIT_CATEGORY = "change_category"
+CB_VIEW_STATUS = "view_status"
+CB_ADD_PHOTO = "add_photo"
+CB_NEW_REPORT = "new_report"
+CB_EXIF_YES = "exif_confirm_yes"
+CB_EXIF_NO = "exif_confirm_no"
+CB_CATEGORY_PREFIX = "category:"
+CB_VIEW_STATUS_PREFIX = "view_status:"
+CB_RESOLUTION_YES_PREFIX = "resolution_yes:"
+CB_RESOLUTION_NO_PREFIX = "resolution_no:"
+
+# ── Button labels ────────────────────────────────────────────────────
+BTN_RETRY = "Retry"
+BTN_CANCEL = "Cancel"
+BTN_SUBMIT = "Submit"
+BTN_EDIT_CATEGORY = "Edit category"
+BTN_YES_USE_THIS = "Yes use this"
+BTN_NO_SEND_LOCATION = "No send location"
+BTN_REPORT = "Report a problem"
+BTN_MYREPORTS = "My reports"
+BTN_HELP = "Help"
+BTN_VIEW_STATUS = "View status"
+BTN_ADD_PHOTO = "Add another photo"
+BTN_NEW_REPORT = "New report"
+BTN_YES_FIXED = "Yes, fixed"
+BTN_NO_STILL_BROKEN = "No, still broken"
+BTN_TRY_AGAIN = "Try again"
+
+# ── Exact base wording required by the product brief ─────────────────
+PHOTO_RECEIVED_TEXT = "Got your photo. Checking it now..."
+NOT_CIVIC_PROBLEM_TEXT = (
+    "This photo doesn't seem to show a civic problem, like a pothole, garbage, "
+    "a broken streetlight, or a water leak. Please send a clear photo of the issue."
+)
+PHOTO_CHECK_FAILED_TEXT = (
+    "I couldn't check your photo just now. Nothing is lost. Tap Retry, or send another photo."
+)
+ASK_LOCATION_TEXT = (
+    "Where is this? Tap the paperclip, choose Location, and send a pin. Or type the street address."
+)
+LOCATION_NOT_FOUND_TEXT = (
+    "I couldn't find that address. Please send a location pin, or type the street, area, and city."
+)
+NOT_LINKED_TEXT = (
+    "To report a problem, link your account first: open the website, go to Profile, and tap Connect Telegram."
+)
+GENERIC_ERROR_TEXT = "Something went wrong on my side. Nothing was lost. Please try again in a moment."
+WATCHDOG_TEXT = "This is taking longer than usual. I'm still working on it."
+
+# ── Internal data defaults ───────────────────────────────────────────
+LOCATION_PLACEHOLDER = "Location provided"
+DEFAULT_TITLE = "Issue report"
+DEFAULT_DESCRIPTION = "No description provided"
+EXIF_ADDRESS_FALLBACK = "the photo location"
+MAX_REPORT_PHOTOS = 6
+
+# ── Commands registered with setMyCommands ───────────────────────────
+COMMANDS = [
+    ("start", "Start the bot"),
+    ("new", "Report a problem"),
+    ("status", "Check a report"),
+    ("myreports", "Your reports"),
+    ("help", "Get help"),
+    ("cancel", "Cancel"),
+]
 
 
 class BotText(str):
@@ -24,348 +99,725 @@ def reply(text: str, keyboard=None, edit_placeholder: bool = False) -> BotText:
     return BotText(text, keyboard=keyboard, edit_placeholder=edit_placeholder)
 
 
-def exif_offer(address: str) -> str:
-    return "\n".join(
-        [
-            f"Your photo includes GPS coordinates near: {address}",
-            "Should I use this photo location?",
-            "  Yes, use this - Use the photo location",
-            "  No, send location - Send a pin or type the address",
-        ]
-    )
-
-
-def exif_invalid() -> str:
-    return "That photo location is not valid. Please send your location pin or type the full address."
-
-
-def exif_declined() -> str:
-    return (
-        "Okay, I won't use the photo location. Please send your location pin, or "
-        "type the full address and I will verify it."
-    )
-
-
-def ask_location() -> str:
-    return "Please send your location pin, or type the full address and I will verify it."
-
-
-def stored_photo_damaged_resend() -> str:
-    return "The stored photo is damaged. Please send the photo again."
-
-
-def stored_photo_damaged_start_over() -> str:
-    return "The stored photo is damaged. Type /new to start again."
-
-
-def photo_mismatch(failed: int) -> str:
-    return (
-        f"Photo {failed} does not show a public infrastructure problem. Please send another photo.\n"
-        "Please send another photo. Your draft was kept."
-    )
-
-
-def photo_unclear(failed: int) -> str:
-    return (
-        f"Photo {failed} is unclear. Please send a clearer photo of the issue.\n"
-        "Please send another photo. Your draft was kept."
-    )
-
-
-def photo_error_retry() -> str:
-    return (
-        "AI could not check the photo right now. Your draft and photo were kept. Please try again.\n"
-        "Reply 'retry' to check the photo again, or send another photo."
-    )
-
-
-def rate_limited() -> str:
-    return "You're sending messages too quickly. Please wait a moment before sending another."
-
-
-def cancelled_state() -> str:
-    return "Your request has been cancelled. Type /new to start over."
-
-
-def photo_received_ask_location() -> str:
-    return "Photo received.\nNow send your location pin, or type the full address and I will verify it."
-
-
-def location_invalid(exc: str) -> str:
-    return f"{exc}\n{ask_location()}"
-
-
-def location_retry_before() -> str:
-    return "Please send your location pin, or type the full address and I will verify it, before retrying."
-
-
-def location_skip() -> str:
-    return (
-        "A location is required before a report can be submitted. "
-        "Please send your exact location pin, or type the full address."
-    )
-
-
-def address_not_found() -> str:
-    return (
-        "I could not find that address. Please send a more specific address or "
-        "landmark, or send your location pin."
-    )
-
-
-def address_verify_failed() -> str:
-    return "I could not verify that address right now. Please try again, or send your location pin."
-
-
-def state_prompt() -> str:
-    return (
-        "Which state is this issue in? Reply with a state name or code, for example UP or Uttar Pradesh.\n"
-        "Type /cancel to stop."
-    )
-
-
-def welcome(linked: bool) -> str:
-    lines = [
-        "Welcome to CivicConnect Telegram bot!",
-        "I can help you report local infrastructure issues and check your report status.",
-        "Main menu:",
-        "/new - Create a new report",
-        "/status <id> - Check a report's status",
-        "/myreports - List your reports",
-        "/help - Show this help message",
+# ── Keyboards ────────────────────────────────────────────────────────
+def main_menu_keyboard():
+    return [
+        [(BTN_REPORT, CB_REPORT), (BTN_MYREPORTS, CB_MYREPORTS)],
+        [(BTN_HELP, CB_HELP)],
     ]
-    if not linked:
-        lines.append(
-            "To create or follow reports, link your account first: "
-            "open your profile page on the website and press 'Connect Telegram'."
-        )
-    return "\n".join(lines)
 
 
-def link_code_invalid() -> str:
-    return (
-        "That link code is invalid or has expired.\nGenerate a new one from your profile page on the website."
-    )
+def cancel_menu_keyboard():
+    return [
+        [(BTN_CANCEL, CB_CANCEL)],
+        [(BTN_REPORT, CB_REPORT), (BTN_MYREPORTS, CB_MYREPORTS)],
+        [(BTN_HELP, CB_HELP)],
+    ]
 
 
-def link_success(username: str) -> str:
-    return (
-        f"Your Telegram chat is now linked to {username}. ✅\n"
-        "Use /new to create a report, or /myreports to see your reports."
-    )
+def retry_cancel_keyboard():
+    return [
+        [(BTN_RETRY, CB_RETRY), (BTN_CANCEL, CB_CANCEL)],
+        [(BTN_REPORT, CB_REPORT), (BTN_MYREPORTS, CB_MYREPORTS)],
+        [(BTN_HELP, CB_HELP)],
+    ]
 
 
-def new_report() -> str:
-    return (
-        "OK, let's create a new report. 📝\n"
-        "Please send a photo of the issue (you can also add a caption).\n"
-        "Or type /cancel to stop."
-    )
+def photo_problem_keyboard():
+    return [
+        [(BTN_CANCEL, CB_CANCEL)],
+        [(BTN_MYREPORTS, CB_MYREPORTS), (BTN_HELP, CB_HELP)],
+    ]
 
 
-def status_missing_id() -> str:
-    return "Please provide a report ID: /status <report_id>"
+def exif_keyboard():
+    return [[(BTN_YES_USE_THIS, CB_EXIF_YES), (BTN_NO_SEND_LOCATION, CB_EXIF_NO)]]
 
 
-def status_invalid_id() -> str:
-    return "Please provide a numeric report ID: /status <report_id>"
+def summary_keyboard():
+    return [
+        [(BTN_SUBMIT, CB_SUBMIT), (BTN_EDIT_CATEGORY, CB_EDIT_CATEGORY)],
+        [(BTN_CANCEL, CB_CANCEL)],
+        [(BTN_MYREPORTS, CB_MYREPORTS), (BTN_HELP, CB_HELP)],
+    ]
 
 
-def link_first_status() -> str:
-    return (
-        "Please link your account on the website first. "
-        "Use the 'Connect Telegram' button on your profile page."
-    )
+def post_submit_keyboard():
+    return [
+        [(BTN_VIEW_STATUS, CB_VIEW_STATUS), (BTN_ADD_PHOTO, CB_ADD_PHOTO)],
+        [(BTN_NEW_REPORT, CB_NEW_REPORT)],
+    ]
 
 
-def report_not_found() -> str:
-    return "Report not found."
+def error_keyboard():
+    return [[(BTN_TRY_AGAIN, CB_RETRY), (BTN_HELP, CB_HELP)]]
 
 
-def status_report(report_id: int, status_label: str, title: str, time_info: str) -> str:
-    return "\n".join(
+def category_keyboard(categories):
+    rows = []
+    row = []
+    for code, label in categories:
+        row.append((label, f"{CB_CATEGORY_PREFIX}{code}"))
+        if len(row) == 2:
+            rows.append(row)
+            row = []
+    if row:
+        rows.append(row)
+    rows.append([(BTN_CANCEL, CB_CANCEL)])
+    return rows
+
+
+def resolution_keyboard(report_id: int):
+    return [
         [
-            f"Report #{report_id}",
-            f"Status: {status_label}",
-            f"{title}",
-            f"{time_info}",
-            "",
-            "Use /myreports to see all your reports, or /new to create another.",
+            (BTN_YES_FIXED, f"{CB_RESOLUTION_YES_PREFIX}{report_id}"),
+            (BTN_NO_STILL_BROKEN, f"{CB_RESOLUTION_NO_PREFIX}{report_id}"),
         ]
+    ]
+
+
+# ── Conversation messages ────────────────────────────────────────────
+def welcome(linked: bool) -> BotText:
+    text = (
+        "Hi! I'm the CivicConnect helper. I can help you report a local problem "
+        "and check what's happening with your reports. "
+        "Tap Report a problem to start, or use /new, /status, /myreports, or /help."
+    )
+    if not linked:
+        text = f"{text} {NOT_LINKED_TEXT}"
+    return reply(text, main_menu_keyboard())
+
+
+def menu() -> BotText:
+    return reply(
+        "What would you like to do? Tap a button below, or type /new, /status, /myreports, or /help.",
+        main_menu_keyboard(),
     )
 
 
-def myreports_empty() -> str:
-    return "You haven't created any reports yet. Use /new to create one."
+def help_text() -> BotText:
+    text = (
+        "Here's how I can help:\n"
+        "/new - report a problem\n"
+        "/status N - check a report\n"
+        "/myreports - see your reports\n"
+        "/menu - show the buttons\n"
+        "/cancel - stop what you're doing\n"
+        "To report a problem, tap Report a problem and send a clear photo. "
+        "I'll ask where it is, then show the details so you can submit them."
+    )
+    return reply(text, main_menu_keyboard())
 
 
-def myreports_list(entries: list[tuple[int, str, str, int]], total: int) -> str:
-    lines = ["Your recent reports (most recent first):"]
+def cancel() -> BotText:
+    return reply(
+        "Okay, I've cancelled this. Tap Report a problem or type /new whenever you want to start again.",
+        main_menu_keyboard(),
+    )
+
+
+def cancelled_state() -> BotText:
+    return cancel()
+
+
+def new_report() -> BotText:
+    return reply(
+        "Let's report a problem. Send a photo of the issue, and add a caption if "
+        "you like. Tap Cancel to stop at any time.",
+        cancel_menu_keyboard(),
+    )
+
+
+def waiting_for_photo() -> BotText:
+    return reply(
+        "I'm waiting for a photo of the problem. Please send a clear photo, or tap Cancel to stop.",
+        cancel_menu_keyboard(),
+    )
+
+
+def photo_received_ask_location_caption(caption: str | None = None) -> BotText:
+    return ask_location()
+
+
+def photo_checked_ask_location() -> BotText:
+    return ask_location()
+
+
+def ask_location() -> BotText:
+    return reply(ASK_LOCATION_TEXT, cancel_menu_keyboard())
+
+
+def photo_received_ask_location() -> BotText:
+    return ask_location()
+
+
+def exif_offer(address: str) -> BotText:
+    return reply(
+        f"Your photo has a location near {address}. Should I use this location?",
+        exif_keyboard(),
+    )
+
+
+def exif_invalid() -> BotText:
+    return reply(
+        "That photo location didn't work. Please send a pin, or type the street, area, and city.",
+        cancel_menu_keyboard(),
+    )
+
+
+def exif_declined() -> BotText:
+    return reply(
+        "Okay, I won't use the photo location. Please send a pin, or type the street, area, and city.",
+        cancel_menu_keyboard(),
+    )
+
+
+def photo_mismatch(failed: int = 1) -> BotText:
+    return reply(NOT_CIVIC_PROBLEM_TEXT, photo_problem_keyboard())
+
+
+def photo_unclear(failed: int = 1) -> BotText:
+    return reply(
+        "I couldn't see the problem clearly in that photo. Please send a closer, "
+        "brighter photo of the issue.",
+        photo_problem_keyboard(),
+    )
+
+
+def photo_error_retry() -> BotText:
+    return reply(PHOTO_CHECK_FAILED_TEXT, retry_cancel_keyboard())
+
+
+def stored_photo_damaged_resend() -> BotText:
+    return reply(
+        "I couldn't read the photo saved with this report. Please send it again.",
+        cancel_menu_keyboard(),
+    )
+
+
+def stored_photo_damaged_start_over() -> BotText:
+    return reply(
+        "I couldn't read the photo saved with this report. Tap Report a problem to start again.",
+        main_menu_keyboard(),
+    )
+
+
+def photo_too_large() -> BotText:
+    return reply(
+        "That photo is too large. Please send a smaller photo under 5 MB.",
+        cancel_menu_keyboard(),
+    )
+
+
+def photo_invalid() -> BotText:
+    return reply(
+        "I couldn't use that photo. Please send a clear JPG or PNG photo of the issue.",
+        cancel_menu_keyboard(),
+    )
+
+
+def too_many_photos() -> BotText:
+    return reply(
+        "You can add up to 6 photos for one report. Please send a new report for any extra photos.",
+        main_menu_keyboard(),
+    )
+
+
+def rate_limited() -> BotText:
+    return reply(
+        "You're sending messages too quickly. Please wait a moment, then try again.",
+        main_menu_keyboard(),
+    )
+
+
+def location_invalid(exc: str = "") -> BotText:
+    return reply(
+        "That location didn't look right. Please send a pin, or type the street, area, and city.",
+        cancel_menu_keyboard(),
+    )
+
+
+def location_retry_before() -> BotText:
+    return reply(
+        "Please send the location first. Tap the paperclip, choose Location, and "
+        "send a pin, or type the street address.",
+        cancel_menu_keyboard(),
+    )
+
+
+def location_skip() -> BotText:
+    return reply(
+        "A location is needed before I can submit the report. Please send a pin, "
+        "or type the street, area, and city.",
+        cancel_menu_keyboard(),
+    )
+
+
+def address_not_found() -> BotText:
+    return reply(LOCATION_NOT_FOUND_TEXT, cancel_menu_keyboard())
+
+
+def address_verify_failed() -> BotText:
+    return reply(
+        "I couldn't check that address just now. Please send a location pin, or "
+        "try typing the street, area, and city again.",
+        cancel_menu_keyboard(),
+    )
+
+
+def state_prompt() -> BotText:
+    return reply(
+        "Which state is the problem in? Type a state name or code, for example UP or Uttar Pradesh.",
+        cancel_menu_keyboard(),
+    )
+
+
+def link_code_invalid() -> BotText:
+    return reply(
+        "That link code is invalid or has expired. Open the website, go to "
+        "Profile, and tap Connect Telegram to get a new code.",
+        main_menu_keyboard(),
+    )
+
+
+def link_success(username: str = "") -> BotText:
+    return reply(
+        "Your Telegram account is linked. You can now report a problem or check your reports.",
+        main_menu_keyboard(),
+    )
+
+
+def not_linked() -> BotText:
+    return reply(NOT_LINKED_TEXT, main_menu_keyboard())
+
+
+def not_linked_confirm() -> BotText:
+    return not_linked()
+
+
+def link_first_status() -> BotText:
+    return not_linked()
+
+
+def status_missing_id() -> BotText:
+    return reply(
+        "Which report should I check? Type /status followed by the report number, like /status 12.",
+        main_menu_keyboard(),
+    )
+
+
+def status_invalid_id() -> BotText:
+    return reply(
+        "That report number didn't look right. Please type it as digits, like /status 12.",
+        main_menu_keyboard(),
+    )
+
+
+def report_not_found() -> BotText:
+    return reply(
+        "I couldn't find that report. It may have been deleted, or the number may be wrong.",
+        main_menu_keyboard(),
+    )
+
+
+def report_closed(report_id: int) -> BotText:
+    return reply(
+        f"Report #{report_id} is closed. If the problem is back, tap Report a problem to send a new one.",
+        main_menu_keyboard(),
+    )
+
+
+def status_report(
+    report_id: int,
+    status_label: str,
+    title: str,
+    time_info: str = "",
+    site_url: str = "",
+) -> BotText:
+    parts = [f"Report #{report_id} is {status_label}: {title}."]
+    if site_url:
+        parts.append(f"You can see it here: {site_url}/reports/{report_id}/")
+    parts.append("Type /myreports to see all your reports, or /new to report another problem.")
+    return reply(" ".join(parts), main_menu_keyboard())
+
+
+def myreports_empty() -> BotText:
+    return reply(
+        "You haven't reported anything yet. Tap Report a problem or type /new to start.",
+        main_menu_keyboard(),
+    )
+
+
+def myreports_list(entries: list[tuple[int, str, str, int]], total: int) -> BotText:
+    lines = ["Your recent reports:"]
     for report_id, title, status_label, days in entries:
-        age_str = f" {days} day(s) ago" if days > 0 else " just now"
-        lines.append(f"Report #{report_id}: {title} — {status_label}{age_str}")
+        age_str = f"{days} days ago" if days > 0 else "just now"
+        lines.append(f"Report #{report_id}: {title} — {status_label} ({age_str})")
     if total > 10:
         lines.append(f"... and {total - 10} more")
-    lines.append("Use /new to create a new report, or /status <id> to check a specific report.")
-    return "\n".join(lines)
+    lines.append("Tap /status N to check one, or /new to report a problem.")
+    return reply("\n".join(lines), main_menu_keyboard())
 
 
-def cancel() -> str:
-    return (
-        "Your report creation has been cancelled. 🛑\n"
-        "Type /new to start over, or /myreports to see your existing reports."
+def summary_replies(draft: dict) -> BotText:
+    return reply(
+        f"Here's a summary. Please check these details:\n{format_summary(draft)}\n"
+        "Tap Submit to send it, Edit category to change the type, or Cancel to stop.",
+        summary_keyboard(),
     )
 
 
-def help_text() -> str:
-    return "\n".join(
-        [
-            "CivicConnect Telegram bot help:",
-            "",
-            "/start — Welcome message and main menu",
-            "/new — Start creating a new report",
-            "/status <id> — Check a report's status",
-            "/myreports — List your reports",
-            "/cancel — Cancel current report creation",
-            "",
-            "To create a report:",
-            "1. Send a photo (optionally with a caption describing the issue)",
-            "2. Send an exact location pin using Telegram's location attachment",
-            "3. Review the auto-generated summary",
-            "4. Confirm to submit the report,",
-            "   or use 'Change category' to modify",
-        ]
+def change_category_prompt(categories) -> BotText:
+    return reply(
+        "Choose a category below, or type its name.",
+        category_keyboard(categories),
     )
 
 
-def photo_received_ask_location_caption(caption: str | None = None) -> str:
-    lines = ["Great! I received your photo. 📸"]
-    if caption:
-        lines.append(f"Caption noted: {caption}")
-    lines.append(
-        "Where is the issue? Send your exact location pin, or type the full address and I will verify it."
-    )
-    return "\n".join(lines)
-
-
-def photo_checked_ask_location() -> str:
-    return "The photo was checked. Now send your location pin, or type the full address and I will verify it."
-
-
-def waiting_for_photo() -> str:
-    return "I'm waiting for your photo. 📸\nPlease send a photo of the issue, or type /cancel to stop."
-
-
-def summary_replies(draft: dict) -> str:
-    return "\n".join(
-        [
-            "Here's a summary of your report for review: 📋",
-            format_summary(draft),
-            "Please confirm the details are correct:",
-            "  Confirm - Submit this report",
-            "  Change category - Modify the category",
-            "  Cancel - Stop and discard",
-        ]
+def unknown_category(categories) -> BotText:
+    return reply(
+        "I didn't recognize that category. Please choose one from the buttons, or type its name.",
+        category_keyboard(categories),
     )
 
 
-def change_category_prompt(categories) -> str:
-    lines = ["Choose a category by replying with its code:"]
-    lines.extend(f"  {code} - {label}" for code, label in categories)
-    return "\n".join(lines)
-
-
-def unknown_category(codes) -> str:
-    return "Unknown category. Reply with one of: " + ", ".join(codes)
-
-
-def not_linked_confirm() -> str:
-    return (
-        "Please link your account first: open your profile page on the website and press 'Connect Telegram'."
+def daily_limit() -> BotText:
+    return reply(
+        "You've reached today's limit of 5 reports. Please try again tomorrow.",
+        main_menu_keyboard(),
     )
 
 
-def daily_limit() -> str:
-    return "You have reached the limit of 5 reports per day. Please try again tomorrow."
-
-
-def no_photo_stored() -> str:
-    return "No photo stored for this report. Type /new to start again."
-
-
-def photo_unusable(detail: str) -> str:
-    return f"That photo could not be used: {detail}\nType /new to try again."
-
-
-def confirm_location_missing(exc: str) -> str:
-    return (
-        f"{exc} A report cannot be submitted without a valid location.\n"
-        "Please send your location pin using Telegram's location attachment."
+def no_photo_stored() -> BotText:
+    return reply(
+        "There's no photo saved for this report. Tap Report a problem to start again.",
+        main_menu_keyboard(),
     )
 
 
-def confirm_state_missing() -> str:
-    return (
-        "I couldn't determine the state from the location.\n"
-        "Which state is this issue in? Reply with a state name or code, for example UP or Uttar Pradesh."
+def photo_unusable(detail: str = "") -> BotText:
+    return reply(
+        "I couldn't use that photo. Please send a clear JPG or PNG photo of the issue.",
+        cancel_menu_keyboard(),
     )
 
 
-def confirm_mismatch() -> str:
-    return (
-        "That photo does not show a public infrastructure problem. Please send another photo.\n"
-        "Please send another photo. Your draft was kept."
+def confirm_location_missing(exc: str = "") -> BotText:
+    return reply(
+        "I still need a location before I can submit. Please send a pin, or type the street, area, and city.",
+        cancel_menu_keyboard(),
     )
 
 
-def report_submitted(report_id: int, status_label: str, site_url: str) -> str:
-    lines = [
-        f"Your report was submitted. ✅ Ticket #{report_id}",
-        f"Status: {status_label}",
-    ]
+def confirm_state_missing() -> BotText:
+    return state_prompt()
+
+
+def confirm_mismatch() -> BotText:
+    return reply(NOT_CIVIC_PROBLEM_TEXT, photo_problem_keyboard())
+
+
+def report_submitted(report_id: int, category_label: str, priority_label: str) -> BotText:
+    return reply(
+        f"Report #{report_id} submitted. Category: {category_label}. Priority: "
+        f"{priority_label}. Check progress any time with /status {report_id}.",
+        post_submit_keyboard(),
+    )
+
+
+def extra_photo_prompt(report_id: int) -> BotText:
+    return reply(
+        f"Send another photo of the problem for Report #{report_id}.",
+        cancel_menu_keyboard(),
+    )
+
+
+def extra_photo_waiting() -> BotText:
+    return reply(
+        "Please send a photo of the problem, or tap Cancel to stop.",
+        cancel_menu_keyboard(),
+    )
+
+
+def extra_photo_saved(report_id: int) -> BotText:
+    return reply(
+        f"Added your photo to Report #{report_id}.",
+        post_submit_keyboard(),
+    )
+
+
+def extra_report_not_found() -> BotText:
+    return reply(
+        "I couldn't find that report anymore. It may have been deleted.",
+        main_menu_keyboard(),
+    )
+
+
+def unsupported_content(kind: str) -> BotText:
+    messages_by_kind = {
+        "sticker": (
+            "I can't use stickers. I can help with photos, text, or a location pin, "
+            "so please send a photo of the problem or type what's wrong."
+        ),
+        "voice": (
+            "I can't listen to voice notes yet. Please type what's wrong, or send a photo of the problem."
+        ),
+        "video": "I can't use videos. A photo of the problem or a short typed note works best.",
+        "video_note": (
+            "I can't use round video messages. Please send a photo of the problem, or type what's wrong."
+        ),
+        "document": "I can't open files. Please send a photo of the problem, or type what's wrong.",
+        "contact": ("I can't use contact cards. Please send a photo of the problem, or type what's wrong."),
+        "poll": "I can't use polls. Please send a photo of the problem, or type what's wrong.",
+        "audio": "I can't play audio files. Please type what's wrong, or send a photo of the problem.",
+        "animation": "I can't use GIFs. Please send a photo of the problem, or type what's wrong.",
+        "other": (
+            "I can't use that kind of message. I can use photos, text, and location "
+            "pins, so please send a photo or type what's wrong."
+        ),
+    }
+    return reply(messages_by_kind.get(kind, messages_by_kind["other"]), main_menu_keyboard())
+
+
+def forwarded_message() -> BotText:
+    return reply(
+        "It looks like you forwarded that message. Please send the photo or "
+        "description yourself so I can help.",
+        main_menu_keyboard(),
+    )
+
+
+def edited_message() -> BotText:
+    return reply(
+        "I can't change a message after it's sent. Please send your new details as a new message.",
+        main_menu_keyboard(),
+    )
+
+
+def group_chat() -> BotText:
+    return reply(
+        "I work best in a private chat. Open a private chat with me to report a "
+        "problem or check your reports.",
+        main_menu_keyboard(),
+    )
+
+
+def empty_message() -> BotText:
+    return reply(
+        "I didn't see anything in that message. Send a photo of the problem, type "
+        "what's wrong, or share a location pin.",
+        main_menu_keyboard(),
+    )
+
+
+def unknown_command() -> BotText:
+    return reply(
+        "I don't know that command. Tap a button below, or type /help to see what I can do.",
+        main_menu_keyboard(),
+    )
+
+
+def unknown_callback() -> BotText:
+    return reply(
+        "That button is no longer active. Please use the menu below.",
+        main_menu_keyboard(),
+    )
+
+
+def generic_error() -> BotText:
+    return reply(GENERIC_ERROR_TEXT, error_keyboard())
+
+
+def watchdog() -> BotText:
+    return reply(WATCHDOG_TEXT)
+
+
+def job_failed() -> BotText:
+    return reply(GENERIC_ERROR_TEXT, error_keyboard())
+
+
+def resolution_confirmed(report_id: int) -> BotText:
+    return reply(
+        f"Thanks for confirming that Report #{report_id} is fixed.",
+        main_menu_keyboard(),
+    )
+
+
+def resolution_reopened(report_id: int) -> BotText:
+    return reply(
+        f"Thanks for letting us know. Report #{report_id} is reopened and the team will look at it again.",
+        main_menu_keyboard(),
+    )
+
+
+def resolution_not_allowed(report_id: int) -> BotText:
+    return reply(
+        f"Report #{report_id} can't be updated that way right now. Use /status "
+        f"{report_id} to see where it stands.",
+        main_menu_keyboard(),
+    )
+
+
+def resolution_already_confirmed(report_id: int) -> BotText:
+    return reply(
+        f"Report #{report_id} is already confirmed fixed. Thanks for checking.",
+        main_menu_keyboard(),
+    )
+
+
+def status_notification(report_id: int, status_label: str, site_url: str = "") -> str:
+    text = f"Report #{report_id} is now {status_label}."
     if site_url:
-        lines.append(f"Track it here: {site_url}/reports/{report_id}/")
-    lines.append("Type /new to create another report.")
-    return "\n".join(lines)
+        text = f"{text} View it at {site_url}/reports/{report_id}/"
+    return text
 
 
+# ── Formatting helpers ───────────────────────────────────────────────
 def format_summary(draft: dict) -> str:
-    title = draft.get("title", "")[:80]
-    description = draft.get("description", "")[:200]
-    category = draft.get("category", "other")
+    from reports.models import Report
+
+    title = str(draft.get("title", ""))[:80]
+    description = str(draft.get("description", ""))[:200]
+    category_code = draft.get("category", "other")
+    category = dict(Report.CATEGORIES).get(category_code, "Other Hazard")
     hazards = draft.get("hazards", [])
-    hazards_str = ", ".join(hazards[:3]) if hazards else "—"
-    state = draft.get("state") or "not set"
-    language = draft.get("language", "en")
-    confidence = draft.get("confidence", 0.0)
+    hazards_str = ", ".join(hazards[:3]) if hazards else "None"
+    state = draft.get("state") or "Not set"
     lines = [
-        f"Title: {title}",
-        f"Description: {description}",
+        f"Problem: {title}",
+        f"Details: {description}",
         f"Category: {category}",
+        f"Location: {draft.get('location_text') or 'Not set'}",
         f"State: {state}",
         f"Hazards: {hazards_str}",
-        f"Language: {language}",
-        f"Confidence: {confidence:.2f}",
     ]
     return "\n".join(lines)
-
-
-def status_notification(report_id: int, status_label: str, site_url: str) -> str:
-    message = f"Report #{report_id} is now {status_label}"
-    if site_url:
-        message = f"{message}\nView it at {site_url}/reports/{report_id}/"
-    return message
-
-
-LOCATION_PLACEHOLDER = "Location provided"
-DEFAULT_TITLE = "Issue report"
-DEFAULT_DESCRIPTION = "No description provided"
-EXIF_ADDRESS_FALLBACK = "the photo location"
-EXIF_BUTTON_YES_LABEL = "Yes, use this"
-EXIF_BUTTON_NO_LABEL = "No, send location"
 
 
 def status_time_info(days: int, hours: int) -> str:
     if days > 0 or hours > 0:
         return f" (created {days}d {hours}h ago)"
     return " (just now)"
+
+
+def status_change_text(report, site_url: str = "") -> str:
+    status = report.status
+    report_id = report.id
+    messages_by_status = {
+        "reported": f"Report #{report_id} was received and is waiting for review.",
+        "acknowledged": f"Report #{report_id} was seen by the team and is being reviewed.",
+        "assigned": f"Report #{report_id} has been assigned to a crew.",
+        "progress": f"Report #{report_id} is in progress. The team is working on it.",
+        "resolved": (
+            f"Report #{report_id} is marked fixed. Can you check it? Tap Yes, fixed or No, still broken."
+        ),
+        "confirmed": f"Report #{report_id} is confirmed fixed. Thank you for letting us know.",
+        "reopened": f"Report #{report_id} was reopened and is back with the team.",
+    }
+    text = messages_by_status.get(status, f"Report #{report_id} is now {report.get_status_display()}.")
+    if site_url:
+        text = f"{text} View it here: {site_url}/reports/{report_id}/"
+    return text
+
+
+def status_change_keyboard(report):
+    if report.status == "resolved":
+        return resolution_keyboard(report.id)
+    return None
+
+
+# ── Situation registry used by copy coverage tests ───────────────────
+def _sample_report(status="resolved"):
+    class SampleReport:
+        id = 7
+        status = status
+
+        def get_status_display(self):
+            return self.status.title()
+
+    return SampleReport()
+
+
+SITUATIONS = {
+    "welcome": lambda: welcome(False),
+    "menu": menu,
+    "help": help_text,
+    "cancel": cancel,
+    "new_report": new_report,
+    "waiting_for_photo": waiting_for_photo,
+    "ask_location": ask_location,
+    "exif_offer": lambda: exif_offer("MG Road"),
+    "exif_invalid": exif_invalid,
+    "exif_declined": exif_declined,
+    "photo_mismatch": photo_mismatch,
+    "photo_unclear": photo_unclear,
+    "photo_error_retry": photo_error_retry,
+    "stored_photo_damaged_resend": stored_photo_damaged_resend,
+    "stored_photo_damaged_start_over": stored_photo_damaged_start_over,
+    "photo_too_large": photo_too_large,
+    "photo_invalid": photo_invalid,
+    "photo_unusable": photo_unusable,
+    "too_many_photos": too_many_photos,
+    "rate_limited": rate_limited,
+    "location_invalid": location_invalid,
+    "location_retry_before": location_retry_before,
+    "location_skip": location_skip,
+    "address_not_found": address_not_found,
+    "address_verify_failed": address_verify_failed,
+    "state_prompt": state_prompt,
+    "link_code_invalid": link_code_invalid,
+    "link_success": link_success,
+    "not_linked": not_linked,
+    "status_missing_id": status_missing_id,
+    "status_invalid_id": status_invalid_id,
+    "report_not_found": report_not_found,
+    "report_closed": lambda: report_closed(7),
+    "status_report": lambda: status_report(7, "In Progress", "Pothole", site_url="https://x.test"),
+    "myreports_empty": myreports_empty,
+    "myreports_list": lambda: myreports_list([(7, "Pothole", "In Progress", 3)], 1),
+    "summary": lambda: summary_replies(
+        {
+            "title": "Pothole",
+            "description": "Deep pothole",
+            "category": "road",
+            "location_text": "MG Road",
+            "state": "KA",
+            "hazards": [],
+        }
+    ),
+    "change_category": lambda: change_category_prompt([("road", "Road Damage")]),
+    "unknown_category": lambda: unknown_category([("road", "Road Damage")]),
+    "daily_limit": daily_limit,
+    "no_photo_stored": no_photo_stored,
+    "confirm_location_missing": confirm_location_missing,
+    "report_submitted": lambda: report_submitted(7, "Road Damage", "Medium"),
+    "extra_photo_prompt": lambda: extra_photo_prompt(7),
+    "extra_photo_waiting": extra_photo_waiting,
+    "extra_photo_saved": lambda: extra_photo_saved(7),
+    "extra_report_not_found": extra_report_not_found,
+    "unsupported_sticker": lambda: unsupported_content("sticker"),
+    "unsupported_voice": lambda: unsupported_content("voice"),
+    "unsupported_video": lambda: unsupported_content("video"),
+    "unsupported_video_note": lambda: unsupported_content("video_note"),
+    "unsupported_document": lambda: unsupported_content("document"),
+    "unsupported_contact": lambda: unsupported_content("contact"),
+    "unsupported_poll": lambda: unsupported_content("poll"),
+    "unsupported_audio": lambda: unsupported_content("audio"),
+    "unsupported_animation": lambda: unsupported_content("animation"),
+    "unsupported_other": lambda: unsupported_content("other"),
+    "forwarded_message": forwarded_message,
+    "edited_message": edited_message,
+    "group_chat": group_chat,
+    "empty_message": empty_message,
+    "unknown_command": unknown_command,
+    "unknown_callback": unknown_callback,
+    "generic_error": generic_error,
+    "watchdog": watchdog,
+    "job_failed": job_failed,
+    "resolution_confirmed": lambda: resolution_confirmed(7),
+    "resolution_reopened": lambda: resolution_reopened(7),
+    "resolution_not_allowed": lambda: resolution_not_allowed(7),
+    "resolution_already_confirmed": lambda: resolution_already_confirmed(7),
+    "status_change_reported": lambda: status_change_text(_sample_report("reported")),
+    "status_change_resolved": lambda: status_change_text(_sample_report("resolved")),
+}
