@@ -21,6 +21,8 @@ jobs:
         run: pip install -r requirements-dev.txt
       - name: Lint
         run: python -m ruff check .
+      - name: Format check
+        run: python -m ruff format --check .
       - name: Django system checks
         run: python manage.py check
       - name: Migration drift check
