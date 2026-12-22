@@ -14,6 +14,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
+from PIL.TiffImagePlugin import IFDRational
 
 from .channels import core, telegram
 from .channels.base import (
@@ -28,9 +29,35 @@ from .models import ChannelLink, ChannelLinkCode, ChannelSession, Report
 WEBHOOK_SECRET = "hook-secret"
 
 
-def _jpeg_bytes(size=(64, 64)):
+def _jpeg_bytes(size=(64, 64), gps=None):
     buffer = io.BytesIO()
-    Image.new("RGB", size, (200, 120, 80)).save(buffer, format="JPEG")
+    image = Image.new("RGB", size, (200, 120, 80))
+    if gps:
+        lat, lng = gps
+        lat_abs, lng_abs = abs(lat), abs(lng)
+        lat_deg, lng_deg = int(lat_abs), int(lng_abs)
+        lat_min = int((lat_abs - lat_deg) * 60)
+        lng_min = int((lng_abs - lng_deg) * 60)
+        lat_sec = (lat_abs - lat_deg - lat_min / 60) * 3600
+        lng_sec = (lng_abs - lng_deg - lng_min / 60) * 3600
+        exif = Image.Exif()
+        exif[34853] = {
+            1: "N" if lat >= 0 else "S",
+            2: (
+                IFDRational(lat_deg),
+                IFDRational(lat_min),
+                IFDRational(round(lat_sec, 4)),
+            ),
+            3: "E" if lng >= 0 else "W",
+            4: (
+                IFDRational(lng_deg),
+                IFDRational(lng_min),
+                IFDRational(round(lng_sec, 4)),
+            ),
+        }
+        image.save(buffer, format="JPEG", exif=exif)
+    else:
+        image.save(buffer, format="JPEG")
     return buffer.getvalue()
 
 
@@ -559,6 +586,158 @@ class TelegramChannelTests(TestCase):
         empty.refresh_from_db()
         self.assertEqual(empty.state, "awaiting_location")
         self.assertIn("Please send your location pin", replies[0])
+
+    def test_photo_with_gps_requires_confirmation_then_uses_location(self):
+        self._link()
+        gps_jpeg = _jpeg_bytes(gps=(26.4499, 80.3319))
+        session = self._session(state="awaiting_photo", external_id=str(self.chat_id))
+        with patch(
+            "reports.geocode.reverse_geocode",
+            return_value=(
+                {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
+                200,
+            ),
+        ) as reverse, patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            replies = core._handle_awaiting_photo(session, None, gps_jpeg)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location_confirm")
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertAlmostEqual(session.draft["pending_exif_latitude"], 26.4499, places=3)
+        self.assertAlmostEqual(session.draft["pending_exif_longitude"], 80.3319, places=3)
+        self.assertEqual(session.draft["pending_exif_address"], "Hardeo Nagar, Kanpur")
+        self.assertTrue(any("Yes, use this" in reply for reply in replies))
+        self.assertTrue(any("No, send location" in reply for reply in replies))
+        reverse.assert_called_once()
+
+        replies = core.handle_incoming(
+            channel="telegram",
+            external_id=str(self.chat_id),
+            callback_data=core.EXIF_CONFIRM_YES,
+        )
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertAlmostEqual(session.draft["latitude"], 26.4499, places=3)
+        self.assertAlmostEqual(session.draft["longitude"], 80.3319, places=3)
+        self.assertEqual(session.draft["location_text"], "Hardeo Nagar, Kanpur")
+        self.assertEqual(session.draft["state"], "UP")
+        self.assertEqual(session.draft["location_source"], "exif_confirmed")
+        self.assertNotIn("pending_exif_latitude", session.draft)
+        self.assertTrue(any("summary" in reply.lower() for reply in replies))
+
+        confirm_replies = core._handle_summary(session, "confirm")
+        self.assertTrue(Report.objects.exists(), confirm_replies)
+        report = Report.objects.get()
+        self.assertAlmostEqual(float(report.latitude), 26.4499, places=3)
+        self.assertAlmostEqual(float(report.longitude), 80.3319, places=3)
+        self.assertEqual(report.address, "Hardeo Nagar, Kanpur")
+        self.assertEqual(report.state, "UP")
+
+    def test_photo_with_gps_rejection_does_not_use_exif_location(self):
+        gps_jpeg = _jpeg_bytes(gps=(26.4499, 80.3319))
+        session = self._session(state="awaiting_photo", external_id="9021")
+        with patch(
+            "reports.geocode.reverse_geocode",
+            return_value=(
+                {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
+                200,
+            ),
+        ), patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            core._handle_awaiting_photo(session, None, gps_jpeg)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location_confirm")
+
+        replies = core._handle_location_confirm(session, callback_data=core.EXIF_CONFIRM_NO)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertNotIn("location_text", session.draft)
+        self.assertNotIn("pending_exif_latitude", session.draft)
+        self.assertTrue(any("won't use" in reply for reply in replies))
+
+        self._link()
+        core._handle_confirm(session)
+        self.assertEqual(Report.objects.count(), 0)
+
+    def test_photo_without_gps_does_not_offer_exif_confirmation(self):
+        session = self._session(state="awaiting_photo", external_id="9022")
+        with patch("reports.geocode.reverse_geocode") as reverse, patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            replies = core._handle_awaiting_photo(session, None, self.jpeg)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertNotIn("pending_exif_latitude", session.draft)
+        self.assertNotIn("latitude", session.draft)
+        reverse.assert_not_called()
+        self.assertTrue(any("location" in reply.lower() for reply in replies))
+
+    def test_photo_with_invalid_gps_is_treated_as_no_location(self):
+        bad_jpeg = _jpeg_bytes(gps=(95, 200))
+        session = self._session(state="awaiting_photo", external_id="9023")
+        with patch("reports.geocode.reverse_geocode") as reverse, patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            core._handle_awaiting_photo(session, None, bad_jpeg)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("pending_exif_latitude", session.draft)
+        reverse.assert_not_called()
+
+    def test_photo_with_gps_webhook_sends_confirmation_buttons(self):
+        self._link()
+        gps_jpeg = _jpeg_bytes(gps=(26.4499, 80.3319))
+        with patch("reports.channels.telegram.requests") as mocked, patch(
+            "reports.geocode.reverse_geocode",
+            return_value=(
+                {"success": True, "address": "Hardeo Nagar, Kanpur", "state": "UP"},
+                200,
+            ),
+        ), patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            mocked.get.side_effect = lambda url, **kw: (
+                FakeResponse({"ok": True, "result": {"file_path": "photos/one.jpg"}})
+                if "getFile" in url
+                else FakeResponse(content=gps_jpeg)
+            )
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self._post(self._message(1, text="/new"))
+            self._post(
+                self._message(
+                    2,
+                    photo=[{"file_id": "photo-1", "file_size": len(gps_jpeg)}],
+                    caption="Pothole near the market",
+                )
+            )
+        session = ChannelSession.objects.get(
+            channel="telegram", external_id=str(self.chat_id)
+        )
+        self.assertEqual(session.state, "awaiting_location_confirm")
+        markups = [
+            call.kwargs["json"].get("reply_markup")
+            for call in mocked.post.call_args_list
+            if call.kwargs["json"].get("reply_markup")
+        ]
+        self.assertTrue(markups)
+        labels = [
+            button["text"]
+            for row in markups[-1]["inline_keyboard"]
+            for button in row
+        ]
+        self.assertIn("Yes, use this", labels)
+        self.assertIn("No, send location", labels)
 
     def test_photo_mismatch_on_receipt_is_refused_immediately(self):
         session = self._session(state="awaiting_photo", external_id="9013")

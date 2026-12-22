@@ -47,6 +47,38 @@ from reports.validation import LocationRequired, parse_coordinates
 
 log = logging.getLogger(__name__)
 
+EXIF_CONFIRM_YES = "exif_confirm_yes"
+EXIF_CONFIRM_NO = "exif_confirm_no"
+PENDING_EXIF_KEYS = (
+    "pending_exif_latitude",
+    "pending_exif_longitude",
+    "pending_exif_address",
+    "pending_exif_state",
+)
+
+
+def _clear_pending_exif(draft):
+    for key in PENDING_EXIF_KEYS:
+        draft.pop(key, None)
+
+
+def reply_markup_for_session(channel: str, external_id: str):
+    """Return inline confirmation buttons while waiting for an EXIF location."""
+    session = ChannelSession.objects.filter(channel=channel, external_id=external_id).first()
+    if not session or session.state != "awaiting_location_confirm":
+        return None
+    draft = session.draft if isinstance(session.draft, dict) else {}
+    if draft.get("pending_exif_latitude") is None or draft.get("pending_exif_longitude") is None:
+        return None
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "Yes, use this", "callback_data": EXIF_CONFIRM_YES},
+                {"text": "No, send location", "callback_data": EXIF_CONFIRM_NO},
+            ]
+        ]
+    }
+
 
 def _draft_photo_entries(draft):
     """Return stored base64 photos (new list format or legacy single photo)."""
@@ -91,6 +123,165 @@ def _draft_has_valid_location(draft):
     except LocationRequired:
         return False
     return True
+
+
+def _photo_gps_hint(photo_bytes):
+    """Return validated EXIF ``(lat, lon)`` from raw photo bytes, or ``None``."""
+    if not photo_bytes:
+        return None
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from reports.uploads import extract_gps_hint
+
+    try:
+        hint = extract_gps_hint(
+            SimpleUploadedFile("telegram_photo.jpg", photo_bytes, content_type="image/jpeg")
+        )
+    except Exception:
+        return None
+    if not hint:
+        return None
+    try:
+        return parse_coordinates(hint[0], hint[1])
+    except LocationRequired:
+        return None
+
+
+def _draft_photo_gps(draft):
+    """Return the first valid EXIF GPS pair among the draft's photos."""
+    entries = _draft_photo_entries(draft)
+    if not entries:
+        return None
+    photos, decode_error = _decode_photo_entries(entries)
+    if decode_error or not photos:
+        return None
+    for photo_bytes in photos:
+        coords = _photo_gps_hint(photo_bytes)
+        if coords:
+            return coords
+    return None
+
+
+def _offer_exif_location(session: ChannelSession, draft: dict, coords):
+    """Ask the resident to confirm a photo-EXIF location before using it."""
+    lat, lon = coords
+    try:
+        from reports.geocode import reverse_geocode
+
+        geo_result, status = reverse_geocode(lat, lon)
+    except Exception:
+        geo_result, status = {}, 0
+    if status == 200 and isinstance(geo_result, dict) and geo_result.get("success"):
+        address = str(geo_result.get("address") or f"{lat:.6f}, {lon:.6f}")[:255]
+        state_code = str(geo_result.get("state") or "")
+    else:
+        address = f"{lat:.6f}, {lon:.6f}"
+        state_code = ""
+    draft["pending_exif_latitude"] = lat
+    draft["pending_exif_longitude"] = lon
+    draft["pending_exif_address"] = address
+    draft["pending_exif_state"] = state_code
+    session.draft = draft
+    session.state = "awaiting_location_confirm"
+    session.save(update_fields=["draft", "state", "updated_at"])
+    return [
+        f"Your photo includes GPS coordinates near: {address}",
+        "Should I use this photo location?",
+        "  Yes, use this - Use the photo location",
+        "  No, send location - Send a pin or type the address",
+    ]
+
+
+def _offer_exif_if_available(session: ChannelSession, draft: dict):
+    coords = _draft_photo_gps(draft)
+    if not coords:
+        return None
+    return _offer_exif_location(session, draft, coords)
+
+
+def _handle_location_confirm(
+    session: ChannelSession,
+    callback_data: str | None = None,
+    text: str | None = None,
+    location: dict[str, float] | None = None,
+    photo_bytes: bytes | None = None,
+) -> list[str]:
+    """Apply or reject a photo-EXIF location after explicit confirmation."""
+    draft = dict(session.draft) if isinstance(session.draft, dict) else {}
+
+    if photo_bytes is not None:
+        _clear_pending_exif(draft)
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        return _handle_awaiting_location(session, text, None, photo_bytes=photo_bytes)
+
+    if location is not None:
+        _clear_pending_exif(draft)
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        return _handle_awaiting_location(session, text, location)
+
+    action = (callback_data or text or "").strip().lower()
+    if action in (EXIF_CONFIRM_YES, "yes", "yes, use this", "use this", "use_this"):
+        try:
+            lat, lon = parse_coordinates(
+                draft.get("pending_exif_latitude"),
+                draft.get("pending_exif_longitude"),
+            )
+        except LocationRequired:
+            _clear_pending_exif(draft)
+            session.draft = draft
+            session.state = "awaiting_location"
+            session.save(update_fields=["draft", "state", "updated_at"])
+            return [
+                "That photo location is not valid. Please send your location pin or type "
+                "the full address."
+            ]
+        address = str(draft.get("pending_exif_address") or f"{lat:.6f}, {lon:.6f}")[:255]
+        state_code = str(draft.get("pending_exif_state") or "").strip()
+        _clear_pending_exif(draft)
+        draft["latitude"] = lat
+        draft["longitude"] = lon
+        draft["location_text"] = address
+        if state_code:
+            draft["state"] = state_code
+        draft["location_source"] = "exif_confirmed"
+        session.draft = draft
+        session.save(update_fields=["draft", "updated_at"])
+        return _show_summary_after_location(session)
+
+    if action in (EXIF_CONFIRM_NO, "no", "no, send location", "send location", "send_location"):
+        _clear_pending_exif(draft)
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        return [
+            "Okay, I won't use the photo location. Please send your location pin, or "
+            "type the full address and I will verify it."
+        ]
+
+    if text:
+        _clear_pending_exif(draft)
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        return _handle_awaiting_location(session, text, None)
+
+    if draft.get("pending_exif_latitude") is not None:
+        address = draft.get("pending_exif_address") or "the photo location"
+        return [
+            f"Your photo includes GPS coordinates near: {address}",
+            "Should I use this photo location?",
+            "  Yes, use this - Use the photo location",
+            "  No, send location - Send a pin or type the address",
+        ]
+
+    session.draft = draft
+    session.state = "awaiting_location"
+    session.save(update_fields=["draft", "state", "updated_at"])
+    return ["Please send your location pin, or type the full address and I will verify it."]
 
 
 def _photos_already_checked(draft, count):
@@ -367,6 +558,15 @@ def handle_incoming(
             session, text_value or None, location, photo_bytes=photo_bytes
         )
 
+    if state == "awaiting_location_confirm":
+        return _handle_location_confirm(
+            session,
+            callback_data=callback_data,
+            text=text_value or None,
+            location=location,
+            photo_bytes=photo_bytes,
+        )
+
     if state == "summary":
         return _handle_summary(session, callback_data, text_value or None)
 
@@ -416,6 +616,9 @@ def _handle_awaiting_location(
             session.state = "awaiting_location"
             session.save(update_fields=["state", "updated_at"])
             return _show_summary_after_location(session)
+        exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
+        if exif_replies:
+            return exif_replies
         return [
             "Photo received.",
             "Now send your location pin, or type the full address and I will verify it.",
@@ -429,8 +632,10 @@ def _handle_awaiting_location(
                 str(exc),
                 "Please send your location pin, or type the full address and I will verify it.",
             ]
+        _clear_pending_exif(draft)
         draft["latitude"] = lat
         draft["longitude"] = lon
+        draft["location_source"] = "pin"
         # A new pin invalidates any state kept from an earlier location.
         draft.pop("state", None)
         try:
@@ -458,6 +663,9 @@ def _handle_awaiting_location(
                     return replies
             if _draft_has_valid_location(session.draft):
                 return _show_summary_after_location(session)
+            exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
+            if exif_replies:
+                return exif_replies
             return [
                 "Please send your location pin, or type the full address and I will "
                 "verify it, before retrying."
@@ -483,8 +691,10 @@ def _handle_awaiting_location(
             except LocationRequired:
                 lat = lon = None
             if lat is not None:
+                _clear_pending_exif(draft)
                 draft["latitude"] = lat
                 draft["longitude"] = lon
+                draft["location_source"] = "typed_address"
                 draft["location_text"] = str(geo_result.get("address") or text.strip())[:255]
                 if geo_result.get("state"):
                     draft["state"] = geo_result["state"]
@@ -799,6 +1009,9 @@ def _handle_awaiting_photo(
         session.save(update_fields=["state", "updated_at"])
         if _draft_has_valid_location(session.draft):
             return _show_summary_after_location(session)
+        exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
+        if exif_replies:
+            return exif_replies
 
         replies = ["Great! I received your photo. 📸"]
         if text:
@@ -820,6 +1033,9 @@ def _handle_awaiting_photo(
         session.save(update_fields=["state", "updated_at"])
         if _draft_has_valid_location(session.draft):
             return _show_summary_after_location(session)
+        exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
+        if exif_replies:
+            return exif_replies
         return [
             "The photo was checked. Now send your location pin, or type the full "
             "address and I will verify it.",
@@ -964,18 +1180,28 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
         return ["The stored photo is damaged. Type /new to start again."]
 
     cleaned_photos = []
+    photo_gps = None
     for index, photo_data in enumerate(photos):
-        cleaned, _gps_hint, upload_error = validate_and_clean_image(
+        cleaned, gps_hint, upload_error = validate_and_clean_image(
             SimpleUploadedFile(f"telegram_{index}.jpg", photo_data, content_type="image/jpeg")
         )
         if upload_error:
             return [f"That photo could not be used: {upload_error}", "Type /new to try again."]
         if cleaned:
             cleaned_photos.append(cleaned)
+        if gps_hint and photo_gps is None:
+            try:
+                photo_gps = parse_coordinates(gps_hint[0], gps_hint[1])
+            except LocationRequired:
+                photo_gps = None
 
     try:
         lat, lon = parse_coordinates(draft.get("latitude"), draft.get("longitude"))
     except LocationRequired as exc:
+        if photo_gps:
+            exif_replies = _offer_exif_location(session, draft, photo_gps)
+            if exif_replies:
+                return exif_replies
         session.draft = draft
         session.state = "awaiting_location"
         session.save(update_fields=["draft", "state", "updated_at"])

@@ -138,14 +138,17 @@ def download_photo(file_id, file_size=0):
         return None
 
 
-def send_message(chat_id, text):
+def send_message(chat_id, text, reply_markup=None):
     """Send a text message to a chat. Returns True on success."""
     if not chat_id or not bot_token():
         return False
     try:
+        payload = {"chat_id": chat_id, "text": str(text)[:4096]}
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
         response = requests.post(
             _api_url("sendMessage"),
-            json={"chat_id": chat_id, "text": str(text)[:4096]},
+            json=payload,
             timeout=HTTP_TIMEOUT,
         )
         response.raise_for_status()

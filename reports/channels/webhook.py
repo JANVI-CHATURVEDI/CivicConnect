@@ -23,7 +23,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from reports.ai.flags import feature_enabled
-from reports.channels.core import process_webhook_update
+from reports.channels.core import process_webhook_update, reply_markup_for_session
 from reports.channels.telegram import extract_chat_id, send_message
 
 log = logging.getLogger(__name__)
@@ -75,9 +75,11 @@ def telegram_webhook(request, webhook_path_secret: str):
     # Send each reply back to the chat; a send failure must not fail the webhook.
     if replies:
         chat_id = extract_chat_id(update_body)
-        for reply in replies:
+        markup = reply_markup_for_session("telegram", str(chat_id)) if chat_id is not None else None
+        for index, reply in enumerate(replies):
             if reply and str(reply).strip():
-                send_message(chat_id, reply)
+                is_last = index == len(replies) - 1
+                send_message(chat_id, reply, reply_markup=markup if is_last else None)
 
     # Always return 200 immediately
     return HttpResponse("OK", status=200)
