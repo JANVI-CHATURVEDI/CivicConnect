@@ -34,7 +34,7 @@ CITIES = [
     ("WB", "Kolkata", 22.5726, 88.3639, ["Salt Lake", "Howrah", "Park Street"]),
     ("GJ", "Ahmedabad", 23.0225, 72.5714, ["Maninagar", "Bodakdev", "Naroda"]),
     ("RJ", "Jaipur", 26.9124, 75.7873, ["Malviya Nagar", "C-Scheme", "Vaishali"]),
-    ("TS", "Hyderabad", 17.3850, 78.4867, ["Kukatpally", "Dilsukhnagar", "Madhapur"]),
+    ("TG", "Hyderabad", 17.3850, 78.4867, ["Kukatpally", "Dilsukhnagar", "Madhapur"]),
     ("PB", "Ludhiana", 30.9010, 75.8573, ["Civil Lines", "Model Town"]),
 ]
 
@@ -247,9 +247,10 @@ class Command(BaseCommand):
                 action_brief=full.get("action_brief", ""),
                 sla_due=created_at + timedelta(hours=SLA_HOURS.get(full["suggested_priority"], 120)),
             )
-            if status in ("assigned", "progress") and rnd.random() < 0.7:
-                same = [o for o in officers if off_state[o.username] == st] or officers
-                rep.assigned_to = rnd.choice(same)
+            if status in ("assigned", "progress"):
+                same = [o for o in officers if off_state[o.username] == st]
+                if same and rnd.random() < 0.7:
+                    rep.assigned_to = rnd.choice(same)
             if status == "confirmed" and rnd.random() < 0.8:
                 rep.rating, rep.rating_feedback = rnd.randint(3, 5), rnd.choice(RATING_FEEDBACK)
             try:
