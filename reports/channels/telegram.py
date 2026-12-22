@@ -185,6 +185,28 @@ def edit_message_text(chat_id, message_id, text, reply_markup=None):
         return False
 
 
+def edit_message_reply_markup(chat_id, message_id, reply_markup=None):
+    """Replace a message's inline keyboard, or remove it when omitted."""
+    if not chat_id or not message_id or not bot_token():
+        return False
+    payload = {
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "reply_markup": reply_markup if reply_markup is not None else {"inline_keyboard": []},
+    }
+    try:
+        response = requests.post(
+            _api_url("editMessageReplyMarkup"),
+            json=payload,
+            timeout=HTTP_TIMEOUT,
+        )
+        response.raise_for_status()
+        return True
+    except Exception as exc:
+        log.warning("Failed to edit Telegram reply markup: %s", scrub_token(exc))
+        return False
+
+
 def send_chat_action(chat_id, action="typing"):
     """Show a chat action (typing by default) so the user sees progress."""
     if not chat_id or not bot_token():

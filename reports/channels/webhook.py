@@ -29,6 +29,7 @@ from reports.channels import messages
 from reports.channels.core import process_webhook_update
 from reports.channels.telegram import (
     answer_callback_query,
+    edit_message_reply_markup,
     edit_message_text,
     extract_callback_query,
     extract_chat_id,
@@ -41,6 +42,29 @@ from reports.channels.telegram import (
 log = logging.getLogger(__name__)
 
 WATCHDOG_SECONDS = 20
+BUTTON_MESSAGES_KEY = "telegram:button_messages:{chat_id}"
+MAX_REMEMBERED_MESSAGES = 5
+
+
+def _remember_button_message(chat_id, message_id):
+    """Keep the ids of recent messages that still have tappable buttons."""
+    if not chat_id or not isinstance(message_id, int):
+        return
+    key = BUTTON_MESSAGES_KEY.format(chat_id=chat_id)
+    ids = cache.get(key) or []
+    ids.append(message_id)
+    cache.set(key, ids[-MAX_REMEMBERED_MESSAGES:], 24 * 60 * 60)
+
+
+def _clear_button_messages(chat_id, skip=()):
+    """Remove inline keyboards from older messages so they cannot be tapped twice."""
+    if not chat_id:
+        return
+    key = BUTTON_MESSAGES_KEY.format(chat_id=chat_id)
+    for message_id in cache.get(key) or []:
+        if message_id not in skip:
+            edit_message_reply_markup(chat_id, message_id)
+    cache.delete(key)
 
 
 def _markup_for(reply):
@@ -110,10 +134,15 @@ def _send_replies(chat_id, replies, placeholder_id=None, watchdog=None):
             continue
         markup = _markup_for(reply)
         delivered = False
+        delivered_id = None
         if index == 0 and isinstance(placeholder_id, int):
             delivered = edit_message_text(chat_id, placeholder_id, reply, reply_markup=markup)
+            if delivered:
+                delivered_id = placeholder_id
         if not delivered:
-            send_message(chat_id, reply, reply_markup=markup)
+            delivered_id = send_message(chat_id, reply, reply_markup=markup)
+        if markup:
+            _remember_button_message(chat_id, delivered_id)
         sent_any = True
         if watchdog is not None:
             watchdog.mark_sent()
@@ -170,6 +199,11 @@ def telegram_webhook(request, webhook_path_secret: str):
         if callback:
             # Stop the button spinner immediately, before any slow work.
             answer_callback_query(callback.get("id"))
+        callback_message_id = ((callback or {}).get("message") or {}).get("message_id")
+        if callback_message_id:
+            # The tapped message must not keep working buttons.
+            edit_message_reply_markup(chat_id, callback_message_id)
+        _clear_button_messages(chat_id, skip=(callback_message_id,))
         if chat_id is not None:
             send_chat_action(chat_id)
         if extract_photo(update_body) and chat_id is not None:

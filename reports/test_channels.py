@@ -124,7 +124,7 @@ class TelegramChannelTests(TestCase):
                 "id": str(update_id),
                 "data": data,
                 "from": {"id": self.chat_id},
-                "message": {"chat": {"id": self.chat_id}},
+                "message": {"message_id": update_id, "chat": {"id": self.chat_id}},
             },
         }
 
@@ -477,7 +477,7 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.draft["longitude"], 77.5946)
         self.assertEqual(session.draft["location_text"], "MG Road, Bengaluru")
         self.assertEqual(session.draft["state"], "KA")
-        self.assertTrue(any("summary" in reply.lower() for reply in replies))
+        self.assertTrue(any("Problem:" in reply for reply in replies))
 
     def test_handle_awaiting_location_geocode_failure_uses_placeholder(self):
         session = self._session()
@@ -534,6 +534,66 @@ class TelegramChannelTests(TestCase):
         self.assertNotIn("Confidence", summary)
         self.assertTrue(all(reply.strip() for reply in replies))
 
+    def test_typed_address_with_several_matches_offers_suggestions(self):
+        session = self._session(external_id="9040")
+        suggestions = [
+            {"latitude": 26.4, "longitude": 80.3, "address": "MG Road, Kanpur", "state": "UP"},
+            {"latitude": 26.5, "longitude": 80.4, "address": "MG Road, Lucknow", "state": "UP"},
+        ]
+        with patch(
+            "reports.geocode.geocode_address",
+            return_value=(
+                {
+                    "success": True,
+                    "latitude": 26.4,
+                    "longitude": 80.3,
+                    "address": "MG Road, Kanpur",
+                    "state": "UP",
+                    "suggestions": suggestions,
+                },
+                200,
+            ),
+        ):
+            replies = core._handle_awaiting_location(session, "MG Road", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertEqual(len(session.draft["address_suggestions"]), 2)
+        self.assertTrue(any("Tap the one you mean" in reply for reply in replies))
+
+        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=self._matched_draft()):
+            core.handle_incoming(
+                channel="telegram",
+                external_id="9040",
+                callback_data="address_pick:1",
+            )
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertEqual(session.draft["location_text"], "MG Road, Lucknow")
+
+    def test_share_location_button_repeats_what_is_needed(self):
+        self._session(external_id="9041")
+        replies = core.handle_incoming(
+            channel="telegram",
+            external_id="9041",
+            callback_data=messages.CB_SHARE_LOCATION,
+        )
+        self.assertIn("Where is this?", replies[0])
+
+        pending = self._session(
+            state="awaiting_location_confirm",
+            external_id="9042",
+            draft={"pending_exif_latitude": 26.4, "pending_exif_longitude": 80.3},
+        )
+        replies = core.handle_incoming(
+            channel="telegram",
+            external_id="9042",
+            callback_data=messages.CB_SHARE_LOCATION,
+        )
+        pending.refresh_from_db()
+        self.assertEqual(pending.state, "awaiting_location")
+        self.assertNotIn("pending_exif_latitude", pending.draft)
+        self.assertTrue(any("won't use" in reply for reply in replies))
+
     def test_webhook_does_not_send_empty_replies(self):
         with patch("reports.channels.telegram.requests") as mocked:
             mocked.post.return_value = FakeResponse({"ok": True})
@@ -545,6 +605,91 @@ class TelegramChannelTests(TestCase):
         ]
         self.assertTrue(sent)
         self.assertTrue(all(text.strip() for text in sent))
+
+    def test_each_action_sends_exactly_one_message(self):
+        cases = [
+            ("start", self._message(0, text="/start")),
+            ("menu", self._message(0, text="/menu")),
+            ("help", self._message(0, text="/help")),
+            ("unknown text", self._message(0, text="whatever")),
+            ("new", self._message(0, text="/new")),
+            ("cancel", self._message(0, text="/cancel")),
+            ("sticker", self._message(0, sticker={"file_id": "s"})),
+            ("empty", self._message(0, text="")),
+            ("photo", self._photo_message()),
+            ("callback", self._callback(0, "menu_help")),
+        ]
+        for index, (label, update) in enumerate(cases):
+            update["update_id"] = 9000 + index
+            ChannelSession.objects.all().delete()
+            with patch("reports.channels.telegram.requests") as mocked:
+                mocked.post.return_value = FakeResponse({"ok": True, "result": {"message_id": 99}})
+                mocked.get.return_value = FakeResponse(
+                    {"ok": True, "result": {"file_path": "photos/one.jpg"}},
+                    content=self.jpeg,
+                )
+                self._post(update)
+            sends = [
+                call for call in mocked.post.call_args_list if str(call.args[0]).endswith("/sendMessage")
+            ]
+            self.assertEqual(len(sends), 1, label)
+
+    def test_old_buttons_are_removed_when_the_next_input_arrives(self):
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True, "result": {"message_id": 321}})
+            self._post(self._message(1, text="/start"))
+            self._post(self._message(2, text="hello"))
+        edits = [
+            call
+            for call in mocked.post.call_args_list
+            if str(call.args[0]).endswith("/editMessageReplyMarkup")
+        ]
+        self.assertTrue(edits)
+        self.assertEqual(edits[0].kwargs["json"]["message_id"], 321)
+        self.assertEqual(edits[0].kwargs["json"]["reply_markup"], {"inline_keyboard": []})
+
+    def test_tapped_button_message_loses_its_buttons(self):
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True, "result": {"message_id": 500}})
+            self._post(self._callback(42, "menu_help"))
+        edits = [
+            call
+            for call in mocked.post.call_args_list
+            if str(call.args[0]).endswith("/editMessageReplyMarkup")
+        ]
+        self.assertTrue(edits)
+        self.assertEqual(edits[0].kwargs["json"]["message_id"], 42)
+
+    def test_stale_submit_tap_does_not_show_welcome(self):
+        self._link()
+        draft = {
+            "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+            "title": "Broken street light",
+            "description": "Street light is out near the school.",
+            "category": "light",
+            "hazards": [],
+            "language": "en",
+            "confidence": 0.8,
+            "location_text": "MG Road",
+            "state": "KA",
+            "latitude": 12.9716,
+            "longitude": 77.5946,
+            "image_check": "match",
+            "photo_results": ["match"],
+        }
+        self._session(state="summary", draft=draft, external_id=str(self.chat_id))
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True, "result": {"message_id": 600}})
+            self._post(self._callback(60, "confirm"))
+            self._post(self._callback(61, "confirm"))
+        self.assertEqual(Report.objects.count(), 1)
+        sent = [
+            call.kwargs["json"].get("text", "")
+            for call in mocked.post.call_args_list
+            if "text" in call.kwargs["json"]
+        ]
+        self.assertFalse(any("CivicConnect helper" in text for text in sent))
+        self.assertTrue(any("What would you like to do?" in text for text in sent))
 
     def test_handle_awaiting_location_verifies_typed_address(self):
         session = self._session(external_id="9002")
@@ -628,10 +773,9 @@ class TelegramChannelTests(TestCase):
         self.assertAlmostEqual(session.draft["pending_exif_latitude"], 26.4499, places=3)
         self.assertAlmostEqual(session.draft["pending_exif_longitude"], 80.3319, places=3)
         self.assertEqual(session.draft["pending_exif_address"], "Hardeo Nagar, Kanpur")
-        markup = core.reply_markup_for_session("telegram", str(self.chat_id))
-        labels = [button["text"] for row in markup["inline_keyboard"] for button in row]
-        self.assertIn("Yes use this", labels)
-        self.assertIn("No send location", labels)
+        labels = [label for row in messages.location_keyboard() for label, _data in row]
+        self.assertIn("Share my location", labels)
+        self.assertIn("Cancel", labels)
         reverse.assert_called_once()
 
         replies = core.handle_incoming(
@@ -647,7 +791,7 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.draft["state"], "UP")
         self.assertEqual(session.draft["location_source"], "exif_confirmed")
         self.assertNotIn("pending_exif_latitude", session.draft)
-        self.assertTrue(any("summary" in reply.lower() for reply in replies))
+        self.assertTrue(any("Submit" in reply for reply in replies))
 
         confirm_replies = core._handle_summary(session, "confirm")
         self.assertTrue(Report.objects.exists(), confirm_replies)
@@ -764,8 +908,8 @@ class TelegramChannelTests(TestCase):
         ]
         self.assertTrue(markups)
         labels = [button["text"] for row in markups[-1]["inline_keyboard"] for button in row]
-        self.assertIn("Yes use this", labels)
-        self.assertIn("No send location", labels)
+        self.assertIn("Share my location", labels)
+        self.assertIn("Cancel", labels)
 
     def test_photo_mismatch_on_receipt_is_refused_immediately(self):
         session = self._session(state="awaiting_photo", external_id="9013")
@@ -963,7 +1107,8 @@ class TelegramChannelTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.state, "summary")
         self.assertEqual(session.draft["state"], "KA")
-        self.assertTrue(any("State: KA" in reply for reply in replies))
+        self.assertTrue(any("Problem:" in reply for reply in replies))
+        self.assertTrue(any("Submit" in reply for reply in replies))
 
         core._handle_summary(session, "confirm")
         report = Report.objects.get()
@@ -1005,11 +1150,13 @@ class TelegramChannelTests(TestCase):
     def test_start_state_greets_and_cancelled_state_prompts_new(self):
         with patch("reports.channels.telegram.requests") as mocked:
             mocked.post.return_value = FakeResponse({"ok": True})
-            self._post(self._message(1, text="hello"))
-            self._post(self._message(2, text="/cancel"))
-            self._post(self._message(3, text="hello again"))
+            self._post(self._message(1, text="/start"))
+            self._post(self._message(2, text="hello"))
+            self._post(self._message(3, text="/cancel"))
+            self._post(self._message(4, text="hello again"))
         sent = [c.kwargs.get("json", {}).get("text", "") for c in mocked.post.call_args_list]
         self.assertTrue(any("CivicConnect helper" in t for t in sent))
+        self.assertTrue(any("What would you like to do?" in t for t in sent))
         self.assertTrue(any("cancelled" in t.lower() for t in sent))
         self.assertTrue(
             any("/new" in t for t in sent),
@@ -1152,7 +1299,7 @@ class TelegramChannelTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.state, "summary")
         self.assertEqual(session.draft["category"], "other")
-        self.assertTrue(any("summary" in reply.lower() for reply in replies))
+        self.assertTrue(any("Problem:" in reply for reply in replies))
 
     def test_telegram_http_helpers_edge_cases(self):
         self.assertIsNone(telegram.download_photo("", 10))
@@ -1283,7 +1430,7 @@ class TelegramChannelTests(TestCase):
         sent = [call.kwargs["json"] for call in mocked.post.call_args_list if "text" in call.kwargs["json"]]
         error = next(item for item in sent if "Something went wrong on my side" in item["text"])
         labels = [button["text"] for row in error["reply_markup"]["inline_keyboard"] for button in row]
-        self.assertIn("Try again", labels)
+        self.assertEqual(labels, ["Retry", "Cancel"])
         logged = " ".join(logs.output)
         self.assertIn("<bot-token>", logged)
         self.assertNotIn("123:test-token", logged)
@@ -1305,6 +1452,54 @@ class TelegramChannelTests(TestCase):
 
 class BotCopyTests(SimpleTestCase):
     """All bot copy lives in messages.py and reads like one friendly message."""
+
+    @staticmethod
+    def _labels(value):
+        keyboard = getattr(value, "keyboard", None) or []
+        return [label for row in keyboard for label, _data in row]
+
+    def test_button_sets_match_the_rules_exactly(self):
+        summary = messages.summary_replies(
+            {
+                "title": "Pothole",
+                "description": "Deep pothole",
+                "category": "road",
+                "location_text": "MG Road",
+                "state": "KA",
+                "hazards": [],
+            }
+        )
+        cases = [
+            ("start", messages.welcome(True), ["Report a problem", "My reports", "Help"]),
+            ("menu", messages.menu(), ["Report a problem", "My reports", "Help"]),
+            ("help", messages.help_text(), ["Report a problem", "My reports", "Help"]),
+            ("unknown", messages.unknown_command(), ["Report a problem", "My reports", "Help"]),
+            ("waiting for photo", messages.waiting_for_photo(), ["Cancel"]),
+            ("waiting for location", messages.ask_location(), ["Share my location", "Cancel"]),
+            (
+                "address suggestions",
+                messages.address_suggestions(["A road", "B road"]),
+                ["A road", "B road", "Cancel"],
+            ),
+            ("summary", summary, ["Submit", "Edit category", "Cancel"]),
+            ("temporary failure", messages.photo_error_retry(), ["Retry", "Cancel"]),
+            (
+                "after submit",
+                messages.report_submitted(7, "Road Damage", "High"),
+                ["View status", "Add another photo", "New report"],
+            ),
+            ("after cancel", messages.cancel(), ["Report a problem"]),
+            ("progress", messages.photo_checking(), []),
+            ("wrong photo", messages.photo_mismatch(), ["Cancel"]),
+            (
+                "wrong input in report",
+                messages.location_skip(),
+                ["Share my location", "Cancel"],
+            ),
+        ]
+        for name, value, expected in cases:
+            self.assertNotIsInstance(value, list, name)
+            self.assertEqual(self._labels(value), expected, name)
 
     def test_required_base_wording_is_exact(self):
         self.assertEqual(messages.PHOTO_RECEIVED_TEXT, "Got your photo. Checking it now...")
@@ -1453,6 +1648,35 @@ class ChannelHelperTests(SimpleTestCase):
             adapter.send_buttons(ChannelSendButtonsInput(external_id="1", text="hi", buttons=["Yes|yes"]))
         with self.assertRaises(NotImplementedError):
             adapter.download_photo(ChannelDownloadPhotoInput(file_id="f", file_size=1))
+
+    @override_settings(TELEGRAM_BOT_TOKEN="123:test-token")
+    def test_telegram_interaction_helpers(self):
+        with patch("reports.channels.telegram.requests") as mocked:
+            mocked.post.return_value = FakeResponse({"ok": True})
+            self.assertTrue(telegram.send_chat_action(99))
+            self.assertTrue(telegram.answer_callback_query("cb-1", "hi"))
+            self.assertTrue(telegram.edit_message_reply_markup(99, 5))
+            self.assertTrue(telegram.set_my_commands([("start", "Start")]))
+            methods = [call.args[0].rsplit("/", 1)[-1] for call in mocked.post.call_args_list]
+            self.assertEqual(
+                methods,
+                [
+                    "sendChatAction",
+                    "answerCallbackQuery",
+                    "editMessageReplyMarkup",
+                    "setMyCommands",
+                ],
+            )
+            self.assertEqual(
+                mocked.post.call_args_list[2].kwargs["json"]["reply_markup"],
+                {"inline_keyboard": []},
+            )
+
+            mocked.post.side_effect = requests.RequestException("down")
+            self.assertFalse(telegram.send_chat_action(99))
+            self.assertFalse(telegram.answer_callback_query("cb-1"))
+            self.assertFalse(telegram.edit_message_reply_markup(99, 5))
+            self.assertFalse(telegram.set_my_commands([("start", "Start")]))
 
     def test_scrub_token_and_extract_update_id(self):
         with override_settings(TELEGRAM_BOT_TOKEN="123:secret-token"):

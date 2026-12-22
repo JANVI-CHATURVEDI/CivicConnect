@@ -65,22 +65,6 @@ def _clear_pending_exif(draft):
         draft.pop(key, None)
 
 
-def reply_markup_for_session(channel: str, external_id: str):
-    """Return inline confirmation buttons while waiting for an EXIF location."""
-    session = ChannelSession.objects.filter(channel=channel, external_id=external_id).first()
-    if not session or session.state != "awaiting_location_confirm":
-        return None
-    draft = session.draft if isinstance(session.draft, dict) else {}
-    if draft.get("pending_exif_latitude") is None or draft.get("pending_exif_longitude") is None:
-        return None
-    return {
-        "inline_keyboard": [
-            [{"text": label, "callback_data": data} for label, data in row]
-            for row in messages.exif_keyboard()
-        ]
-    }
-
-
 def _draft_photo_entries(draft):
     """Return stored base64 photos (new list format or legacy single photo)."""
     photos = draft.get("photos_b64")
@@ -547,6 +531,9 @@ def handle_incoming(
     if lower in ("/menu", "/home"):
         return _handle_menu()
 
+    if callback_data and callback_data.strip().lower() == messages.CB_SHARE_LOCATION:
+        return _handle_share_location(session, state)
+
     # Inline buttons carry the same actions as the typed commands.
     if callback_data:
         routed = _handle_global_callback(session, callback_data)
@@ -676,10 +663,18 @@ def _handle_awaiting_location(
         try:
             from reports.geocode import geocode_address
 
-            geo_result, status = geocode_address(text)
+            geo_result, status = geocode_address(text, limit=3)
         except Exception:
             geo_result, status = {}, 0
         if status == 200 and isinstance(geo_result, dict) and geo_result.get("success"):
+            suggestions = [item for item in (geo_result.get("suggestions") or []) if isinstance(item, dict)]
+            if len(suggestions) > 1:
+                # Let the resident pick the right place instead of guessing.
+                draft["address_suggestions"] = suggestions
+                session.draft = draft
+                session.save(update_fields=["draft", "updated_at"])
+                labels = [str(item.get("address") or "") for item in suggestions]
+                return [messages.address_suggestions(labels)]
             try:
                 lat, lon = parse_coordinates(geo_result.get("latitude"), geo_result.get("longitude"))
             except LocationRequired:
@@ -870,6 +865,15 @@ def _handle_menu() -> list[str]:
     return [messages.menu()]
 
 
+def _handle_share_location(session: ChannelSession, state: str) -> list[str]:
+    """Handle the Share my location button for the current step."""
+    if state == "awaiting_location_confirm":
+        return _handle_location_confirm(session, callback_data=EXIF_CONFIRM_NO)
+    if state == "awaiting_location":
+        return [messages.ask_location()]
+    return _handle_menu()
+
+
 def _handle_global_callback(session: ChannelSession, callback_data: str) -> list[str] | None:
     """Route menu/engagement buttons that work in any state."""
     action = (callback_data or "").strip()
@@ -888,6 +892,8 @@ def _handle_global_callback(session: ChannelSession, callback_data: str) -> list
         if not session.draft:
             return [messages.unknown_callback()]
         return _handle_choose_category(session, action.split(":", 1)[1])
+    if lower.startswith(messages.CB_ADDRESS_PICK_PREFIX):
+        return _handle_address_pick(session, action.split(":", 1)[1])
     if lower.startswith(messages.CB_VIEW_STATUS_PREFIX):
         return _handle_view_status(session, action.split(":", 1)[1])
     if lower.startswith(messages.CB_ADD_PHOTO_PREFIX):
@@ -905,6 +911,30 @@ def _owned_report(session: ChannelSession, report_id):
     if user is None or not str(report_id).isdigit():
         return None
     return Report.objects.filter(pk=int(report_id), citizen=user).first()
+
+
+def _handle_address_pick(session: ChannelSession, index) -> list[str]:
+    """Apply one of the address suggestions kept in the draft."""
+    draft = dict(session.draft or {})
+    suggestions = draft.pop("address_suggestions", [])
+    try:
+        chosen = suggestions[int(index)]
+    except (IndexError, ValueError, TypeError):
+        return [messages.unknown_callback()]
+    try:
+        lat, lon = parse_coordinates(chosen.get("latitude"), chosen.get("longitude"))
+    except LocationRequired:
+        return [messages.address_verify_failed()]
+    _clear_pending_exif(draft)
+    draft["latitude"] = lat
+    draft["longitude"] = lon
+    draft["location_source"] = "address_suggestion"
+    draft["location_text"] = str(chosen.get("address") or "")[:255]
+    if chosen.get("state"):
+        draft["state"] = chosen["state"]
+    session.draft = draft
+    session.save(update_fields=["draft", "updated_at"])
+    return _show_summary_after_location(session)
 
 
 def _handle_view_status(session: ChannelSession, report_id) -> list[str]:
@@ -997,9 +1027,14 @@ def _handle_resolution(session: ChannelSession, report_id, fixed: bool) -> list[
 
 def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
     """Handle inputs when in the START state."""
-    if text and text.strip().lower() == "/new":
+    value = (text or "").strip().lower()
+    if value == "/new":
         return _handle_new(session)
-    return _handle_start(session, text or "")
+    if value.startswith("/start"):
+        return _handle_start(session, text or "")
+    # Unknown input with no report in progress (including stale button
+    # callbacks) shows the menu instead of repeating the welcome message.
+    return _handle_menu()
 
 
 def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_bytes: bytes | None) -> list[str]:

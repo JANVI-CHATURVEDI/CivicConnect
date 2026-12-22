@@ -24,6 +24,8 @@ CB_EXIF_NO = "exif_confirm_no"
 CB_CATEGORY_PREFIX = "category:"
 CB_VIEW_STATUS_PREFIX = "view_status:"
 CB_ADD_PHOTO_PREFIX = "add_photo:"
+CB_ADDRESS_PICK_PREFIX = "address_pick:"
+CB_SHARE_LOCATION = "share_location"
 CB_RESOLUTION_YES_PREFIX = "resolution_yes:"
 CB_RESOLUTION_NO_PREFIX = "resolution_no:"
 
@@ -43,6 +45,7 @@ BTN_NEW_REPORT = "New report"
 BTN_YES_FIXED = "Yes, fixed"
 BTN_NO_STILL_BROKEN = "No, still broken"
 BTN_TRY_AGAIN = "Try again"
+BTN_SHARE_LOCATION = "Share my location"
 
 # ── Exact base wording required by the product brief ─────────────────
 PHOTO_RECEIVED_TEXT = "Got your photo. Checking it now..."
@@ -101,6 +104,7 @@ def reply(text: str, keyboard=None, edit_placeholder: bool = False) -> BotText:
 
 
 # ── Keyboards ────────────────────────────────────────────────────────
+# Each situation uses exactly one of these sets, never a mix.
 def main_menu_keyboard():
     return [
         [(BTN_REPORT, CB_REPORT), (BTN_MYREPORTS, CB_MYREPORTS)],
@@ -108,38 +112,22 @@ def main_menu_keyboard():
     ]
 
 
-def cancel_menu_keyboard():
-    return [
-        [(BTN_CANCEL, CB_CANCEL)],
-        [(BTN_REPORT, CB_REPORT), (BTN_MYREPORTS, CB_MYREPORTS)],
-        [(BTN_HELP, CB_HELP)],
-    ]
+def cancel_keyboard():
+    return [[(BTN_CANCEL, CB_CANCEL)]]
+
+
+def location_keyboard():
+    return [[(BTN_SHARE_LOCATION, CB_SHARE_LOCATION), (BTN_CANCEL, CB_CANCEL)]]
 
 
 def retry_cancel_keyboard():
-    return [
-        [(BTN_RETRY, CB_RETRY), (BTN_CANCEL, CB_CANCEL)],
-        [(BTN_REPORT, CB_REPORT), (BTN_MYREPORTS, CB_MYREPORTS)],
-        [(BTN_HELP, CB_HELP)],
-    ]
-
-
-def photo_problem_keyboard():
-    return [
-        [(BTN_CANCEL, CB_CANCEL)],
-        [(BTN_MYREPORTS, CB_MYREPORTS), (BTN_HELP, CB_HELP)],
-    ]
-
-
-def exif_keyboard():
-    return [[(BTN_YES_USE_THIS, CB_EXIF_YES), (BTN_NO_SEND_LOCATION, CB_EXIF_NO)]]
+    return [[(BTN_RETRY, CB_RETRY), (BTN_CANCEL, CB_CANCEL)]]
 
 
 def summary_keyboard():
     return [
         [(BTN_SUBMIT, CB_SUBMIT), (BTN_EDIT_CATEGORY, CB_EDIT_CATEGORY)],
         [(BTN_CANCEL, CB_CANCEL)],
-        [(BTN_MYREPORTS, CB_MYREPORTS), (BTN_HELP, CB_HELP)],
     ]
 
 
@@ -153,8 +141,14 @@ def post_submit_keyboard(report_id: int):
     ]
 
 
-def error_keyboard():
-    return [[(BTN_TRY_AGAIN, CB_RETRY), (BTN_HELP, CB_HELP)]]
+def after_cancel_keyboard():
+    return [[(BTN_REPORT, CB_REPORT)]]
+
+
+def address_suggestions_keyboard(labels):
+    rows = [[(str(label)[:60], f"{CB_ADDRESS_PICK_PREFIX}{index}")] for index, label in enumerate(labels)]
+    rows.append([(BTN_CANCEL, CB_CANCEL)])
+    return rows
 
 
 def category_keyboard(categories):
@@ -216,7 +210,7 @@ def help_text() -> BotText:
 def cancel() -> BotText:
     return reply(
         "Okay, I've cancelled this. Tap Report a problem or type /new whenever you want to start again.",
-        main_menu_keyboard(),
+        after_cancel_keyboard(),
     )
 
 
@@ -228,14 +222,14 @@ def new_report() -> BotText:
     return reply(
         "Let's report a problem. Send a photo of the issue, and add a caption if "
         "you like. Tap Cancel to stop at any time.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
 def waiting_for_photo() -> BotText:
     return reply(
         "I'm waiting for a photo of the problem. Please send a clear photo, or tap Cancel to stop.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
@@ -266,7 +260,7 @@ def photo_checked_ask_location() -> BotText:
 
 
 def ask_location() -> BotText:
-    return reply(ASK_LOCATION_TEXT, cancel_menu_keyboard())
+    return reply(ASK_LOCATION_TEXT, location_keyboard())
 
 
 def photo_received_ask_location() -> BotText:
@@ -275,34 +269,34 @@ def photo_received_ask_location() -> BotText:
 
 def exif_offer(address: str) -> BotText:
     return reply(
-        f"Your photo has a location near {address}. Should I use this location?",
-        exif_keyboard(),
+        f"Your photo has a location near {address}. Reply yes to use it, or send a pin.",
+        location_keyboard(),
     )
 
 
 def exif_invalid() -> BotText:
     return reply(
         "That photo location didn't work. Please send a pin, or type the street, area, and city.",
-        cancel_menu_keyboard(),
+        location_keyboard(),
     )
 
 
 def exif_declined() -> BotText:
     return reply(
         "Okay, I won't use the photo location. Please send a pin, or type the street, area, and city.",
-        cancel_menu_keyboard(),
+        location_keyboard(),
     )
 
 
 def photo_mismatch(failed: int = 1) -> BotText:
-    return reply(NOT_CIVIC_PROBLEM_TEXT, photo_problem_keyboard())
+    return reply(NOT_CIVIC_PROBLEM_TEXT, cancel_keyboard())
 
 
 def photo_unclear(failed: int = 1) -> BotText:
     return reply(
         "I couldn't see the problem clearly in that photo. Please send a closer, "
         "brighter photo of the issue.",
-        photo_problem_keyboard(),
+        cancel_keyboard(),
     )
 
 
@@ -313,7 +307,7 @@ def photo_error_retry() -> BotText:
 def stored_photo_damaged_resend() -> BotText:
     return reply(
         "I couldn't read the photo saved with this report. Please send it again.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
@@ -327,35 +321,35 @@ def stored_photo_damaged_start_over() -> BotText:
 def photo_too_large() -> BotText:
     return reply(
         "That photo is too large. Please send a smaller photo under 5 MB.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
 def photo_invalid() -> BotText:
     return reply(
         "I couldn't use that photo. Please send a clear JPG or PNG photo of the issue.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
 def too_many_photos() -> BotText:
     return reply(
         "You can add up to 6 photos for one report. Please send a new report for any extra photos.",
-        main_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
 def rate_limited() -> BotText:
     return reply(
         "You're sending messages too quickly. Please wait a moment, then try again.",
-        main_menu_keyboard(),
+        retry_cancel_keyboard(),
     )
 
 
 def location_invalid(exc: str = "") -> BotText:
     return reply(
         "That location didn't look right. Please send a pin, or type the street, area, and city.",
-        cancel_menu_keyboard(),
+        location_keyboard(),
     )
 
 
@@ -363,7 +357,7 @@ def location_retry_before() -> BotText:
     return reply(
         "Please send the location first. Tap the paperclip, choose Location, and "
         "send a pin, or type the street address.",
-        cancel_menu_keyboard(),
+        location_keyboard(),
     )
 
 
@@ -371,26 +365,32 @@ def location_skip() -> BotText:
     return reply(
         "A location is needed before I can submit the report. Please send a pin, "
         "or type the street, area, and city.",
-        cancel_menu_keyboard(),
+        location_keyboard(),
     )
 
 
 def address_not_found() -> BotText:
-    return reply(LOCATION_NOT_FOUND_TEXT, cancel_menu_keyboard())
+    return reply(LOCATION_NOT_FOUND_TEXT, location_keyboard())
 
 
 def address_verify_failed() -> BotText:
     return reply(
         "I couldn't check that address just now. Please send a location pin, or "
         "try typing the street, area, and city again.",
-        cancel_menu_keyboard(),
+        location_keyboard(),
     )
+
+
+def address_suggestions(suggestions) -> BotText:
+    lines = ["I found these places. Tap the one you mean, or type a more exact address:"]
+    lines.extend(f"- {suggestion}" for suggestion in suggestions)
+    return reply("\n".join(lines), address_suggestions_keyboard(list(suggestions)))
 
 
 def state_prompt() -> BotText:
     return reply(
         "Which state is the problem in? Type a state name or code, for example UP or Uttar Pradesh.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
@@ -483,7 +483,7 @@ def myreports_list(entries: list[tuple[int, str, str, int]], total: int) -> BotT
 
 def summary_replies(draft: dict) -> BotText:
     return reply(
-        f"Here's a summary. Please check these details:\n{format_summary(draft)}\n"
+        f"{format_summary(draft)}\n"
         "Tap Submit to send it, Edit category to change the type, or Cancel to stop.",
         summary_keyboard(),
     )
@@ -520,14 +520,14 @@ def no_photo_stored() -> BotText:
 def photo_unusable(detail: str = "") -> BotText:
     return reply(
         "I couldn't use that photo. Please send a clear JPG or PNG photo of the issue.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
 def confirm_location_missing(exc: str = "") -> BotText:
     return reply(
         "I still need a location before I can submit. Please send a pin, or type the street, area, and city.",
-        cancel_menu_keyboard(),
+        location_keyboard(),
     )
 
 
@@ -536,7 +536,7 @@ def confirm_state_missing() -> BotText:
 
 
 def confirm_mismatch() -> BotText:
-    return reply(NOT_CIVIC_PROBLEM_TEXT, photo_problem_keyboard())
+    return reply(NOT_CIVIC_PROBLEM_TEXT, cancel_keyboard())
 
 
 def report_submitted(report_id: int, category_label: str, priority_label: str) -> BotText:
@@ -550,14 +550,14 @@ def report_submitted(report_id: int, category_label: str, priority_label: str) -
 def extra_photo_prompt(report_id: int) -> BotText:
     return reply(
         f"Send another photo of the problem for Report #{report_id}.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
 def extra_photo_waiting() -> BotText:
     return reply(
         "Please send a photo of the problem, or tap Cancel to stop.",
-        cancel_menu_keyboard(),
+        cancel_keyboard(),
     )
 
 
@@ -647,7 +647,7 @@ def unknown_callback() -> BotText:
 
 
 def generic_error() -> BotText:
-    return reply(GENERIC_ERROR_TEXT, error_keyboard())
+    return reply(GENERIC_ERROR_TEXT, retry_cancel_keyboard())
 
 
 def watchdog() -> BotText:
@@ -655,7 +655,7 @@ def watchdog() -> BotText:
 
 
 def job_failed() -> BotText:
-    return reply(GENERIC_ERROR_TEXT, error_keyboard())
+    return reply(GENERIC_ERROR_TEXT, retry_cancel_keyboard())
 
 
 def resolution_confirmed(report_id: int) -> BotText:
@@ -699,21 +699,18 @@ def format_summary(draft: dict) -> str:
     from reports.models import Report
 
     title = str(draft.get("title", ""))[:80]
-    description = str(draft.get("description", ""))[:200]
+    description = " ".join(str(draft.get("description", "")).split())[:120]
     category_code = draft.get("category", "other")
     category = dict(Report.CATEGORIES).get(category_code, "Other Hazard")
-    hazards = draft.get("hazards", [])
-    hazards_str = ", ".join(hazards[:3]) if hazards else "None"
-    state = draft.get("state") or "Not set"
-    lines = [
-        f"Problem: {title}",
-        f"Details: {description}",
-        f"Category: {category}",
-        f"Location: {draft.get('location_text') or 'Not set'}",
-        f"State: {state}",
-        f"Hazards: {hazards_str}",
-    ]
-    return "\n".join(lines)
+    location = draft.get("location_text") or "Not set"
+    return "\n".join(
+        [
+            f"Problem: {title}",
+            f"Category: {category}",
+            f"Location: {location}",
+            f"Details: {description}",
+        ]
+    )
 
 
 def status_time_info(days: int, hours: int) -> str:
@@ -774,6 +771,10 @@ SITUATIONS = {
     "photo_mismatch": photo_mismatch,
     "photo_unclear": photo_unclear,
     "photo_error_retry": photo_error_retry,
+    "photo_checking": photo_checking,
+    "unexpected_location": unexpected_location,
+    "unexpected_photo": unexpected_photo,
+    "address_suggestions": lambda: address_suggestions(["MG Road", "MG Road Market"]),
     "stored_photo_damaged_resend": stored_photo_damaged_resend,
     "stored_photo_damaged_start_over": stored_photo_damaged_start_over,
     "photo_too_large": photo_too_large,
