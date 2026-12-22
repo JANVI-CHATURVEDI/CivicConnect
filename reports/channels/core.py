@@ -46,6 +46,8 @@ from reports.constants import match_state
 from reports.models import ChannelSession, Report, ReportPhoto
 from reports.validation import LocationRequired, parse_coordinates
 
+from . import messages
+
 log = logging.getLogger(__name__)
 
 EXIF_CONFIRM_YES = "exif_confirm_yes"
@@ -74,8 +76,8 @@ def reply_markup_for_session(channel: str, external_id: str):
     return {
         "inline_keyboard": [
             [
-                {"text": "Yes, use this", "callback_data": EXIF_CONFIRM_YES},
-                {"text": "No, send location", "callback_data": EXIF_CONFIRM_NO},
+                {"text": messages.EXIF_BUTTON_YES_LABEL, "callback_data": EXIF_CONFIRM_YES},
+                {"text": messages.EXIF_BUTTON_NO_LABEL, "callback_data": EXIF_CONFIRM_NO},
             ]
         ]
     }
@@ -185,12 +187,7 @@ def _offer_exif_location(session: ChannelSession, draft: dict, coords):
     session.draft = draft
     session.state = "awaiting_location_confirm"
     session.save(update_fields=["draft", "state", "updated_at"])
-    return [
-        f"Your photo includes GPS coordinates near: {address}",
-        "Should I use this photo location?",
-        "  Yes, use this - Use the photo location",
-        "  No, send location - Send a pin or type the address",
-    ]
+    return [messages.exif_offer(address)]
 
 
 def _offer_exif_if_available(session: ChannelSession, draft: dict):
@@ -236,9 +233,7 @@ def _handle_location_confirm(
             session.draft = draft
             session.state = "awaiting_location"
             session.save(update_fields=["draft", "state", "updated_at"])
-            return [
-                "That photo location is not valid. Please send your location pin or type the full address."
-            ]
+            return [messages.exif_invalid()]
         address = str(draft.get("pending_exif_address") or f"{lat:.6f}, {lon:.6f}")[:255]
         state_code = str(draft.get("pending_exif_state") or "").strip()
         _clear_pending_exif(draft)
@@ -257,10 +252,7 @@ def _handle_location_confirm(
         session.draft = draft
         session.state = "awaiting_location"
         session.save(update_fields=["draft", "state", "updated_at"])
-        return [
-            "Okay, I won't use the photo location. Please send your location pin, or "
-            "type the full address and I will verify it."
-        ]
+        return [messages.exif_declined()]
 
     if text:
         _clear_pending_exif(draft)
@@ -270,18 +262,13 @@ def _handle_location_confirm(
         return _handle_awaiting_location(session, text, None)
 
     if draft.get("pending_exif_latitude") is not None:
-        address = draft.get("pending_exif_address") or "the photo location"
-        return [
-            f"Your photo includes GPS coordinates near: {address}",
-            "Should I use this photo location?",
-            "  Yes, use this - Use the photo location",
-            "  No, send location - Send a pin or type the address",
-        ]
+        address = draft.get("pending_exif_address") or messages.EXIF_ADDRESS_FALLBACK
+        return [messages.exif_offer(address)]
 
     session.draft = draft
     session.state = "awaiting_location"
     session.save(update_fields=["draft", "state", "updated_at"])
-    return ["Please send your location pin, or type the full address and I will verify it."]
+    return [messages.ask_location()]
 
 
 def _photos_already_checked(draft, count):
@@ -332,7 +319,7 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
         draft.pop("image_check", None)
         session.draft = draft
         session.save(update_fields=["draft", "updated_at"])
-        return False, ["The stored photo is damaged. Please send the photo again."]
+        return False, [messages.stored_photo_damaged_resend()]
 
     try:
         result = generate_quick_draft(
@@ -346,9 +333,7 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
             "draft": {},
             "image_check": "error",
             "retry": True,
-            "message": (
-                "AI could not check the photo right now. Your draft and photo were kept. Please try again."
-            ),
+            "message": messages.photo_error_retry(),
         }
 
     image_check = result.get("image_check")
@@ -372,19 +357,10 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
 
     failed = (result.get("failed_index") or 0) + 1
     if image_check == "mismatch":
-        message = result.get("message") or (
-            f"Photo {failed} does not show a public infrastructure problem. Please send another photo."
-        )
-        return False, [message, "Please send another photo. Your draft was kept."]
+        return False, [messages.photo_mismatch(failed)]
     if image_check == "unclear":
-        message = result.get("message") or (
-            f"Photo {failed} is unclear. Please send a clearer photo of the issue."
-        )
-        return False, [message, "Please send another photo. Your draft was kept."]
-    message = result.get("message") or (
-        "AI could not check the photo right now. Your draft and photo were kept. Please try again."
-    )
-    return False, [message, "Reply 'retry' to check the photo again, or send another photo."]
+        return False, [messages.photo_unclear(failed)]
+    return False, [messages.photo_error_retry()]
 
 
 def _reset_if_needed(channel: str) -> None:
@@ -516,9 +492,7 @@ def handle_incoming(
     session.refresh_from_db()
 
     if not _get_check_chat_rate_limit(session.external_id):
-        return [
-            "You're sending messages too quickly. Please wait a moment before sending another.",
-        ]
+        return [messages.rate_limited()]
 
     state = session.state
     text_value = (text or "").strip()
@@ -539,7 +513,7 @@ def handle_incoming(
         return _handle_help()
 
     if state == "cancelled":
-        return ["Your request has been cancelled. Type /new to start over."]
+        return [messages.cancelled_state()]
 
     # ── State-specific handling ──────────────────────────────────────
     if state == "awaiting_state":
@@ -612,19 +586,13 @@ def _handle_awaiting_location(
         exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
         if exif_replies:
             return exif_replies
-        return [
-            "Photo received.",
-            "Now send your location pin, or type the full address and I will verify it.",
-        ]
+        return [messages.photo_received_ask_location()]
 
     if location:
         try:
             lat, lon = parse_coordinates(location.get("lat"), location.get("lng"))
         except LocationRequired as exc:
-            return [
-                str(exc),
-                "Please send your location pin, or type the full address and I will verify it.",
-            ]
+            return [messages.location_invalid(str(exc))]
         _clear_pending_exif(draft)
         draft["latitude"] = lat
         draft["longitude"] = lon
@@ -638,11 +606,11 @@ def _handle_awaiting_location(
         except Exception:
             geo_result, status = {}, 0
         if status == 200 and isinstance(geo_result, dict) and geo_result.get("success"):
-            draft["location_text"] = geo_result.get("address") or "Location provided"
+            draft["location_text"] = geo_result.get("address") or messages.LOCATION_PLACEHOLDER
             if geo_result.get("state"):
                 draft["state"] = geo_result["state"]
         else:
-            draft["location_text"] = "Location provided"
+            draft["location_text"] = messages.LOCATION_PLACEHOLDER
         session.draft = draft
         session.save(update_fields=["draft", "updated_at"])
         return _show_summary_after_location(session)
@@ -660,14 +628,10 @@ def _handle_awaiting_location(
             if exif_replies:
                 return exif_replies
             return [
-                "Please send your location pin, or type the full address and I will "
-                "verify it, before retrying."
+                messages.location_retry_before(),
             ]
         if lowered in ("skip", "/skip", "no location"):
-            return [
-                "A location is required before a report can be submitted. "
-                "Please send your exact location pin, or type the full address."
-            ]
+            return [messages.location_skip()]
         # A typed address is accepted only after it geocodes to real
         # coordinates. If it cannot be found, ask again - never guess.
         try:
@@ -693,15 +657,10 @@ def _handle_awaiting_location(
                 session.save(update_fields=["draft", "updated_at"])
                 return _show_summary_after_location(session)
         if status == 404:
-            return [
-                "I could not find that address. Please send a more specific address or "
-                "landmark, or send your location pin."
-            ]
-        return ["I could not verify that address right now. Please try again, or send your location pin."]
+            return [messages.address_not_found()]
+        return [messages.address_verify_failed()]
 
-    return [
-        "Please send your location pin, or type the full address and I will verify it.",
-    ]
+    return [messages.ask_location()]
 
 
 def _handle_awaiting_state(session: ChannelSession, text: str | None) -> list[str]:
@@ -709,10 +668,7 @@ def _handle_awaiting_state(session: ChannelSession, text: str | None) -> list[st
     draft = dict(session.draft) if isinstance(session.draft, dict) else {}
     code = match_state(text)
     if not code:
-        return [
-            "Which state is this issue in? Reply with a state name or code, for example UP or Uttar Pradesh.",
-            "Type /cancel to stop.",
-        ]
+        return [messages.state_prompt()]
     draft["state"] = code
     session.draft = draft
     session.state = "summary"
@@ -741,23 +697,10 @@ def _handle_start(session: ChannelSession, text: str) -> list[str]:
     if code:
         return _link_account(session, code)
 
-    replies = [
-        "Welcome to CivicConnect Telegram bot!",
-        "I can help you report local infrastructure issues and check your report status.",
-        "Main menu:",
-        "/new - Create a new report",
-        "/status <id> - Check a report's status",
-        "/myreports - List your reports",
-        "/help - Show this help message",
-    ]
-    if not _linked_user(session):
-        replies.append(
-            "To create or follow reports, link your account first: "
-            "open your profile page on the website and press 'Connect Telegram'."
-        )
+    linked = _linked_user(session) is not None
     session.state = "start"
     session.save(update_fields=["state", "updated_at"])
-    return replies
+    return [messages.welcome(linked)]
 
 
 def _linked_user(session: ChannelSession):
@@ -782,10 +725,7 @@ def _link_account(session: ChannelSession, code: str) -> list[str]:
         .first()
     )
     if code_obj is None:
-        return [
-            "That link code is invalid or has expired.",
-            "Generate a new one from your profile page on the website.",
-        ]
+        return [messages.link_code_invalid()]
 
     ChannelLink.objects.filter(channel=session.channel, external_id=session.external_id).exclude(
         user=code_obj.user
@@ -800,10 +740,7 @@ def _link_account(session: ChannelSession, code: str) -> list[str]:
 
     session.state = "start"
     session.save(update_fields=["state", "updated_at"])
-    return [
-        f"Your Telegram chat is now linked to {code_obj.user.username}. ✅",
-        "Use /new to create a report, or /myreports to see your reports.",
-    ]
+    return [messages.link_success(code_obj.user.username)]
 
 
 def _handle_new(session: ChannelSession) -> list[str]:
@@ -811,11 +748,7 @@ def _handle_new(session: ChannelSession) -> list[str]:
     session.state = "awaiting_photo"
     session.draft = {"category": "", "hazards": [], "language": "en", "confidence": 0.35}
     session.save(update_fields=["state", "draft", "updated_at"])
-    return [
-        "OK, let's create a new report. 📝",
-        "Please send a photo of the issue (you can also add a caption).",
-        "Or type /cancel to stop.",
-    ]
+    return [messages.new_report()]
 
 
 def _handle_status(text: str, session: ChannelSession) -> list[str]:
@@ -823,11 +756,11 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
     # Extract report ID from command
     parts = text.strip().split()
     if len(parts) < 2:
-        return ["Please provide a report ID: /status <report_id>"]
+        return [messages.status_missing_id()]
 
     report_id = parts[1]
     if not report_id.isdigit():
-        return ["Please provide a numeric report ID: /status <report_id>"]
+        return [messages.status_invalid_id()]
 
     # Check if user is linked
     try:
@@ -835,10 +768,7 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
 
         link = ChannelLink.objects.get(channel=session.channel, external_id=session.external_id)
     except ChannelLink.DoesNotExist:
-        return [
-            "Please link your account on the website first. "
-            "Use the 'Connect Telegram' button on your profile page."
-        ]
+        return [messages.link_first_status()]
 
     # Fetch the report — only for this user's linked reports
     try:
@@ -846,28 +776,18 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
 
         report = ReportModel.objects.get(pk=report_id, citizen=link.user)
     except ReportModel.DoesNotExist:
-        return ["Report not found."]
+        return [messages.report_not_found()]
 
     # Build status reply
     status_label = report.get_status_display()
     created = report.created_at
     if created:
         age = timezone.now() - created
-        days = age.days
-        hours = age.seconds // 3600
-        time_info = f" (created {days}d {hours}h ago)" if days > 0 or hours > 0 else " (just now)"
+        time_info = messages.status_time_info(age.days, age.seconds // 3600)
     else:
         time_info = ""
 
-    replies = [
-        f"Report #{report.id}",
-        f"Status: {status_label}",
-        f"{report.title}",
-        f"{time_info}",
-        "",
-        "Use /myreports to see all your reports, or /new to create another.",
-    ]
-    return replies
+    return [messages.status_report(report.id, status_label, report.title, time_info)]
 
 
 def _handle_myreports(session: ChannelSession) -> list[str]:
@@ -878,36 +798,21 @@ def _handle_myreports(session: ChannelSession) -> list[str]:
 
         link = ChannelLink.objects.get(channel=session.channel, external_id=session.external_id)
     except ChannelLink.DoesNotExist:
-        return [
-            "Please link your account on the website first. "
-            "Use the 'Connect Telegram' button on your profile page."
-        ]
+        return [messages.link_first_status()]
 
     total = Report.objects.filter(citizen=link.user).count()
     reports = Report.objects.filter(citizen=link.user).order_by("-created_at")[:10]
 
     if not reports:
-        return ["You haven't created any reports yet. Use /new to create one."]
+        return [messages.myreports_empty()]
 
-    replies = ["Your recent reports (most recent first):"]
+    entries = []
     for report in reports:
         status_label = report.get_status_display()
         created = report.created_at
-        age_str = ""
-        if created:
-            age = timezone.now() - created
-            days = age.days
-            if days > 0:
-                age_str = f" {days} day(s) ago"
-            else:
-                age_str = " just now"
-        replies.append(f"Report #{report.id}: {report.title} — {status_label}{age_str}")
-
-    if total > 10:
-        replies.append(f"... and {total - 10} more")
-
-    replies.append("Use /new to create a new report, or /status <id> to check a specific report.")
-    return replies
+        days = (timezone.now() - created).days if created else 0
+        entries.append((report.id, report.title, status_label, days))
+    return [messages.myreports_list(entries, total)]
 
 
 def _handle_cancel(session: ChannelSession) -> list[str]:
@@ -915,31 +820,12 @@ def _handle_cancel(session: ChannelSession) -> list[str]:
     session.state = "cancelled"
     session.draft = {}
     session.save(update_fields=["state", "draft", "updated_at"])
-    return [
-        "Your report creation has been cancelled. 🛑",
-        "Type /new to start over, or /myreports to see your existing reports.",
-    ]
+    return [messages.cancel()]
 
 
 def _handle_help() -> list[str]:
     """Handle /help — show help text."""
-    replies = [
-        "CivicConnect Telegram bot help:",
-        "",
-        "/start — Welcome message and main menu",
-        "/new — Start creating a new report",
-        "/status <id> — Check a report's status",
-        "/myreports — List your reports",
-        "/cancel — Cancel current report creation",
-        "",
-        "To create a report:",
-        "1. Send a photo (optionally with a caption describing the issue)",
-        "2. Send an exact location pin using Telegram's location attachment",
-        "3. Review the auto-generated summary",
-        "4. Confirm to submit the report,",
-        "   or use 'Change category' to modify",
-    ]
-    return replies
+    return [messages.help_text()]
 
 
 def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
@@ -988,16 +874,8 @@ def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_byte
         if exif_replies:
             return exif_replies
 
-        replies = ["Great! I received your photo. 📸"]
-        if text:
-            replies.append(f"Caption noted: {text.strip()[:100]}")
-        replies.extend(
-            [
-                "Where is the issue? Send your exact location pin, or type the full "
-                "address and I will verify it.",
-            ]
-        )
-        return replies
+        caption = text.strip()[:100] if text else None
+        return [messages.photo_received_ask_location_caption(caption)]
 
     lowered = (text or "").strip().lower()
     if lowered in ("retry", "try again") and _draft_photo_entries(draft):
@@ -1011,15 +889,9 @@ def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_byte
         exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
         if exif_replies:
             return exif_replies
-        return [
-            "The photo was checked. Now send your location pin, or type the full "
-            "address and I will verify it.",
-        ]
+        return [messages.photo_checked_ask_location()]
 
-    return [
-        "I'm waiting for your photo. 📸",
-        "Please send a photo of the issue, or type /cancel to stop.",
-    ]
+    return [messages.waiting_for_photo()]
 
 
 def _show_summary_after_location(session: ChannelSession) -> list[str]:
@@ -1033,10 +905,7 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
         session.draft = draft
         session.state = "awaiting_location"
         session.save(update_fields=["draft", "state", "updated_at"])
-        return [
-            str(exc),
-            "Please send your location pin, or type the full address and I will verify it.",
-        ]
+        return [messages.location_invalid(str(exc))]
     draft["latitude"] = lat
     draft["longitude"] = lon
 
@@ -1071,8 +940,8 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
         if suggestion.get("confidence") is not None:
             draft["confidence"] = suggestion["confidence"]
 
-    draft.setdefault("title", "Issue report")
-    draft.setdefault("description", "No description provided")
+    draft.setdefault("title", messages.DEFAULT_TITLE)
+    draft.setdefault("description", messages.DEFAULT_DESCRIPTION)
     draft.setdefault("category", "other")
     draft.setdefault("hazards", [])
     draft.setdefault("language", "en")
@@ -1086,14 +955,7 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
 
 def _summary_replies(draft: dict) -> list[str]:
     """Return the summary text plus the available actions."""
-    return [
-        "Here's a summary of your report for review: 📋",
-        _format_summary_for_display(draft),
-        "Please confirm the details are correct:",
-        "  Confirm - Submit this report",
-        "  Change category - Modify the category",
-        "  Cancel - Stop and discard",
-    ]
+    return [messages.summary_replies(draft)]
 
 
 def _re_display_summary(session: ChannelSession) -> list[str]:
@@ -1106,9 +968,7 @@ def _handle_change_category(session: ChannelSession) -> list[str]:
     """Switch to the category picker."""
     session.state = "choose_category"
     session.save(update_fields=["state", "updated_at"])
-    lines = ["Choose a category by replying with its code:"]
-    lines.extend(f"  {code} - {label}" for code, label in Report.CATEGORIES)
-    return lines
+    return [messages.change_category_prompt(Report.CATEGORIES)]
 
 
 def _handle_choose_category(session: ChannelSession, text: str | None) -> list[str]:
@@ -1116,7 +976,7 @@ def _handle_choose_category(session: ChannelSession, text: str | None) -> list[s
     value = (text or "").strip().lower()
     valid = {code: label for code, label in Report.CATEGORIES}
     if value not in valid:
-        return ["Unknown category. Reply with one of: " + ", ".join(valid)]
+        return [messages.unknown_category(valid)]
 
     draft = dict(session.draft or {})
     draft["category"] = value
@@ -1138,21 +998,18 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
 
     user = _linked_user(session)
     if user is None:
-        return [
-            "Please link your account first: open your profile page on the "
-            "website and press 'Connect Telegram'.",
-        ]
+        return [messages.not_linked_confirm()]
     if not _get_check_user_daily_report_limit(user.id):
-        return ["You have reached the limit of 5 reports per day. Please try again tomorrow."]
+        return [messages.daily_limit()]
 
     draft = dict(session.draft or {})
     entries = _draft_photo_entries(draft)
     if not entries:
-        return ["No photo stored for this report. Type /new to start again."]
+        return [messages.no_photo_stored()]
 
     photos, decode_error = _decode_photo_entries(entries)
     if decode_error:
-        return ["The stored photo is damaged. Type /new to start again."]
+        return [messages.stored_photo_damaged_start_over()]
 
     cleaned_photos = []
     photo_gps = None
@@ -1161,7 +1018,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
             SimpleUploadedFile(f"telegram_{index}.jpg", photo_data, content_type="image/jpeg")
         )
         if upload_error:
-            return [f"That photo could not be used: {upload_error}", "Type /new to try again."]
+            return [messages.photo_unusable(upload_error)]
         if cleaned:
             cleaned_photos.append(cleaned)
         if gps_hint and photo_gps is None:
@@ -1180,20 +1037,14 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
         session.draft = draft
         session.state = "awaiting_location"
         session.save(update_fields=["draft", "state", "updated_at"])
-        return [
-            f"{exc} A report cannot be submitted without a valid location.",
-            "Please send your location pin using Telegram's location attachment.",
-        ]
+        return [messages.confirm_location_missing(str(exc))]
 
     state_value = str(draft.get("state") or "").strip()
     if not state_value:
         session.draft = draft
         session.state = "awaiting_state"
         session.save(update_fields=["draft", "state", "updated_at"])
-        return [
-            "I couldn't determine the state from the location.",
-            "Which state is this issue in? Reply with a state name or code, for example UP or Uttar Pradesh.",
-        ]
+        return [messages.confirm_state_missing()]
 
     if not _photos_already_checked(draft, len(cleaned_photos)):
         transcript_parts = []
@@ -1214,10 +1065,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
                 "draft": {},
                 "image_check": "error",
                 "retry": True,
-                "message": (
-                    "AI could not check the photo right now. Your draft and photo were "
-                    "kept. Please try again."
-                ),
+                "message": messages.photo_error_retry(),
             }
         image_check = result.get("image_check")
         if result.get("retry") or image_check not in ("match", "mismatch", "unclear"):
@@ -1229,21 +1077,12 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
                 session.draft = draft
                 session.state = "awaiting_photo"
                 session.save(update_fields=["draft", "state", "updated_at"])
-                message = result.get("message") or (
-                    "That photo does not show a public infrastructure problem. Please send another photo."
-                )
-                return [message, "Please send another photo. Your draft was kept."]
+                return [messages.confirm_mismatch()]
             draft["image_check"] = "error"
             session.draft = draft
             session.state = "awaiting_location"
             session.save(update_fields=["draft", "state", "updated_at"])
-            message = result.get("message") or (
-                "AI could not check the photo right now. Your draft and photo were kept. Please try again."
-            )
-            return [
-                message,
-                "Reply 'retry' to check the photo again, or send another photo.",
-            ]
+            return [messages.photo_error_retry()]
         _merge_suggestion(draft, result.get("draft") or {})
         draft["image_check"] = "match"
         draft["photo_results"] = result.get("photo_results") or ["match"] * len(cleaned_photos)
@@ -1254,8 +1093,8 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
 
     report = Report(
         citizen=user,
-        title=str(draft.get("title") or "Issue report")[:160],
-        description=str(draft.get("description") or "No description provided"),
+        title=str(draft.get("title") or messages.DEFAULT_TITLE)[:160],
+        description=str(draft.get("description") or messages.DEFAULT_DESCRIPTION),
         category=draft.get("category") if draft.get("category") in dict(Report.CATEGORIES) else "other",
         latitude=lat,
         longitude=lon,
@@ -1279,10 +1118,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
         session.draft = draft
         session.state = "awaiting_location"
         session.save(update_fields=["draft", "state", "updated_at"])
-        return [
-            f"{exc} A report cannot be submitted without a valid location.",
-            "Please send your location pin using Telegram's location attachment.",
-        ]
+        return [messages.confirm_location_missing(str(exc))]
 
     if cleaned_photos:
         thumb = make_thumbnail(report.image)
@@ -1302,37 +1138,12 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
     session.save(update_fields=["state", "draft", "updated_at"])
 
     site_url = getattr(settings, "SITE_URL", "").rstrip("/")
-    replies = [
-        f"Your report was submitted. ✅ Ticket #{report.id}",
-        f"Status: {report.get_status_display()}",
-    ]
-    if site_url:
-        replies.append(f"Track it here: {site_url}/reports/{report.id}/")
-    replies.append("Type /new to create another report.")
-    return replies
+    return [messages.report_submitted(report.id, report.get_status_display(), site_url)]
 
 
 def _format_summary_for_display(draft: dict) -> str:
     """Format a report dict into a human-readable summary for the Telegram user."""
-    title = draft.get("title", "")[:80]
-    description = draft.get("description", "")[:200]
-    category = draft.get("category", "other")
-    hazards = draft.get("hazards", [])
-    hazards_str = ", ".join(hazards[:3]) if hazards else "—"
-    state = draft.get("state") or "not set"
-    language = draft.get("language", "en")
-    confidence = draft.get("confidence", 0.0)
-
-    lines = [
-        f"Title: {title}",
-        f"Description: {description}",
-        f"Category: {category}",
-        f"State: {state}",
-        f"Hazards: {hazards_str}",
-        f"Language: {language}",
-        f"Confidence: {confidence:.2f}",
-    ]
-    return "\n".join(lines)
+    return messages.format_summary(draft)
 
 
 def _get_extract_callback_query(update: dict[str, Any]) -> dict[str, Any] | None:

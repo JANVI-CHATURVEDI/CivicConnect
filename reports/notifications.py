@@ -118,10 +118,11 @@ def notify_status_change(report):
     if feature_enabled("CHANNELS"):
         link = ChannelLink.objects.filter(user=report.citizen, channel="telegram").first()
         if link:
+            from .channels import messages as channel_messages
+
             site_url = getattr(settings, "SITE_URL", "").rstrip("/")
-            telegram_text = message
-            if site_url:
-                telegram_text = f"{message}\nView it at {site_url}/reports/{report.id}/"
+            raw_telegram_text = channel_messages.status_notification(report.id, status_label, site_url)
+            telegram_text = _localise_notification_text(raw_telegram_text, report.citizen, source_lang="en")
             enqueue(_send_status_telegram, link.external_id, report.id, telegram_text)
 
 
