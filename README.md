@@ -318,7 +318,7 @@ Requires Python 3.12+.
 ```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 python manage.py migrate
 python manage.py seed_demo_data --count 100 --offline
@@ -330,7 +330,7 @@ python manage.py runserver
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 cp .env.example .env
 python manage.py migrate
 python manage.py seed_demo_data --count 100 --offline
@@ -339,7 +339,7 @@ python manage.py runserver
 
 `--offline` skips live Gemini calls during seeding. Seeding is deterministic and skips automatically when demo reports already exist, so restarting the app never piles up duplicates. To rebuild only demo data, use `seed_demo_data --reset`; this deletes `demo_*` users and their reports, not other data.
 
-`run_project.sh` / `run_project.bat` wrap the same steps for a quick first run. Their seed step becomes a no-op once demo reports exist.
+`requirements.txt` holds runtime dependencies only (used by the Docker image). `requirements-dev.txt` includes it and adds the pinned development/lint tool (`ruff`); `run_project.sh` / `run_project.bat` wrap the same runtime steps for a quick first run, and their seed step becomes a no-op once demo reports exist. Optional production error reporting is not installed by default: `pip install sentry-sdk` separately when `SENTRY_DSN` is set, otherwise startup logs a warning and continues without it.
 
 ## Configuration
 
@@ -377,7 +377,7 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `API_THROTTLE_USER` / `API_THROTTLE_ANON` | `300/hour` / `60/hour` | DRF throttles |
 | `API_PAGE_SIZE` | `20` | DRF list pagination size |
 | `CACHE_BACKEND` / `CACHE_LOCATION` / `CACHE_TIMEOUT` | LocMem / `civicconnect` / `300` | Civic Pulse and rate-limit cache |
-| `SENTRY_DSN` | empty | Optional error reporting, PII disabled; logs a startup warning if set without `sentry-sdk` installed |
+| `SENTRY_DSN` | empty | Optional error reporting, PII disabled; install `sentry-sdk` separately (not in `requirements.txt`), otherwise a startup warning is logged |
 | `EMAIL_BACKEND` | console | SMTP backend for password reset, status and escalation email |
 | `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_HOST_USER` / `EMAIL_HOST_PASSWORD` | empty / `587` / empty / empty | SMTP connection details |
 | `EMAIL_USE_TLS` / `EMAIL_TIMEOUT` | `True` / `10` | SMTP TLS and socket timeout |
@@ -470,7 +470,7 @@ python manage.py collectstatic --noinput
 
 The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, concurrency on PostgreSQL (`select_for_update` transitions and vote toggles), upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, quick draft, copilot, analyst, prediction percentiles/fallbacks/risk boundaries/hotspots, clustering, equity, safety detection tables/OR logic/alerts/escalation, auto-translation cache/allowlist/permissions/fallback, Telegram channels, notification routing, rate limits, production config guards, CSP and page rendering for every role. The full suite passes locally on SQLite; CI runs the same suite against SQLite and Postgres.
 
-`Makefile` shortcuts: `make install`, `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
+`Makefile` shortcuts: `make install` (installs `requirements-dev.txt`), `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
 `scripts/visual-check.mjs` is an optional headless-Chrome layout/overflow/screenshot probe (Node 22+, no npm dependencies): run it against a local server at widths 1440, 1280, 1024, 768 and 390 and expect `overflow: 0`. `scripts/build-icons.mjs` regenerates `static/icons/keyline.svg` from `@keyline-icons/react` after `npm ci` (`npm run icons`); the Django app itself has no build step.
 

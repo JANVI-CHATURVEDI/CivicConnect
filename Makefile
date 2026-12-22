@@ -4,7 +4,7 @@ MANAGE = $(PYTHON) manage.py
 .PHONY: install migrate run seed test lint check migrations-check collectstatic
 
 install:
-	$(PYTHON) -m pip install -r requirements.txt
+	$(PYTHON) -m pip install -r requirements-dev.txt
 
 migrate:
 	$(MANAGE) migrate --noinput
