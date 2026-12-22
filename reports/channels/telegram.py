@@ -137,7 +137,11 @@ def download_photo(file_id, file_size=0):
 
 
 def send_message(chat_id, text, reply_markup=None):
-    """Send a text message to a chat. Returns True on success."""
+    """Send a text message to a chat.
+
+    Returns the Telegram ``message_id`` on success, ``True`` when the API
+    response has no id, and ``False`` on failure.
+    """
     if not chat_id or not bot_token():
         return False
     try:
@@ -150,9 +154,95 @@ def send_message(chat_id, text, reply_markup=None):
             timeout=HTTP_TIMEOUT,
         )
         response.raise_for_status()
-        return True
+        body = response.json() or {}
+        return (body.get("result") or {}).get("message_id") or True
     except Exception as exc:
         log.warning("Failed to send Telegram message: %s", scrub_token(exc))
+        return False
+
+
+def edit_message_text(chat_id, message_id, text, reply_markup=None):
+    """Edit a previously sent message. Returns True on success."""
+    if not chat_id or not message_id or not bot_token():
+        return False
+    try:
+        payload = {
+            "chat_id": chat_id,
+            "message_id": message_id,
+            "text": str(text)[:4096],
+        }
+        if reply_markup:
+            payload["reply_markup"] = reply_markup
+        response = requests.post(
+            _api_url("editMessageText"),
+            json=payload,
+            timeout=HTTP_TIMEOUT,
+        )
+        response.raise_for_status()
+        return True
+    except Exception as exc:
+        log.warning("Failed to edit Telegram message: %s", scrub_token(exc))
+        return False
+
+
+def send_chat_action(chat_id, action="typing"):
+    """Show a chat action (typing by default) so the user sees progress."""
+    if not chat_id or not bot_token():
+        return False
+    try:
+        response = requests.post(
+            _api_url("sendChatAction"),
+            json={"chat_id": chat_id, "action": action},
+            timeout=HTTP_TIMEOUT,
+        )
+        response.raise_for_status()
+        return True
+    except Exception as exc:
+        log.warning("Failed to send Telegram chat action: %s", scrub_token(exc))
+        return False
+
+
+def answer_callback_query(callback_query_id, text=None):
+    """Stop the button spinner and optionally show a short notice."""
+    if not callback_query_id or not bot_token():
+        return False
+    payload = {"callback_query_id": callback_query_id}
+    if text:
+        payload["text"] = str(text)[:200]
+    try:
+        response = requests.post(
+            _api_url("answerCallbackQuery"),
+            json=payload,
+            timeout=HTTP_TIMEOUT,
+        )
+        response.raise_for_status()
+        return True
+    except Exception as exc:
+        log.warning("Failed to answer Telegram callback: %s", scrub_token(exc))
+        return False
+
+
+def set_my_commands(commands=None):
+    """Register the bot's command list with Telegram. Returns True on success."""
+    if not bot_token():
+        return False
+    if commands is None:
+        from . import messages
+
+        commands = messages.COMMANDS
+    payload = {
+        "commands": [{"command": command, "description": description} for command, description in commands]
+    }
+    try:
+        response = requests.post(
+            _api_url("setMyCommands"),
+            json=payload,
+            timeout=HTTP_TIMEOUT,
+        )
+        response.raise_for_status()
+        return True
+    except Exception as exc:
+        log.warning("Failed to set Telegram commands: %s", scrub_token(exc))
         return False
 
 

@@ -74,10 +74,10 @@ def _send_status_email(email, username, report_id, title, status_label, language
     )
 
 
-def _send_status_telegram(chat_id, report_id, message):
+def _send_status_telegram(chat_id, report_id, message, markup=None):
     from .channels.telegram import send_message
 
-    ok = send_message(chat_id, message)
+    ok = send_message(chat_id, message, reply_markup=markup)
     log.info("Telegram status notification for report #%s ok: %s", report_id, str(ok).lower())
 
 
@@ -121,9 +121,15 @@ def notify_status_change(report):
             from .channels import messages as channel_messages
 
             site_url = getattr(settings, "SITE_URL", "").rstrip("/")
-            raw_telegram_text = channel_messages.status_notification(report.id, status_label, site_url)
+            raw_telegram_text = channel_messages.status_change_text(report, site_url)
             telegram_text = _localise_notification_text(raw_telegram_text, report.citizen, source_lang="en")
-            enqueue(_send_status_telegram, link.external_id, report.id, telegram_text)
+            enqueue(
+                _send_status_telegram,
+                link.external_id,
+                report.id,
+                telegram_text,
+                channel_messages.status_change_keyboard(report),
+            )
 
 
 def _send_suspicious_resolution_email(email, username, report):

@@ -330,3 +330,34 @@ class TelegramCommandTests(TestCase):
         err = StringIO()
         call_command("delete_telegram_webhook", stdout=StringIO(), stderr=err)
         self.assertIn("Error deleting webhook: network", err.getvalue())
+
+    @override_settings(TELEGRAM_BOT_TOKEN="")
+    def test_set_commands_requires_bot_token(self):
+        err = StringIO()
+        call_command("set_telegram_commands", stdout=StringIO(), stderr=err)
+        self.assertIn("TELEGRAM_BOT_TOKEN is not configured", err.getvalue())
+
+    @override_settings(TELEGRAM_BOT_TOKEN="test-token")
+    @patch("reports.channels.telegram.requests.post")
+    def test_set_commands_registers_menu(self, post_mock):
+        post_mock.return_value.json.return_value = {"ok": True}
+        out = StringIO()
+        call_command("set_telegram_commands", stdout=out, stderr=StringIO())
+        self.assertIn("Telegram commands set successfully", out.getvalue())
+        self.assertEqual(
+            post_mock.call_args.args[0],
+            "https://api.telegram.org/bottest-token/setMyCommands",
+        )
+        payload = post_mock.call_args.kwargs["json"]
+        self.assertEqual(
+            [item["command"] for item in payload["commands"]],
+            ["start", "new", "status", "myreports", "help", "cancel"],
+        )
+
+    @override_settings(TELEGRAM_BOT_TOKEN="test-token")
+    @patch("reports.channels.telegram.requests.post")
+    def test_set_commands_reports_failure(self, post_mock):
+        post_mock.side_effect = RuntimeError("network")
+        err = StringIO()
+        call_command("set_telegram_commands", stdout=StringIO(), stderr=err)
+        self.assertIn("Failed to set Telegram commands", err.getvalue())

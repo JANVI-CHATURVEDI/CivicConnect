@@ -16,6 +16,7 @@ Webhook requirements:
 import hmac
 import json
 import logging
+import threading
 
 from django.conf import settings
 from django.core.cache import cache
@@ -24,10 +25,99 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
 from reports.ai.flags import feature_enabled
-from reports.channels.core import process_webhook_update, reply_markup_for_session
-from reports.channels.telegram import extract_chat_id, send_message
+from reports.channels import messages
+from reports.channels.core import process_webhook_update
+from reports.channels.telegram import (
+    answer_callback_query,
+    edit_message_text,
+    extract_callback_query,
+    extract_chat_id,
+    extract_photo,
+    scrub_token,
+    send_chat_action,
+    send_message,
+)
 
 log = logging.getLogger(__name__)
+
+WATCHDOG_SECONDS = 20
+
+
+def _markup_for(reply):
+    """Convert a reply's inline keyboard metadata into Telegram markup."""
+    keyboard = getattr(reply, "keyboard", None)
+    if not keyboard:
+        return None
+    return {
+        "inline_keyboard": [
+            [{"text": label, "callback_data": data} for label, data in row] for row in keyboard
+        ]
+    }
+
+
+class UpdateWatchdog:
+    """Send one 'still working' notice when an update takes too long.
+
+    The webhook processes updates synchronously, so a timer runs alongside the
+    work. ``mark_sent`` is called after every outbound message; once anything
+    was sent the watchdog stays quiet. ``_fire`` sends at most one notice.
+    """
+
+    def __init__(
+        self,
+        chat_id,
+        seconds=WATCHDOG_SECONDS,
+        send=send_message,
+        timer_factory=threading.Timer,
+    ):
+        self.chat_id = chat_id
+        self.seconds = seconds
+        self._send = send
+        self._timer_factory = timer_factory
+        self._timer = None
+        self._sent = False
+        self._fired = False
+
+    def start(self):
+        if not self.chat_id:
+            return
+        self._timer = self._timer_factory(self.seconds, self._fire)
+        self._timer.daemon = True
+        self._timer.start()
+
+    def mark_sent(self):
+        self._sent = True
+
+    def _fire(self):
+        if self._sent or self._fired:
+            return
+        self._fired = True
+        self._send(self.chat_id, messages.watchdog())
+
+    def cancel(self):
+        if self._timer is not None:
+            self._timer.cancel()
+
+
+def _send_replies(chat_id, replies, placeholder_id=None, watchdog=None):
+    """Send replies, editing the photo placeholder for the first result.
+
+    Returns True when at least one non-empty reply was delivered.
+    """
+    sent_any = False
+    for index, reply in enumerate(replies):
+        if not reply or not str(reply).strip():
+            continue
+        markup = _markup_for(reply)
+        delivered = False
+        if index == 0 and isinstance(placeholder_id, int):
+            delivered = edit_message_text(chat_id, placeholder_id, reply, reply_markup=markup)
+        if not delivered:
+            send_message(chat_id, reply, reply_markup=markup)
+        sent_any = True
+        if watchdog is not None:
+            watchdog.mark_sent()
+    return sent_any
 
 
 @csrf_exempt
@@ -65,20 +155,43 @@ def telegram_webhook(request, webhook_path_secret: str):
     if update_id is not None:
         cache_key = f"telegram:update_id:{update_id}"
         if not cache.add(cache_key, True, timeout=24 * 60 * 60):
+            # Telegram retries deliveries. The first copy was already
+            # answered, so staying silent here is the only allowed no-reply
+            # case; answering again would double every message.
             log.info("Ignoring duplicate Telegram update_id: %s", update_id)
             return HttpResponse("OK", status=200)
 
-    # Process the update through the core state machine
-    replies = process_webhook_update(update_body)
-
-    # Send each reply back to the chat; a send failure must not fail the webhook.
-    if replies:
-        chat_id = extract_chat_id(update_body)
-        markup = reply_markup_for_session("telegram", str(chat_id)) if chat_id is not None else None
-        for index, reply in enumerate(replies):
-            if reply and str(reply).strip():
-                is_last = index == len(replies) - 1
-                send_message(chat_id, reply, reply_markup=markup if is_last else None)
+    chat_id = extract_chat_id(update_body)
+    watchdog = UpdateWatchdog(chat_id)
+    placeholder_id = None
+    try:
+        watchdog.start()
+        callback = extract_callback_query(update_body)
+        if callback:
+            # Stop the button spinner immediately, before any slow work.
+            answer_callback_query(callback.get("id"))
+        if chat_id is not None:
+            send_chat_action(chat_id)
+        if extract_photo(update_body) and chat_id is not None:
+            # One message per event: send the placeholder now and edit it
+            # with the result instead of adding a second bubble.
+            placeholder_id = send_message(chat_id, messages.photo_checking())
+            watchdog.mark_sent()
+        replies = process_webhook_update(update_body)
+        if not _send_replies(chat_id, replies, placeholder_id=placeholder_id, watchdog=watchdog):
+            # Every update must get a visible answer; never stay silent.
+            _send_replies(chat_id, [messages.menu()], watchdog=watchdog)
+    except Exception as exc:  # the webhook must always answer with 200
+        # Log the real error type and text, with the bot token scrubbed and
+        # no user identifiers or message contents.
+        log.error(
+            "Telegram update processing failed (%s): %s",
+            type(exc).__name__,
+            scrub_token(exc),
+        )
+        _send_replies(chat_id, [messages.generic_error()])
+    finally:
+        watchdog.cancel()
 
     # Always return 200 immediately
     return HttpResponse("OK", status=200)

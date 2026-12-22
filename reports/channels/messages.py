@@ -23,6 +23,7 @@ CB_EXIF_YES = "exif_confirm_yes"
 CB_EXIF_NO = "exif_confirm_no"
 CB_CATEGORY_PREFIX = "category:"
 CB_VIEW_STATUS_PREFIX = "view_status:"
+CB_ADD_PHOTO_PREFIX = "add_photo:"
 CB_RESOLUTION_YES_PREFIX = "resolution_yes:"
 CB_RESOLUTION_NO_PREFIX = "resolution_no:"
 
@@ -142,9 +143,12 @@ def summary_keyboard():
     ]
 
 
-def post_submit_keyboard():
+def post_submit_keyboard(report_id: int):
     return [
-        [(BTN_VIEW_STATUS, CB_VIEW_STATUS), (BTN_ADD_PHOTO, CB_ADD_PHOTO)],
+        [
+            (BTN_VIEW_STATUS, f"{CB_VIEW_STATUS_PREFIX}{report_id}"),
+            (BTN_ADD_PHOTO, f"{CB_ADD_PHOTO_PREFIX}{report_id}"),
+        ],
         [(BTN_NEW_REPORT, CB_NEW_REPORT)],
     ]
 
@@ -237,6 +241,24 @@ def waiting_for_photo() -> BotText:
 
 def photo_received_ask_location_caption(caption: str | None = None) -> BotText:
     return ask_location()
+
+
+def photo_checking() -> BotText:
+    return reply(PHOTO_RECEIVED_TEXT)
+
+
+def unexpected_location() -> BotText:
+    return reply(
+        "I can only use a location while reporting a problem. Tap Report a problem and send a photo first.",
+        main_menu_keyboard(),
+    )
+
+
+def unexpected_photo() -> BotText:
+    return reply(
+        "To report a problem, tap Report a problem first, then send the photo.",
+        main_menu_keyboard(),
+    )
 
 
 def photo_checked_ask_location() -> BotText:
@@ -521,7 +543,7 @@ def report_submitted(report_id: int, category_label: str, priority_label: str) -
     return reply(
         f"Report #{report_id} submitted. Category: {category_label}. Priority: "
         f"{priority_label}. Check progress any time with /status {report_id}.",
-        post_submit_keyboard(),
+        post_submit_keyboard(report_id),
     )
 
 
@@ -542,7 +564,7 @@ def extra_photo_waiting() -> BotText:
 def extra_photo_saved(report_id: int) -> BotText:
     return reply(
         f"Added your photo to Report #{report_id}.",
-        post_submit_keyboard(),
+        post_submit_keyboard(report_id),
     )
 
 

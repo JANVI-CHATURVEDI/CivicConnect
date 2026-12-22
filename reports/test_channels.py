@@ -535,7 +535,11 @@ class TelegramChannelTests(TestCase):
         with patch("reports.channels.telegram.requests") as mocked:
             mocked.post.return_value = FakeResponse({"ok": True})
             self._post(self._message(1, text="/start"))
-        sent = [call.kwargs["json"]["text"] for call in mocked.post.call_args_list]
+        sent = [
+            call.kwargs["json"]["text"]
+            for call in mocked.post.call_args_list
+            if "text" in call.kwargs["json"]
+        ]
         self.assertTrue(sent)
         self.assertTrue(all(text.strip() for text in sent))
 
@@ -1081,7 +1085,8 @@ class TelegramChannelTests(TestCase):
         send_mock.assert_called_once()
         chat_id, text = send_mock.call_args.args
         self.assertEqual(str(chat_id), str(self.chat_id))
-        self.assertIn(f"Report #{report.id} is now", text)
+        self.assertIn(f"Report #{report.id}", text)
+        self.assertIn("was received and is waiting for review", text)
         self.assertIn(f"/reports/{report.id}/", text)
         self.assertTrue(any("ok: true" in line for line in logs.output))
 

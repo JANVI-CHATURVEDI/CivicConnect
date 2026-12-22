@@ -523,19 +523,34 @@ def handle_incoming(
         return _handle_myreports(session)
     if lower == "/help":
         return _handle_help()
+    if lower in ("/menu", "/home"):
+        return _handle_menu()
+
+    # Inline buttons carry the same actions as the typed commands.
+    if callback_data:
+        routed = _handle_global_callback(session, callback_data)
+        if routed is not None:
+            return routed
 
     if state == "cancelled":
         return [messages.cancelled_state()]
+
+    if state in ("start", "cancelled") and location:
+        return [messages.unexpected_location()]
+    if state in ("start", "cancelled") and photo_bytes:
+        return [messages.unexpected_photo()]
 
     # ── State-specific handling ──────────────────────────────────────
     if state == "awaiting_state":
         return _handle_awaiting_state(session, text_value or None)
 
     if state == "awaiting_photo":
-        return _handle_awaiting_photo(session, text_value or None, photo_bytes)
+        return _handle_awaiting_photo(session, text_value or callback_data or None, photo_bytes)
 
     if state == "awaiting_location":
-        return _handle_awaiting_location(session, text_value or None, location, photo_bytes=photo_bytes)
+        return _handle_awaiting_location(
+            session, text_value or callback_data or None, location, photo_bytes=photo_bytes
+        )
 
     if state == "awaiting_location_confirm":
         return _handle_location_confirm(
@@ -551,6 +566,9 @@ def handle_incoming(
 
     if state == "choose_category":
         return _handle_choose_category(session, text_value or None)
+
+    if state == "extra_photo":
+        return _handle_extra_photo(session, text_value or None, photo_bytes)
 
     return _handle_start_state(session, text_value or None)
 
@@ -834,6 +852,136 @@ def _handle_cancel(session: ChannelSession) -> list[str]:
 def _handle_help() -> list[str]:
     """Handle /help — show help text."""
     return [messages.help_text()]
+
+
+def _handle_menu() -> list[str]:
+    """Handle /menu and the Home button."""
+    return [messages.menu()]
+
+
+def _handle_global_callback(session: ChannelSession, callback_data: str) -> list[str] | None:
+    """Route menu/engagement buttons that work in any state."""
+    action = (callback_data or "").strip()
+    lower = action.lower()
+    if lower in (messages.CB_REPORT, messages.CB_NEW_REPORT):
+        return _handle_new(session)
+    if lower == messages.CB_MYREPORTS:
+        return _handle_myreports(session)
+    if lower == messages.CB_HELP:
+        return _handle_help()
+    if lower == messages.CB_MENU:
+        return _handle_menu()
+    if lower == messages.CB_CANCEL:
+        return _handle_cancel(session)
+    if lower.startswith(messages.CB_CATEGORY_PREFIX):
+        if not session.draft:
+            return [messages.unknown_callback()]
+        return _handle_choose_category(session, action.split(":", 1)[1])
+    if lower.startswith(messages.CB_VIEW_STATUS_PREFIX):
+        return _handle_view_status(session, action.split(":", 1)[1])
+    if lower.startswith(messages.CB_ADD_PHOTO_PREFIX):
+        return _handle_add_photo(session, action.split(":", 1)[1])
+    if lower.startswith(messages.CB_RESOLUTION_YES_PREFIX):
+        return _handle_resolution(session, action.split(":", 1)[1], fixed=True)
+    if lower.startswith(messages.CB_RESOLUTION_NO_PREFIX):
+        return _handle_resolution(session, action.split(":", 1)[1], fixed=False)
+    return None
+
+
+def _owned_report(session: ChannelSession, report_id):
+    """Return the linked user's report with *report_id*, or None."""
+    user = _linked_user(session)
+    if user is None or not str(report_id).isdigit():
+        return None
+    return Report.objects.filter(pk=int(report_id), citizen=user).first()
+
+
+def _handle_view_status(session: ChannelSession, report_id) -> list[str]:
+    """Show one report's status from the View status button."""
+    if _linked_user(session) is None:
+        return [messages.link_first_status()]
+    report = _owned_report(session, report_id)
+    if report is None:
+        return [messages.report_not_found()]
+    from django.conf import settings
+
+    site_url = getattr(settings, "SITE_URL", "").rstrip("/")
+    return [messages.status_report(report.id, report.get_status_display(), report.title, site_url=site_url)]
+
+
+def _handle_add_photo(session: ChannelSession, report_id) -> list[str]:
+    """Ask for one more photo to attach to an already submitted report."""
+    if _linked_user(session) is None:
+        return [messages.link_first_status()]
+    report = _owned_report(session, report_id)
+    if report is None:
+        return [messages.extra_report_not_found()]
+    session.state = "extra_photo"
+    session.draft = {"extra_photo_report_id": report.id}
+    session.save(update_fields=["state", "draft", "updated_at"])
+    return [messages.extra_photo_prompt(report.id)]
+
+
+def _handle_extra_photo(session: ChannelSession, text: str | None, photo_bytes: bytes | None) -> list[str]:
+    """Attach an extra photo to the report chosen with Add another photo."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    from reports.uploads import make_thumbnail, validate_and_clean_image
+
+    draft = dict(session.draft or {})
+    report = _owned_report(session, draft.get("extra_photo_report_id"))
+    if report is None:
+        session.state = "start"
+        session.draft = {}
+        session.save(update_fields=["state", "draft", "updated_at"])
+        return [messages.extra_report_not_found()]
+    if photo_bytes is None:
+        return [messages.extra_photo_waiting()]
+
+    cleaned, _gps_hint, upload_error = validate_and_clean_image(
+        SimpleUploadedFile("telegram_extra.jpg", photo_bytes, content_type="image/jpeg")
+    )
+    if upload_error or not cleaned:
+        return [messages.photo_invalid()]
+    photo = ReportPhoto(report=report, ai_status="match")
+    photo.image.save(cleaned.name, cleaned, save=True)
+    thumb = make_thumbnail(photo.image)
+    if thumb:
+        photo.image_thumb.save(f"thumb_photo_{photo.pk}.jpg", thumb, save=True)
+
+    session.state = "start"
+    session.draft = {}
+    session.save(update_fields=["state", "draft", "updated_at"])
+    return [messages.extra_photo_saved(report.id)]
+
+
+def _handle_resolution(session: ChannelSession, report_id, fixed: bool) -> list[str]:
+    """Apply Yes, fixed / No, still broken from a status notification."""
+    from reports.lifecycle import InvalidTransition, transition_report
+    from reports.roles import get_profile
+
+    user = _linked_user(session)
+    if user is None:
+        return [messages.link_first_status()]
+    report = _owned_report(session, report_id)
+    if report is None:
+        return [messages.report_not_found()]
+    if report.status == "confirmed":
+        return [messages.resolution_already_confirmed(report.id)]
+
+    target = "confirmed" if fixed else "reopened"
+    note = "Resident confirmed resolution" if fixed else "Resident reopened report"
+    try:
+        transition_report(report, target, user, get_profile(user), note)
+    except InvalidTransition:
+        return [messages.resolution_not_allowed(report.id)]
+
+    if fixed:
+        return [messages.resolution_confirmed(report.id)]
+    from reports import notifications
+
+    notifications.notify_reopen_staff(report, actor=user)
+    return [messages.resolution_reopened(report.id)]
 
 
 def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
@@ -1168,31 +1316,89 @@ def _get_extract_callback_query(update: dict[str, Any]) -> dict[str, Any] | None
     return extract_callback_query(update)
 
 
+def _unsupported_message_kind(message: dict[str, Any]) -> str | None:
+    """Name the first message kind the bot cannot use, if any."""
+    for key in (
+        "sticker",
+        "voice",
+        "video",
+        "video_note",
+        "document",
+        "contact",
+        "poll",
+        "audio",
+        "animation",
+    ):
+        if message.get(key):
+            return key
+    return None
+
+
 def process_webhook_update(update: dict[str, Any]) -> list[str]:
     """Process one Telegram update through the core state machine.
 
-    Duplicate ``update_id`` filtering happens in the webhook view, before
-    this function is called.
+    Every update returns at least one visible reply. Duplicate ``update_id``
+    filtering happens in the webhook view, before this function is called.
     """
     user_id = _get_extract_user_id(update)
     chat_id = _get_extract_chat_id(update)
+    external_id = chat_id or user_id or "unknown"
+
+    callback_query = _get_extract_callback_query(update)
+    if callback_query:
+        return handle_incoming(
+            channel="telegram",
+            external_id=str(external_id),
+            callback_data=_get_extract_callback_data(update),
+        )
+
+    if isinstance(update, dict) and update.get("edited_message"):
+        return [messages.edited_message()]
 
     message = _get_extract_message(update)
-    text = message.get("text") if message else None
-    caption = _get_extract_caption(update)
+    if not message:
+        return [messages.empty_message()]
+
+    chat = message.get("chat") or {}
+    if chat.get("type") in ("group", "supergroup", "channel"):
+        return [messages.group_chat()]
+
+    kind = _unsupported_message_kind(message)
+    if kind:
+        return [messages.unsupported_content(kind)]
+
     photo_list = _get_extract_photo(update)
     location = _get_extract_location(update)
-    callback_query = _get_extract_callback_query(update)
-    callback_data = _get_extract_callback_data(update) if callback_query else None
+    text = message.get("text")
+    caption = _get_extract_caption(update)
+
+    if not photo_list and not location and not text and not caption:
+        return [messages.empty_message()]
+
+    forwarded = bool(
+        message.get("forward_origin")
+        or message.get("forward_from")
+        or message.get("forward_from_chat")
+        or message.get("forward_date")
+    )
+    if forwarded and not photo_list:
+        return [messages.forwarded_message()]
 
     photo_bytes = None
     if photo_list:
-        largest = photo_list[-1]
-        file_id = largest.get("file_id")
-        if file_id:
-            photo_bytes = _get_download_photo(file_id, largest.get("file_size", 0))
+        from .telegram import MAX_PHOTO_BYTES
 
-    external_id = chat_id or user_id or "unknown"
+        largest = photo_list[-1]
+        size = largest.get("file_size", 0)
+        try:
+            too_large = int(size) > MAX_PHOTO_BYTES
+        except (TypeError, ValueError):
+            too_large = False
+        if too_large:
+            return [messages.photo_too_large()]
+        photo_bytes = _get_download_photo(largest.get("file_id"), size)
+        if photo_bytes is None:
+            return [messages.photo_invalid()]
 
     return handle_incoming(
         channel="telegram",
@@ -1200,5 +1406,5 @@ def process_webhook_update(update: dict[str, Any]) -> list[str]:
         text=text or caption,
         photo_bytes=photo_bytes,
         location=location,
-        callback_data=callback_data,
+        callback_data=None,
     )
