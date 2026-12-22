@@ -1,10 +1,13 @@
 """Tests for the Telegram channel: linking, the full report flow and webhook rules."""
 
+import ast
 import base64
 import io
 import json
+import re
 import tempfile
 from datetime import timedelta
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import requests
@@ -16,7 +19,7 @@ from django.utils import timezone
 from PIL import Image
 from PIL.TiffImagePlugin import IFDRational
 
-from .channels import core, telegram
+from .channels import core, messages, telegram, webhook
 from .channels.base import (
     ChannelAdapter,
     ChannelDownloadPhotoInput,
@@ -1175,6 +1178,270 @@ class TelegramChannelTests(TestCase):
         self.assertFalse(telegram.check_chat_rate_limit(self.chat_id))
         cache.set(f"ratelimit:report:{self.user.id}", 5, 86400)
         self.assertFalse(telegram.check_user_daily_report_limit(self.user.id))
+
+    # ── always-reply guarantees ──────────────────────────────────────
+    def _photo_message(self, **extra):
+        return self._message(
+            0,
+            photo=[{"file_id": "photo-1", "file_size": len(self.jpeg)}],
+            **extra,
+        )
+
+    def test_every_update_kind_gets_a_reply(self):
+        long_text = "x" * 5000
+        payloads = [
+            self._message(0, text="/start"),
+            self._message(0, text="/help"),
+            self._message(0, text="/menu"),
+            self._message(0, text="/new"),
+            self._message(0, text="/cancel"),
+            self._message(0, text="/status"),
+            self._message(0, text="/status abc"),
+            self._message(0, text="/status 999999"),
+            self._message(0, text="/myreports"),
+            self._message(0, text="hello"),
+            self._message(0, text="/unknown"),
+            self._message(0, text=""),
+            self._message(0, text=long_text),
+            self._photo_message(),
+            self._message(0, photo=[{"file_id": "big", "file_size": 6 * 1024 * 1024}]),
+            self._message(0, location={"latitude": 26.4, "longitude": 80.3}),
+            self._message(0, sticker={"file_id": "s"}),
+            self._message(0, voice={"file_id": "v"}),
+            self._message(0, video={"file_id": "vid"}),
+            self._message(0, video_note={"file_id": "vn"}),
+            self._message(0, document={"file_id": "d"}),
+            self._message(0, contact={"phone_number": "1"}),
+            self._message(0, poll={"id": "p"}),
+            self._message(0, audio={"file_id": "a"}),
+            self._message(0, animation={"file_id": "g"}),
+            self._message(0, dice={"emoji": "🎲", "value": 3}),
+            {
+                "update_id": 0,
+                "edited_message": self._message(0, text="/start")["message"],
+            },
+            self._message(0, text="hello group", chat={"id": -100, "type": "group"}),
+            self._message(0, text="forwarded", forward_origin={"type": "user"}),
+            self._callback(0, "menu_help"),
+            self._callback(0, "no_such_button"),
+            {
+                "update_id": 0,
+                "channel_post": {
+                    "message_id": 1,
+                    "chat": {"id": -200, "type": "channel"},
+                    "text": "post",
+                },
+            },
+        ]
+        self.assertGreaterEqual(len(payloads), 25)
+        for index, update in enumerate(payloads):
+            update["update_id"] = 5000 + index
+            ChannelSession.objects.all().delete()
+            with patch("reports.channels.telegram.requests") as mocked:
+                mocked.post.return_value = FakeResponse({"ok": True})
+                mocked.get.return_value = FakeResponse(
+                    {"ok": True, "result": {"file_path": "photos/one.jpg"}},
+                    content=self.jpeg,
+                )
+                response = self._post(update)
+            self.assertEqual(response.status_code, 200, update)
+            sent = [
+                call.kwargs["json"].get("text")
+                for call in mocked.post.call_args_list
+                if "text" in call.kwargs["json"]
+            ]
+            self.assertTrue(
+                any(text and text.strip() for text in sent),
+                f"no reply for payload {index}: {update}",
+            )
+
+    def test_too_many_photos_gets_a_clear_reply(self):
+        photos = [base64.b64encode(self.jpeg).decode("ascii")] * messages.MAX_REPORT_PHOTOS
+        session = self._session(
+            state="awaiting_photo",
+            draft={"photos_b64": photos, "language": "en"},
+            external_id="9030",
+        )
+        replies = core._handle_awaiting_photo(session, None, self.jpeg)
+        self.assertIn("up to 6 photos", replies[0])
+        session.refresh_from_db()
+        self.assertEqual(len(session.draft["photos_b64"]), messages.MAX_REPORT_PHOTOS)
+
+    def test_processing_exception_sends_generic_error_with_try_again(self):
+        with (
+            patch(
+                "reports.channels.webhook.process_webhook_update",
+                side_effect=RuntimeError("boom 123:test-token"),
+            ),
+            patch("reports.channels.telegram.requests") as mocked,
+            self.assertLogs("reports.channels.webhook", level="ERROR") as logs,
+        ):
+            mocked.post.return_value = FakeResponse({"ok": True})
+            response = self._post(self._message(77, text="/start"))
+
+        self.assertEqual(response.status_code, 200)
+        sent = [call.kwargs["json"] for call in mocked.post.call_args_list if "text" in call.kwargs["json"]]
+        error = next(item for item in sent if "Something went wrong on my side" in item["text"])
+        labels = [button["text"] for row in error["reply_markup"]["inline_keyboard"] for button in row]
+        self.assertIn("Try again", labels)
+        logged = " ".join(logs.output)
+        self.assertIn("<bot-token>", logged)
+        self.assertNotIn("123:test-token", logged)
+
+    def test_photo_placeholder_is_edited_instead_of_sent_twice(self):
+        with patch("reports.channels.telegram.requests") as mocked:
+            # sendMessage returns a message id; editMessageText succeeds.
+            mocked.post.return_value = FakeResponse({"ok": True, "result": {"message_id": 99}})
+            mocked.get.return_value = FakeResponse(
+                {"ok": True, "result": {"file_path": "photos/one.jpg"}},
+                content=self.jpeg,
+            )
+            self._post(self._message(78, text="/new"))
+            self._post(self._photo_message())
+        methods = [call.args[0].rsplit("/", 1)[-1] for call in mocked.post.call_args_list]
+        self.assertIn("sendMessage", methods)
+        self.assertIn("editMessageText", methods)
+
+
+class BotCopyTests(SimpleTestCase):
+    """All bot copy lives in messages.py and reads like one friendly message."""
+
+    def test_required_base_wording_is_exact(self):
+        self.assertEqual(messages.PHOTO_RECEIVED_TEXT, "Got your photo. Checking it now...")
+        self.assertEqual(
+            messages.NOT_CIVIC_PROBLEM_TEXT,
+            "This photo doesn't seem to show a civic problem, like a pothole, garbage, "
+            "a broken streetlight, or a water leak. Please send a clear photo of the issue.",
+        )
+        self.assertEqual(
+            messages.PHOTO_CHECK_FAILED_TEXT,
+            "I couldn't check your photo just now. Nothing is lost. Tap Retry, or send another photo.",
+        )
+        self.assertEqual(
+            messages.ASK_LOCATION_TEXT,
+            "Where is this? Tap the paperclip, choose Location, and send a pin. Or type the street address.",
+        )
+        self.assertEqual(
+            messages.LOCATION_NOT_FOUND_TEXT,
+            "I couldn't find that address. Please send a location pin, or type the street, area, and city.",
+        )
+        self.assertEqual(
+            messages.NOT_LINKED_TEXT,
+            "To report a problem, link your account first: open the website, go to "
+            "Profile, and tap Connect Telegram.",
+        )
+        self.assertEqual(
+            messages.GENERIC_ERROR_TEXT,
+            "Something went wrong on my side. Nothing was lost. Please try again in a moment.",
+        )
+        self.assertEqual(
+            messages.WATCHDOG_TEXT,
+            "This is taking longer than usual. I'm still working on it.",
+        )
+        submitted = str(messages.report_submitted(7, "Road Damage", "High"))
+        self.assertIn("Report #7 submitted. Category: Road Damage. Priority: High.", submitted)
+        self.assertIn("/status 7", submitted)
+
+    def test_every_situation_has_a_message(self):
+        required = {
+            "welcome",
+            "menu",
+            "help",
+            "ask_location",
+            "photo_mismatch",
+            "photo_error_retry",
+            "address_not_found",
+            "not_linked",
+            "report_submitted",
+            "unsupported_sticker",
+            "unsupported_voice",
+            "empty_message",
+            "unknown_command",
+            "unknown_callback",
+            "generic_error",
+            "watchdog",
+            "resolution_confirmed",
+            "resolution_reopened",
+        }
+        self.assertTrue(required.issubset(messages.SITUATIONS))
+        for name, factory in messages.SITUATIONS.items():
+            value = factory()
+            self.assertIsInstance(value, str, name)
+            self.assertNotIsInstance(value, list, name)
+            self.assertTrue(str(value).strip(), name)
+
+    def test_bot_copy_avoids_technical_words(self):
+        forbidden = ("ai", "draft", "session", "gateway")
+        for name, factory in messages.SITUATIONS.items():
+            text = str(factory()).lower()
+            words = set(re.findall(r"[a-z]+", text))
+            self.assertFalse(words & set(forbidden), f"{name} uses a technical word")
+
+    def test_no_situation_repeats_the_same_sentence(self):
+        for name, factory in messages.SITUATIONS.items():
+            text = str(factory())
+            sentences = [
+                sentence.strip().lower()
+                for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
+                if sentence.strip()
+            ]
+            repeated = {sentence for sentence in sentences if sentences.count(sentence) > 1}
+            self.assertFalse(repeated, f"{name} repeats {repeated}")
+
+    def test_core_returns_no_inline_bot_text(self):
+        tree = ast.parse(Path(core.__file__).read_text(encoding="utf-8"))
+        offenders = []
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Return) or node.value is None:
+                continue
+            values = node.value.elts if isinstance(node.value, ast.List) else [node.value]
+            for value in values:
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    if value.value.strip():
+                        offenders.append(value.value)
+        self.assertEqual(offenders, [])
+
+    def test_watchdog_sends_once_within_twenty_seconds(self):
+        class FakeTimer:
+            daemon = False
+
+            def __init__(self, seconds, function):
+                self.seconds = seconds
+                self.function = function
+                self.cancelled = False
+
+            def start(self):
+                self.started = True
+
+            def cancel(self):
+                self.cancelled = True
+
+        sent = []
+        watchdog = webhook.UpdateWatchdog(
+            123,
+            send=lambda chat_id, text: sent.append((chat_id, text)),
+            timer_factory=FakeTimer,
+        )
+        watchdog.start()
+        self.assertEqual(watchdog._timer.seconds, 20)
+        watchdog._timer.function()
+        watchdog._timer.function()
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0][0], 123)
+        self.assertIn("taking longer than usual", sent[0][1])
+        watchdog.cancel()
+        self.assertTrue(watchdog._timer.cancelled)
+
+        sent.clear()
+        quiet = webhook.UpdateWatchdog(
+            123,
+            send=lambda chat_id, text: sent.append((chat_id, text)),
+            timer_factory=FakeTimer,
+        )
+        quiet.start()
+        quiet.mark_sent()
+        quiet._timer.function()
+        self.assertEqual(sent, [])
 
 
 class ChannelHelperTests(SimpleTestCase):

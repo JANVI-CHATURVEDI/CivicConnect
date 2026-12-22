@@ -752,11 +752,11 @@ def status_change_keyboard(report):
 def _sample_report(status="resolved"):
     class SampleReport:
         id = 7
-        status = status
 
         def get_status_display(self):
             return self.status.title()
 
+    SampleReport.status = status
     return SampleReport()
 
 

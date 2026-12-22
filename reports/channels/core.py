@@ -102,6 +102,27 @@ def _store_photos(draft, entries):
         draft.pop("photo_b64", None)
 
 
+def _store_incoming_photo(draft, photo_bytes) -> bool:
+    """Store one photo, replacing a refused one; False past the photo limit."""
+    import base64
+
+    encoded = base64.b64encode(photo_bytes).decode("ascii")
+    entries = _draft_photo_entries(draft)
+    if draft.get("image_check") in ("mismatch", "unclear"):
+        failed_index = draft.get("failed_index")
+        if isinstance(failed_index, int) and 0 <= failed_index < len(entries):
+            entries[failed_index] = encoded
+        else:
+            entries = [encoded]
+        draft.pop("failed_index", None)
+    else:
+        if len(entries) >= messages.MAX_REPORT_PHOTOS:
+            return False
+        entries.append(encoded)
+    _store_photos(draft, entries)
+    return True
+
+
 def _decode_photo_entries(entries):
     """Decode base64 photos; return ``(bytes_list, error)``."""
     import base64
@@ -580,23 +601,11 @@ def _handle_awaiting_location(
     photo_bytes: bytes | None = None,
 ) -> list[str]:
     """Collect a verified location: a pin or a typed address that geocodes."""
-    import base64
-
     draft = dict(session.draft) if isinstance(session.draft, dict) else {}
 
     if photo_bytes is not None:
-        encoded = base64.b64encode(photo_bytes).decode("ascii")
-        entries = _draft_photo_entries(draft)
-        if draft.get("image_check") in ("mismatch", "unclear"):
-            failed_index = draft.get("failed_index")
-            if isinstance(failed_index, int) and 0 <= failed_index < len(entries):
-                entries[failed_index] = encoded
-            else:
-                entries.append(encoded)
-            draft.pop("failed_index", None)
-        else:
-            entries.append(encoded)
-        _store_photos(draft, entries)
+        if not _store_incoming_photo(draft, photo_bytes):
+            return [messages.too_many_photos()]
         draft.pop("image_check", None)
         session.draft = draft
         session.save(update_fields=["draft", "updated_at"])
@@ -807,6 +816,8 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
         report = ReportModel.objects.get(pk=report_id, citizen=link.user)
     except ReportModel.DoesNotExist:
         return [messages.report_not_found()]
+    if report.status == "confirmed":
+        return [messages.report_closed(report.id)]
 
     # Build status reply
     from django.conf import settings
@@ -993,23 +1004,11 @@ def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
 
 def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_bytes: bytes | None) -> list[str]:
     """Store an incoming photo, check it with AI, then ask for the location."""
-    import base64
-
     draft = dict(session.draft) if isinstance(session.draft, dict) else {}
 
     if photo_bytes is not None:
-        encoded = base64.b64encode(photo_bytes).decode("ascii")
-        entries = _draft_photo_entries(draft)
-        if draft.get("image_check") in ("mismatch", "unclear"):
-            failed_index = draft.get("failed_index")
-            if isinstance(failed_index, int) and 0 <= failed_index < len(entries):
-                entries[failed_index] = encoded
-            else:
-                entries = [encoded]
-            draft.pop("failed_index", None)
-        else:
-            entries.append(encoded)
-        _store_photos(draft, entries)
+        if not _store_incoming_photo(draft, photo_bytes):
+            return [messages.too_many_photos()]
         draft.pop("image_check", None)
         if text:
             draft["description"] = text.strip()[:800]
