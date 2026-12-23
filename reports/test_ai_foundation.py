@@ -196,6 +196,17 @@ class SchemaValidatorTests(TestCase):
         with self.assertRaises(SchemaError):
             validate_schema(["a", "b", "c"], schema)
 
+    def test_rejects_unknown_properties_when_schema_forbids_them(self):
+        schema = {
+            "type": "object",
+            "additionalProperties": False,
+            "required": ["city"],
+            "properties": {"city": {"type": "string"}},
+        }
+        self.assertEqual(validate_schema({"city": "Kanpur"}, schema)["city"], "Kanpur")
+        with self.assertRaises(SchemaError):
+            validate_schema({"city": "Kanpur", "latitude": 26.4}, schema)
+
 
 class ScrubberTests(TestCase):
     def test_masks_phone_email_and_aadhaar(self):

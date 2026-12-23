@@ -7,6 +7,8 @@ bot text of their own.
 
 from __future__ import annotations
 
+import re
+
 # ── Callback payloads ────────────────────────────────────────────────
 CB_REPORT = "menu_report"
 CB_MYREPORTS = "menu_myreports"
@@ -25,6 +27,7 @@ CB_CATEGORY_PREFIX = "category:"
 CB_VIEW_STATUS_PREFIX = "view_status:"
 CB_ADD_PHOTO_PREFIX = "add_photo:"
 CB_ADDRESS_PICK_PREFIX = "address_pick:"
+CB_ADDRESS_NONE = "address_none"
 CB_SHARE_LOCATION = "share_location"
 CB_RESOLUTION_YES_PREFIX = "resolution_yes:"
 CB_RESOLUTION_NO_PREFIX = "resolution_no:"
@@ -46,6 +49,7 @@ BTN_YES_FIXED = "Yes, fixed"
 BTN_NO_STILL_BROKEN = "No, still broken"
 BTN_TRY_AGAIN = "Try again"
 BTN_SHARE_LOCATION = "Share my location"
+BTN_ADDRESS_NONE = "None of these"
 
 # ── Exact base wording required by the product brief ─────────────────
 PHOTO_RECEIVED_TEXT = "Got your photo. Checking it now..."
@@ -124,6 +128,13 @@ def retry_cancel_keyboard():
     return [[(BTN_RETRY, CB_RETRY), (BTN_CANCEL, CB_CANCEL)]]
 
 
+def confirm_location_keyboard():
+    return [
+        [(BTN_YES_USE_THIS, CB_EXIF_YES), (BTN_SHARE_LOCATION, CB_SHARE_LOCATION)],
+        [(BTN_CANCEL, CB_CANCEL)],
+    ]
+
+
 def summary_keyboard():
     return [
         [(BTN_SUBMIT, CB_SUBMIT), (BTN_EDIT_CATEGORY, CB_EDIT_CATEGORY)],
@@ -147,7 +158,7 @@ def after_cancel_keyboard():
 
 def address_suggestions_keyboard(labels):
     rows = [[(str(label)[:60], f"{CB_ADDRESS_PICK_PREFIX}{index}")] for index, label in enumerate(labels)]
-    rows.append([(BTN_CANCEL, CB_CANCEL)])
+    rows.append([(BTN_ADDRESS_NONE, CB_ADDRESS_NONE), (BTN_CANCEL, CB_CANCEL)])
     return rows
 
 
@@ -269,7 +280,23 @@ def photo_received_ask_location() -> BotText:
 
 def exif_offer(address: str) -> BotText:
     return reply(
-        f"Your photo has a location near {address}. Reply yes to use it, or send a pin.",
+        f"Your photo has a location near {address}. Tap Yes use this to use it, or send a pin.",
+        confirm_location_keyboard(),
+    )
+
+
+def location_confirm_offer(address: str, source: str = "coords") -> BotText:
+    kind = "Google Maps link" if source == "link" else "coordinates"
+    return reply(
+        f"I found this location near {address}. Tap Yes use this to use the {kind}, or tap Cancel.",
+        confirm_location_keyboard(),
+    )
+
+
+def location_declined(source: str = "") -> BotText:
+    kind = "that Google Maps link" if source == "link" else "those coordinates"
+    return reply(
+        f"Okay, I won't use {kind}. Please send a pin, or type the street, area, and city.",
         location_keyboard(),
     )
 
@@ -381,10 +408,144 @@ def address_verify_failed() -> BotText:
     )
 
 
-def address_suggestions(suggestions) -> BotText:
-    lines = ["I found these places. Tap the one you mean, or type a more exact address:"]
-    lines.extend(f"- {suggestion}" for suggestion in suggestions)
-    return reply("\n".join(lines), address_suggestions_keyboard(list(suggestions)))
+def address_suggestions(suggestions, language: str = "en", variant: int = 0) -> BotText:
+    labels = list(suggestions)[:3]
+    prompt = {
+        "hi": ("क्या आपका मतलब इनमें से कोई एक जगह है? सही जगह पर टैप करें, या None of these पर टैप करें।"),
+        "hinglish": (
+            "Kya aapka matlab inmein se koi ek jagah hai? Sahi jagah par tap karein, "
+            "ya None of these par tap karein."
+        ),
+    }.get(language, "Did you mean one of these places? Tap the one you mean, or tap None of these.")
+    return reply(prompt, address_suggestions_keyboard(labels))
+
+
+_ADDRESS_QUESTIONS = {
+    "en": {
+        "city": ["Which city is this in?", "Which city is the problem in?"],
+        "area": ["Which area or colony is it in?", "Which locality or colony is this in?"],
+        "landmark": [
+            "Which landmark is it near - a school, temple, market, hospital, bus stop, or railway station?",
+            "What is nearby - a school, temple, market, hospital, bus stop, or railway station?",
+        ],
+        "general": ["Which area or landmark is it near?", "What is nearby that I can search for?"],
+    },
+    "hi": {
+        "city": ["यह किस शहर में है?", "समस्या किस शहर में है?"],
+        "area": ["यह किस क्षेत्र या कॉलोनी में है?", "यह किस मोहल्ले या कॉलोनी में है?"],
+        "landmark": [
+            "यह किस लैंडमार्क के पास है - स्कूल, मंदिर, बाजार, अस्पताल, बस स्टॉप या रेलवे स्टेशन?",
+            "पास में क्या है - स्कूल, मंदिर, बाजार, अस्पताल, बस स्टॉप या रेलवे स्टेशन?",
+        ],
+        "general": ["यह किस क्षेत्र या लैंडमार्क के पास है?", "मैं किस पास की जगह को खोजूं?"],
+    },
+    "hinglish": {
+        "city": ["Yeh kis city mein hai?", "Problem kis sheher mein hai?"],
+        "area": ["Yeh kis area ya colony mein hai?", "Yeh kis mohalle ya colony mein hai?"],
+        "landmark": [
+            "Yeh kis landmark ke paas hai - school, temple, market, hospital, bus stop, ya railway station?",
+            "Paas mein kya hai - school, temple, market, hospital, bus stop, ya railway station?",
+        ],
+        "general": ["Yeh kis area ya landmark ke paas hai?", "Main kis paas ki jagah search karun?"],
+    },
+}
+
+
+def address_question_text(
+    missing: str = "",
+    language: str = "en",
+    variant: int = 0,
+    model_question: str = "",
+    last_question: str = "",
+) -> str:
+    """Pick a localised, non-repeating single-piece address question."""
+    lang = language if language in _ADDRESS_QUESTIONS else "en"
+    piece = missing if missing in ("city", "area", "landmark") else "general"
+    cleaned_model = " ".join(str(model_question or "").split())[:220]
+    candidate = ""
+    if cleaned_model:
+        if lang == "en":
+            candidate = cleaned_model
+        elif lang == "hi" and re.search(r"[\u0900-\u097F]", cleaned_model):
+            candidate = cleaned_model
+        elif lang == "hinglish" and not re.search(r"[\u0900-\u097F]", cleaned_model):
+            candidate = cleaned_model
+    last = " ".join(str(last_question or "").split())
+    if candidate and candidate != last:
+        return candidate
+    templates = _ADDRESS_QUESTIONS[lang][piece]
+    start = max(0, int(variant or 0)) % len(templates)
+    for offset in range(len(templates)):
+        option = templates[(start + offset) % len(templates)]
+        if option != last:
+            return option
+    return templates[start]
+
+
+def address_question(question: str) -> BotText:
+    return reply(str(question), location_keyboard())
+
+
+def location_link_unresolved() -> BotText:
+    return reply(
+        "I couldn't read a location from that link. Paste the full Google Maps link, "
+        "share a location pin, or type coordinates like 26.4499, 80.3319.",
+        location_keyboard(),
+    )
+
+
+def location_coords_invalid() -> BotText:
+    return reply(
+        "Those coordinates don't look like a place in India. Please share a location pin, "
+        "paste a Google Maps link, or type an address.",
+        location_keyboard(),
+    )
+
+
+def location_wrong_state() -> BotText:
+    return reply(
+        "That location isn't in the state you chose for this report. Please send a pin, "
+        "a Google Maps link, coordinates, or an address inside that state.",
+        location_keyboard(),
+    )
+
+
+def address_fallback(language: str = "en") -> BotText:
+    options = {
+        "hi": (
+            "मुझे वह जगह अब भी नहीं मिली। Share my location से लोकेशन पिन भेजें, "
+            "Google Maps लिंक पेस्ट करें, 26.4499, 80.3319 जैसे निर्देशांक टाइप करें, या Cancel टैप करें।"
+        ),
+        "hinglish": (
+            "Mujhe woh jagah abhi bhi nahi mili. Share my location se location pin bhejein, "
+            "Google Maps link paste karein, 26.4499, 80.3319 jaise coordinates type karein, "
+            "ya Cancel tap karein."
+        ),
+    }
+    return reply(
+        options.get(
+            language,
+            "I still couldn't find that place. Send a location pin with Share my location, "
+            "paste a Google Maps link, type coordinates like 26.4499, 80.3319, or tap Cancel.",
+        ),
+        location_keyboard(),
+    )
+
+
+def address_rate_limited() -> BotText:
+    return reply(
+        "Too many address lookups for now. Please wait a little, then send a location pin "
+        "or area name again.",
+        location_keyboard(),
+    )
+
+
+def photo_location_hint(text: str) -> BotText:
+    visible = " ".join(str(text or "").replace("'", "").split())[:60]
+    return reply(
+        f"I can see '{visible}' in your photo. Is it near there? Send the area or a location pin.",
+        location_keyboard(),
+    )
 
 
 def state_prompt() -> BotText:
@@ -766,6 +927,8 @@ SITUATIONS = {
     "waiting_for_photo": waiting_for_photo,
     "ask_location": ask_location,
     "exif_offer": lambda: exif_offer("MG Road"),
+    "location_confirm_offer": lambda: location_confirm_offer("MG Road", "link"),
+    "location_declined": lambda: location_declined("coords"),
     "exif_invalid": exif_invalid,
     "exif_declined": exif_declined,
     "photo_mismatch": photo_mismatch,
@@ -775,6 +938,15 @@ SITUATIONS = {
     "unexpected_location": unexpected_location,
     "unexpected_photo": unexpected_photo,
     "address_suggestions": lambda: address_suggestions(["MG Road", "MG Road Market"]),
+    "address_question": lambda: address_question(address_question_text("landmark", "en")),
+    "address_question_hi": lambda: address_question(address_question_text("landmark", "hi")),
+    "address_question_hinglish": lambda: address_question(address_question_text("landmark", "hinglish")),
+    "address_fallback": address_fallback,
+    "address_rate_limited": address_rate_limited,
+    "photo_location_hint": lambda: photo_location_hint("Sharma Medical"),
+    "location_link_unresolved": location_link_unresolved,
+    "location_coords_invalid": location_coords_invalid,
+    "location_wrong_state": location_wrong_state,
     "stored_photo_damaged_resend": stored_photo_damaged_resend,
     "stored_photo_damaged_start_over": stored_photo_damaged_start_over,
     "photo_too_large": photo_too_large,

@@ -28,6 +28,7 @@ def _run_settings(env_overrides, *, block_sentry=False):
         "CSRF_COOKIE_SECURE",
         "SECURE_HSTS_SECONDS",
         "SENTRY_DSN",
+        "GEOCODER_CONTACT_EMAIL",
         "DATABASE_URL",
         "POSTGRES_DB",
         "REDIS_URL",
@@ -84,7 +85,12 @@ class ProductionConfigTests(SimpleTestCase):
         self.assertIn("Refusing to boot", result.stderr)
 
     def test_missing_debug_env_defaults_to_false(self):
-        result = _run_settings({"DJANGO_SECRET_KEY": STRONG_SECRET})
+        result = _run_settings(
+            {
+                "DJANGO_SECRET_KEY": STRONG_SECRET,
+                "GEOCODER_CONTACT_EMAIL": "ops@civicconnect.in",
+            }
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         payload = json.loads(result.stdout.split("SETTINGS_JSON", 1)[1].strip())
         self.assertFalse(payload["DEBUG"])
@@ -95,11 +101,35 @@ class ProductionConfigTests(SimpleTestCase):
             {
                 "DJANGO_DEBUG": "False",
                 "DJANGO_SECRET_KEY": STRONG_SECRET,
+                "GEOCODER_CONTACT_EMAIL": "ops@civicconnect.in",
                 "DJANGO_ALLOWED_HOSTS": "*",
             }
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("wildcard DJANGO_ALLOWED_HOSTS", result.stderr)
+
+    def test_refuses_missing_geocoder_contact_email_when_debug_false(self):
+        result = _run_settings(
+            {
+                "DJANGO_DEBUG": "False",
+                "DJANGO_SECRET_KEY": STRONG_SECRET,
+                "DJANGO_ALLOWED_HOSTS": "civic.example.com",
+            }
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("GEOCODER_CONTACT_EMAIL", result.stderr)
+
+    def test_refuses_placeholder_geocoder_contact_email_when_debug_false(self):
+        result = _run_settings(
+            {
+                "DJANGO_DEBUG": "False",
+                "DJANGO_SECRET_KEY": STRONG_SECRET,
+                "DJANGO_ALLOWED_HOSTS": "civic.example.com",
+                "GEOCODER_CONTACT_EMAIL": "Ops@Example.COM",
+            }
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("GEOCODER_CONTACT_EMAIL", result.stderr)
 
     def test_sentry_dsn_without_package_logs_startup_warning(self):
         result = _run_settings(
@@ -107,6 +137,7 @@ class ProductionConfigTests(SimpleTestCase):
                 "DJANGO_DEBUG": "False",
                 "DJANGO_SECRET_KEY": STRONG_SECRET,
                 "DJANGO_ALLOWED_HOSTS": "civic.example.com",
+                "GEOCODER_CONTACT_EMAIL": "ops@civicconnect.in",
                 "SENTRY_DSN": "https://public@example.invalid/1",
             },
             block_sentry=True,

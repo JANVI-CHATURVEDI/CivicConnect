@@ -18,6 +18,7 @@ FEATURE_NAMES = (
     "EQUITY",
     "SAFETY_LANE",
     "TRANSLATION",
+    "PHOTO_LOCATION_HINTS",
 )
 
 

@@ -1993,6 +1993,7 @@ def quick_draft_api(request):
             "retry": bool(result.get("retry")),
             "failed_index": result.get("failed_index"),
             "photo_results": result.get("photo_results", []),
+            "photo_location_hints": result.get("photo_location_hints", []),
         }
     )
 

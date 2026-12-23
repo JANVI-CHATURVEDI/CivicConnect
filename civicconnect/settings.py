@@ -47,6 +47,7 @@ _RUNNING_TESTS = "test" in sys.argv
 RUNNING_TESTS = _RUNNING_TESTS
 
 GEOAPIFY_API_KEY = os.getenv("GEOAPIFY_API_KEY")
+GEOCODER_CONTACT_EMAIL = os.getenv("GEOCODER_CONTACT_EMAIL", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 GEMINI_TIMEOUT_S = float(os.getenv("GEMINI_TIMEOUT_S", "12"))
@@ -116,6 +117,7 @@ AI_FEATURE_NAMES = (
     "EQUITY",
     "SAFETY_LANE",
     "TRANSLATION",
+    "PHOTO_LOCATION_HINTS",
 )
 AI_FEATURES = {name: _env_bool(f"AI_FEATURE_{name}", False) for name in AI_FEATURE_NAMES}
 RQ_QUEUES = {
@@ -140,6 +142,11 @@ if not DEBUG and (SECRET_KEY in _INSECURE_SECRETS or len(SECRET_KEY) < 32):
     raise RuntimeError(
         "Refusing to boot with DEBUG=False and a missing/short/placeholder DJANGO_SECRET_KEY. "
         "Set a strong random value."
+    )
+if not DEBUG and (not GEOCODER_CONTACT_EMAIL or "example.com" in GEOCODER_CONTACT_EMAIL.lower()):
+    raise RuntimeError(
+        "Refusing to boot with DEBUG=False and a missing/placeholder GEOCODER_CONTACT_EMAIL. "
+        "Set a real contact email for geocoder requests."
     )
 ALLOWED_HOSTS = [h for h in os.getenv("DJANGO_ALLOWED_HOSTS", "").split(",") if h] or (
     ["*"] if DEBUG else ["localhost", "127.0.0.1"]

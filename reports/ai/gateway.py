@@ -112,7 +112,12 @@ def _validate(value, rule, path):
         for key in rule.get("required", []):
             if key not in value:
                 raise SchemaError(f"{path}: missing {key}")
-        for key, child_rule in (rule.get("properties") or {}).items():
+        properties = rule.get("properties") or {}
+        if rule.get("additionalProperties") is False:
+            extra = set(value) - set(properties)
+            if extra:
+                raise SchemaError(f"{path}: unknown property")
+        for key, child_rule in properties.items():
             if key in value:
                 _validate(value[key], child_rule, f"{path}.{key}")
 

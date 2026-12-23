@@ -10,6 +10,7 @@ import re
 
 from . import rule_engine
 from .duplicates import safe_duplicate_hints
+from .flags import feature_enabled
 from .gateway import AIUnavailable, call_gemini
 from .gemini_client import VALID_CATEGORIES
 from .privacy import scrub_text
@@ -23,6 +24,8 @@ MAX_DESCRIPTION_CHARS = 800
 MAX_HAZARD_CHARS = 80
 MAX_HAZARDS = 5
 MAX_LANGUAGE_CHARS = 16
+MAX_LOCATION_HINTS = 3
+MAX_LOCATION_HINT_CHARS = 40
 
 # Languages offered by the voice note picker and accepted from the model.
 SUPPORTED_LANGUAGES = ("en", "hi", "bn", "ta", "te", "mr", "gu", "kn", "pa", "ml", "ur")
@@ -62,6 +65,11 @@ QUICK_DRAFT_SCHEMA = {
         "language": {"type": "string", "maxLength": MAX_LANGUAGE_CHARS},
         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
         "photo_match": {"type": "string", "enum": ["match", "mismatch", "unclear"]},
+        "location_hints": {
+            "type": "array",
+            "maxItems": MAX_LOCATION_HINTS,
+            "items": {"type": "string", "maxLength": MAX_LOCATION_HINT_CHARS + 8},
+        },
     },
 }
 
@@ -86,7 +94,8 @@ QUICK_DRAFT_PROMPT = (
     "to 1. Do not invent names, phone numbers, addresses or promises.\n"
     "Categories: road, water, garbage, light, tree, manhole, traffic, other.\n"
     "Return JSON only with keys: title, description, category, hazards, "
-    "department, language, confidence, photo_match.\n"
+    "department, language, confidence, photo_match, location_hints.\n"
+    "{hints_line}"
     "{language_line}"
     "<transcript_data>\n{transcript}\n</transcript_data>\n"
     "A photo is attached: {has_image}."
@@ -146,6 +155,43 @@ def _clamp_confidence(value):
     if not math.isfinite(number):
         return 0.0
     return max(0.0, min(1.0, number))
+
+
+SENSITIVE_HINT_RE = re.compile(
+    r"\b(?:faces?|persons?|people|man|woman|boy|girl|child|kid|"
+    r"licen[cs]e\s*plate|number\s*plate|plate|aadhaar|phone|mobile|email)\b|"
+    r"चेहरा|व्यक्ति|नंबर\s*प्लेट|आधार",
+    flags=re.IGNORECASE,
+)
+PLATE_HINT_RE = re.compile(r"\b[A-Z]{2}\s?\d{2}\s?[A-Z]{1,3}\s?\d{4}\b", flags=re.IGNORECASE)
+
+
+def _clean_location_hints(values):
+    """Return up to three short visible-signage hints, never people or plates."""
+    if not isinstance(values, (list, tuple)):
+        return []
+    hints = []
+    seen = set()
+    for value in values:
+        text = " ".join(str(value or "").split()).strip(" \"'`.,;:-")[:MAX_LOCATION_HINT_CHARS]
+        if len(text) < 2:
+            continue
+        if SENSITIVE_HINT_RE.search(text) or PLATE_HINT_RE.search(text):
+            continue
+        if re.fullmatch(r"[\d\s./-]+", text):
+            continue
+        key = text.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        hints.append(text)
+        if len(hints) >= MAX_LOCATION_HINTS:
+            break
+    return hints
+
+
+# Public alias for callers that sanitise hints themselves (e.g. storage).
+clean_location_hints = _clean_location_hints
 
 
 def _fallback_title(transcript):
@@ -250,11 +296,21 @@ def _merge_drafts(drafts, transcript, requested_language):
 
 
 def _run_gemini_draft(transcript, requested_language, image_bytes=None):
-    """Call Gemini once and return ``(draft, photo_match, error_reason)``."""
+    """Call Gemini once and return ``(draft, photo_match, hints, error_reason)``."""
     has_image = bool(image_bytes)
+    hints_enabled = has_image and feature_enabled("PHOTO_LOCATION_HINTS")
     language_line = f"Write the draft in language code: {requested_language}.\n" if requested_language else ""
+    hints_line = (
+        "If the photo shows readable signage or a shop/landmark name, also list up to "
+        "3 short location_hints copied exactly from that visible text (for example "
+        "'Sharma Medical'). Never include people, faces or licence plates. Otherwise "
+        "return an empty location_hints list.\n"
+        if hints_enabled
+        else "Return an empty location_hints list.\n"
+    )
     prompt = QUICK_DRAFT_PROMPT.format(
         language_line=language_line,
+        hints_line=hints_line,
         transcript=transcript or "(no transcript provided)",
         has_image="yes" if has_image else "no",
     )
@@ -267,16 +323,17 @@ def _run_gemini_draft(transcript, requested_language, image_bytes=None):
         )
     except AIUnavailable as exc:
         log.warning("Quick draft fallback feature=quick_draft reason=%s", exc.reason)
-        return None, None, exc.reason
+        return None, None, [], exc.reason
     except Exception:
         log.warning("Quick draft fallback feature=quick_draft reason=error")
-        return None, None, "error"
+        return None, None, [], "error"
     draft = _normalise_model_draft(result, transcript, requested_language, has_image=has_image)
     if draft is None:
         log.warning("Quick draft fallback feature=quick_draft reason=bad_draft")
-        return None, None, "bad_draft"
+        return None, None, [], "bad_draft"
     photo_match = draft.pop("photo_match", "match")
-    return draft, photo_match, ""
+    hints = _clean_location_hints(result.get("location_hints")) if hints_enabled else []
+    return draft, photo_match, hints, ""
 
 
 def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_list=None):
@@ -305,10 +362,13 @@ def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_l
             "retry": False,
             "failed_index": None,
             "photo_results": [],
+            "photo_location_hints": [],
         }
 
     if not images:
-        draft, _match, _reason = _run_gemini_draft(safe_transcript, requested_language, image_bytes=None)
+        draft, _match, _hints, _reason = _run_gemini_draft(
+            safe_transcript, requested_language, image_bytes=None
+        )
         if draft is not None:
             return {
                 "draft": draft,
@@ -318,6 +378,7 @@ def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_l
                 "retry": False,
                 "failed_index": None,
                 "photo_results": [],
+                "photo_location_hints": [],
             }
         draft = _rules_draft(safe_transcript, requested_language)
         return {
@@ -331,12 +392,16 @@ def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_l
             "retry": False,
             "failed_index": None,
             "photo_results": [],
+            "photo_location_hints": [],
         }
 
     drafts = []
     results = []
+    location_hints = []
     for index, image in enumerate(images):
-        draft, verdict, reason = _run_gemini_draft(safe_transcript, requested_language, image_bytes=image)
+        draft, verdict, hints, reason = _run_gemini_draft(
+            safe_transcript, requested_language, image_bytes=image
+        )
         if draft is None:
             return {
                 "draft": _empty_draft(),
@@ -349,6 +414,7 @@ def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_l
                 "retry": True,
                 "failed_index": index,
                 "photo_results": results,
+                "photo_location_hints": [],
                 "reason": reason,
             }
         if verdict != "match":
@@ -368,9 +434,13 @@ def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_l
                 "retry": False,
                 "failed_index": index,
                 "photo_results": results,
+                "photo_location_hints": [],
             }
         results.append("match")
         drafts.append(draft)
+        for hint in hints or []:
+            if hint not in location_hints and len(location_hints) < MAX_LOCATION_HINTS:
+                location_hints.append(hint)
 
     merged = _merge_drafts(drafts, safe_transcript, requested_language)
     return {
@@ -381,6 +451,8 @@ def generate_quick_draft(transcript="", image_bytes=None, lang="", image_bytes_l
         "retry": False,
         "failed_index": None,
         "photo_results": results,
+        "photo_location_hints": location_hints,
+        "location_hints": list(location_hints),
     }
 
 

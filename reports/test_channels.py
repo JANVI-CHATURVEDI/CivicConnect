@@ -540,25 +540,39 @@ class TelegramChannelTests(TestCase):
             {"latitude": 26.4, "longitude": 80.3, "address": "MG Road, Kanpur", "state": "UP"},
             {"latitude": 26.5, "longitude": 80.4, "address": "MG Road, Lucknow", "state": "UP"},
         ]
-        with patch(
-            "reports.geocode.geocode_address",
-            return_value=(
-                {
-                    "success": True,
-                    "latitude": 26.4,
-                    "longitude": 80.3,
-                    "address": "MG Road, Kanpur",
-                    "state": "UP",
-                    "suggestions": suggestions,
-                },
-                200,
-            ),
+        assistant_result = {
+            "city": "Kanpur",
+            "state": "UP",
+            "area_or_colony": "MG Road",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": ["MG Road, Kanpur, Uttar Pradesh, India"],
+            "missing": ["landmark"],
+            "next_question": "Which landmark is it near?",
+            "confidence": 0.7,
+        }
+        with (
+            patch(
+                "reports.ai.address_assistant.analyze_address",
+                return_value=assistant_result,
+            ) as assistant,
+            patch(
+                "reports.geocode.search_address_queries",
+                return_value=suggestions,
+            ) as search,
         ):
             replies = core._handle_awaiting_location(session, "MG Road", None)
         session.refresh_from_db()
         self.assertEqual(session.state, "awaiting_location")
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
         self.assertEqual(len(session.draft["address_suggestions"]), 2)
-        self.assertTrue(any("Tap the one you mean" in reply for reply in replies))
+        assistant.assert_called_once()
+        search.assert_called_once()
+        self.assertTrue(any("Did you mean" in reply for reply in replies))
+        self.assertNotIn("MG Road, Lucknow", session.draft.get("location_text", ""))
 
         with patch("reports.ai.quick_draft.generate_quick_draft", return_value=self._matched_draft()):
             core.handle_incoming(
@@ -693,26 +707,52 @@ class TelegramChannelTests(TestCase):
 
     def test_handle_awaiting_location_verifies_typed_address(self):
         session = self._session(external_id="9002")
+        assistant_result = {
+            "city": "Kanpur",
+            "state": "UP",
+            "area_or_colony": "Hardeo Nagar",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": ["Hardeo Nagar, Kanpur, Uttar Pradesh, India"],
+            "missing": ["landmark"],
+            "next_question": "Which landmark is it near?",
+            "confidence": 0.8,
+        }
+        candidate = {
+            "latitude": 26.4499,
+            "longitude": 80.3319,
+            "address": "Hardeo Nagar, Kanpur, Uttar Pradesh",
+            "state": "UP",
+        }
         with (
             patch(
-                "reports.geocode.geocode_address",
-                return_value=(
-                    {
-                        "success": True,
-                        "latitude": 26.4499,
-                        "longitude": 80.3319,
-                        "address": "Hardeo Nagar, Kanpur, Uttar Pradesh",
-                        "state": "UP",
-                    },
-                    200,
-                ),
+                "reports.ai.address_assistant.analyze_address",
+                return_value=assistant_result,
             ),
             patch(
-                "reports.ai.quick_draft.generate_quick_draft",
-                return_value=self._matched_draft(),
+                "reports.geocode.search_address_queries",
+                return_value=[candidate],
             ),
         ):
             replies = core._handle_awaiting_location(session, "  Hardeo Nagar Kanpur  ", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertEqual(len(session.draft["address_suggestions"]), 1)
+        self.assertTrue(any("Did you mean" in reply for reply in replies))
+
+        with patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            replies = core.handle_incoming(
+                channel="telegram",
+                external_id="9002",
+                callback_data="address_pick:0",
+            )
         session.refresh_from_db()
         self.assertEqual(session.state, "summary")
         self.assertAlmostEqual(session.draft["latitude"], 26.4499)
@@ -723,15 +763,594 @@ class TelegramChannelTests(TestCase):
 
     def test_handle_awaiting_location_unknown_address_asks_again(self):
         session = self._session(external_id="9003")
-        with patch(
-            "reports.geocode.geocode_address",
-            return_value=({"success": False, "error": "Address not found."}, 404),
+        assistant_result = {
+            "city": "",
+            "state": "",
+            "area_or_colony": "nowhere",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": ["nowhere at all, India"],
+            "missing": ["city", "area", "landmark"],
+            "next_question": (
+                "Which landmark is it near - a school, temple, market, hospital, "
+                "bus stop, or railway station?"
+            ),
+            "confidence": 0.2,
+        }
+        with (
+            patch(
+                "reports.ai.address_assistant.analyze_address",
+                return_value=assistant_result,
+            ),
+            patch("reports.geocode.search_address_queries", return_value=[]),
         ):
             replies = core._handle_awaiting_location(session, "nowhere at all", None)
         session.refresh_from_db()
         self.assertEqual(session.state, "awaiting_location")
         self.assertNotIn("latitude", session.draft)
-        self.assertTrue(any("couldn't find" in reply.lower() for reply in replies))
+        self.assertNotIn("longitude", session.draft)
+        self.assertTrue(any("Which landmark is it near" in reply for reply in replies))
+        self.assertEqual(session.draft["address_answers"], ["nowhere at all"])
+
+    def test_address_queries_find_match_after_earlier_queries_fail(self):
+        session = self._session(external_id="9045")
+        assistant_result = {
+            "city": "Kanpur",
+            "state": "UP",
+            "area_or_colony": "Hardeo Nagar",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": [
+                "Hardeo Nagar Kanpur, Uttar Pradesh, India",
+                "Sharma Medical, Hardeo Nagar, Kanpur, Uttar Pradesh, India",
+            ],
+            "missing": ["landmark"],
+            "next_question": "Which landmark is it near?",
+            "confidence": 0.7,
+        }
+        empty = Mock()
+        empty.status_code = 200
+        empty.raise_for_status.return_value = None
+        empty.json.return_value = []
+        found = Mock()
+        found.status_code = 200
+        found.raise_for_status.return_value = None
+        found.json.return_value = [
+            {
+                "lat": "26.4499",
+                "lon": "80.3319",
+                "display_name": "Sharma Medical, Hardeo Nagar, Kanpur, Uttar Pradesh, India",
+                "address": {"state": "Uttar Pradesh", "country_code": "in"},
+            }
+        ]
+        with (
+            patch("reports.ai.address_assistant.analyze_address", return_value=assistant_result) as assistant,
+            patch("reports.geocode.requests.get", side_effect=[empty, found]) as http_get,
+        ):
+            replies = core._handle_awaiting_location(session, "Sharma medkal Hardeo Nagar", None)
+        session.refresh_from_db()
+        assistant.assert_called_once()
+        self.assertEqual(http_get.call_count, 2)
+        self.assertEqual(
+            http_get.call_args_list[0].kwargs["params"]["q"],
+            "Hardeo Nagar Kanpur, Uttar Pradesh, India",
+        )
+        self.assertEqual(
+            http_get.call_args_list[1].kwargs["params"]["q"],
+            "Sharma Medical, Hardeo Nagar, Kanpur, Uttar Pradesh, India",
+        )
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertEqual(len(session.draft["address_suggestions"]), 1)
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertTrue(any("Did you mean" in reply for reply in replies))
+
+    def test_address_no_results_asks_question_then_matches_after_landmark_answer(self):
+        photo = base64.b64encode(self.jpeg).decode("ascii")
+        session = self._session(
+            draft={
+                "description": "Pothole near shop",
+                "photos_b64": [photo],
+                "language": "en",
+            },
+            external_id="9046",
+        )
+        no_match = {
+            "city": "Kanpur",
+            "state": "UP",
+            "area_or_colony": "Hardeo Nagar",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": ["Hardeo Nagar, Kanpur, Uttar Pradesh, India"],
+            "missing": ["landmark"],
+            "next_question": (
+                "Which landmark is it near - a school, temple, market, hospital, "
+                "bus stop, or railway station?"
+            ),
+            "confidence": 0.6,
+        }
+        matched_result = dict(no_match)
+        matched_result.update(
+            {
+                "landmark": "hospital",
+                "search_queries": [
+                    "Sharma Medical, Hardeo Nagar, Kanpur, Uttar Pradesh, India",
+                ],
+                "missing": [],
+                "next_question": "",
+                "confidence": 0.88,
+            }
+        )
+        candidate = {
+            "latitude": 26.4499,
+            "longitude": 80.3319,
+            "address": "Sharma Medical, Hardeo Nagar, Kanpur, Uttar Pradesh",
+            "state": "UP",
+        }
+        with (
+            patch("reports.ai.address_assistant.analyze_address", return_value=no_match),
+            patch("reports.geocode.search_address_queries", return_value=[]),
+        ):
+            first_replies = core._handle_awaiting_location(session, "Hardeo Nagar Kanpur", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertEqual(session.draft["address_answers"], ["Hardeo Nagar Kanpur"])
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertIn("Which landmark is it near", first_replies[0])
+        labels = [label for row in first_replies[0].keyboard for label, _data in row]
+        self.assertIn("Cancel", labels)
+
+        with (
+            patch(
+                "reports.ai.address_assistant.analyze_address",
+                return_value=matched_result,
+            ) as assistant,
+            patch("reports.geocode.search_address_queries", return_value=[candidate]),
+        ):
+            second_replies = core._handle_awaiting_location(session, "Sharma Medical ke paas", None)
+        self.assertEqual(
+            assistant.call_args.kwargs["prior_answers"],
+            ["Hardeo Nagar Kanpur"],
+        )
+        session.refresh_from_db()
+        self.assertEqual(
+            session.draft["address_answers"],
+            ["Hardeo Nagar Kanpur", "Sharma Medical ke paas"],
+        )
+        self.assertEqual(len(session.draft["address_suggestions"]), 1)
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertIn("Did you mean", second_replies[0])
+
+        with patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            core.handle_incoming(
+                channel="telegram",
+                external_id="9046",
+                callback_data="address_pick:0",
+            )
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertAlmostEqual(session.draft["latitude"], 26.4499)
+        self.assertAlmostEqual(session.draft["longitude"], 80.3319)
+        self.assertEqual(Report.objects.count(), 0)
+
+    def test_address_three_rounds_exit_keeps_draft_and_photo(self):
+        photo = base64.b64encode(self.jpeg).decode("ascii")
+        session = self._session(
+            draft={
+                "description": "Pothole near shop",
+                "photos_b64": [photo],
+                "language": "en",
+            },
+            external_id="9047",
+        )
+        no_match = {
+            "city": "",
+            "state": "",
+            "area_or_colony": "",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": ["somewhere, India"],
+            "missing": ["city", "area", "landmark"],
+            "next_question": "Which city is this in?",
+            "confidence": 0.2,
+        }
+        with (
+            patch("reports.ai.address_assistant.analyze_address", return_value=no_match) as assistant,
+            patch("reports.geocode.search_address_queries", return_value=[]),
+        ):
+            first = core._handle_awaiting_location(session, "nowhere", None)
+            second = core._handle_awaiting_location(session, "still nowhere", None)
+            third = core._handle_awaiting_location(session, "no idea", None)
+        session.refresh_from_db()
+        self.assertEqual(assistant.call_count, 3)
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertEqual(session.draft["photos_b64"], [photo])
+        self.assertEqual(session.draft["description"], "Pothole near shop")
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertTrue(first[0].strip())
+        self.assertNotEqual(first[0], second[0])
+        self.assertIn("still couldn't find", third[0])
+        self.assertIn("Share my location", third[0])
+        self.assertIn("Google Maps link", third[0])
+        self.assertIn("coordinates", third[0])
+        labels = [label for row in third[0].keyboard for label, _data in row]
+        self.assertEqual(labels, ["Share my location", "Cancel"])
+        self.assertTrue(session.draft.get("address_fallback_offered"))
+
+    def test_address_questions_answer_in_hinglish_and_hindi_with_cancel(self):
+        hinglish_result = {
+            "city": "Kanpur",
+            "state": "UP",
+            "area_or_colony": "",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "hinglish",
+            "search_queries": ["Hardeo Nagar, Kanpur, Uttar Pradesh, India"],
+            "missing": ["area"],
+            "next_question": "Yeh kis area ya colony mein hai?",
+            "confidence": 0.5,
+        }
+        session = self._session(external_id="9048")
+        with (
+            patch("reports.ai.address_assistant.analyze_address", return_value=hinglish_result),
+            patch("reports.geocode.search_address_queries", return_value=[]),
+        ):
+            first = core._handle_awaiting_location(session, "Hardeo Nagar ke paas", None)
+            second = core._handle_awaiting_location(session, "Sharma Medical ke paas", None)
+        session.refresh_from_db()
+        self.assertEqual(session.draft["address_language"], "hinglish")
+        self.assertIn("kis area", first[0])
+        self.assertNotEqual(first[0], second[0])
+        for reply in (first[0], second[0]):
+            labels = [label for row in reply.keyboard for label, _data in row]
+            self.assertIn("Cancel", labels)
+
+        hindi_result = dict(hinglish_result)
+        hindi_result.update(
+            {
+                "language": "hi",
+                "missing": ["city"],
+                "next_question": "यह किस शहर में है?",
+            }
+        )
+        hindi_session = self._session(external_id="9049")
+        with (
+            patch("reports.ai.address_assistant.analyze_address", return_value=hindi_result),
+            patch("reports.geocode.search_address_queries", return_value=[]),
+        ):
+            reply = core._handle_awaiting_location(hindi_session, "हरदेव नगर स्कूल के पास", None)
+        hindi_session.refresh_from_db()
+        self.assertEqual(hindi_session.draft["address_language"], "hi")
+        self.assertRegex(reply[0], r"[\u0900-\u097F]")
+        labels = [label for row in reply[0].keyboard for label, _data in row]
+        self.assertIn("Cancel", labels)
+
+    def test_address_candidates_filter_outside_india_wrong_state_and_cap_three(self):
+        session = self._session(draft={"state": "UP"}, external_id="9050")
+        assistant_result = {
+            "city": "Kanpur",
+            "state": "UP",
+            "area_or_colony": "Hardeo Nagar",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": ["Hardeo Nagar, Kanpur, Uttar Pradesh, India"],
+            "missing": ["landmark"],
+            "next_question": "Which landmark is it near?",
+            "confidence": 0.6,
+        }
+        raw_candidates = [
+            {
+                "latitude": 25.2048,
+                "longitude": 55.2708,
+                "address": "Dubai",
+                "state": "UP",
+                "country_code": "ae",
+            },
+            {
+                "latitude": 12.9716,
+                "longitude": 77.5946,
+                "address": "MG Road, Bengaluru",
+                "state": "KA",
+            },
+            {
+                "latitude": 26.85,
+                "longitude": 80.95,
+                "address": "MG Road, Lucknow",
+                "state": "UP",
+                "country_code": "in",
+            },
+            {
+                "latitude": 26.85,
+                "longitude": 80.95,
+                "address": "MG Road, Lucknow",
+                "state": "UP",
+                "country_code": "in",
+            },
+            {
+                "latitude": 26.86,
+                "longitude": 80.96,
+                "address": "Hazratganj, Lucknow",
+                "state": "UP",
+            },
+            {
+                "latitude": 26.87,
+                "longitude": 80.97,
+                "address": "Aminabad, Lucknow",
+                "state": "UP",
+            },
+            {
+                "latitude": 26.88,
+                "longitude": 80.98,
+                "address": "Alambagh, Lucknow",
+                "state": "UP",
+            },
+        ]
+        with (
+            patch("reports.ai.address_assistant.analyze_address", return_value=assistant_result),
+            patch("reports.geocode.search_address_queries", return_value=raw_candidates),
+        ):
+            replies = core._handle_awaiting_location(session, "Hardeo Nagar", None)
+        session.refresh_from_db()
+        suggestions = session.draft["address_suggestions"]
+        self.assertEqual(len(suggestions), 3)
+        self.assertEqual(
+            [item["address"] for item in suggestions],
+            [
+                "MG Road, Lucknow",
+                "Hazratganj, Lucknow",
+                "Aminabad, Lucknow",
+            ],
+        )
+        self.assertNotIn("Dubai", replies[0])
+        self.assertNotIn("Bengaluru", replies[0])
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+
+    def test_coordinates_and_maps_links_require_confirmation_and_filter_wrong_state(self):
+        session = self._session(draft={"state": "UP"}, external_id="9051")
+        geo = ({"success": True, "address": "MG Road, Lucknow", "state": "UP"}, 200)
+        with patch("reports.geocode.reverse_geocode", return_value=geo):
+            replies = core._handle_awaiting_location(session, "26.8467, 80.9462", None)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location_confirm")
+        self.assertEqual(session.draft["pending_location_source"], "coords")
+        self.assertAlmostEqual(session.draft["pending_exif_latitude"], 26.8467)
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertNotIn("location_text", session.draft)
+        self.assertIn("Yes use this", replies[0])
+        labels = [label for row in replies[0].keyboard for label, _data in row]
+        self.assertEqual(labels, ["Yes use this", "Share my location", "Cancel"])
+
+        with patch(
+            "reports.ai.quick_draft.generate_quick_draft",
+            return_value=self._matched_draft(),
+        ):
+            core.handle_incoming(
+                channel="telegram",
+                external_id="9051",
+                callback_data=messages.CB_EXIF_YES,
+            )
+        session.refresh_from_db()
+        self.assertEqual(session.state, "summary")
+        self.assertAlmostEqual(session.draft["latitude"], 26.8467)
+        self.assertAlmostEqual(session.draft["longitude"], 80.9462)
+        self.assertEqual(session.draft["location_source"], "coords_confirmed")
+        self.assertEqual(session.draft["state"], "UP")
+        self.assertNotIn("pending_exif_latitude", session.draft)
+
+        link_session = self._session(draft={"state": "UP"}, external_id="9052")
+        expanded_url = "https://www.google.com/maps/@26.8467,80.9462,15z"
+        with (
+            patch("reports.geocode.expand_maps_link", return_value=expanded_url),
+            patch("reports.geocode.reverse_geocode", return_value=geo),
+        ):
+            link_replies = core._handle_awaiting_location(
+                link_session, "https://maps.app.goo.gl/shortlink", None
+            )
+        link_session.refresh_from_db()
+        self.assertEqual(link_session.state, "awaiting_location_confirm")
+        self.assertEqual(link_session.draft["pending_location_source"], "link")
+        self.assertNotIn("latitude", link_session.draft)
+        self.assertIn("Google Maps link", link_replies[0])
+
+        declined = core._handle_location_confirm(link_session, callback_data=messages.CB_EXIF_NO)
+        link_session.refresh_from_db()
+        self.assertEqual(link_session.state, "awaiting_location")
+        self.assertNotIn("pending_exif_latitude", link_session.draft)
+        self.assertNotIn("latitude", link_session.draft)
+        self.assertIn("Google Maps link", declined[0])
+
+        wrong_state = self._session(draft={"state": "UP"}, external_id="9053")
+        with patch(
+            "reports.geocode.reverse_geocode",
+            return_value=(
+                {"success": True, "address": "MG Road, Bengaluru", "state": "KA"},
+                200,
+            ),
+        ):
+            replies = core._handle_awaiting_location(wrong_state, "26.8467, 80.9462", None)
+        wrong_state.refresh_from_db()
+        self.assertEqual(wrong_state.state, "awaiting_location")
+        self.assertNotIn("pending_exif_latitude", wrong_state.draft)
+        self.assertNotIn("latitude", wrong_state.draft)
+        self.assertIn("isn't in the state", replies[0])
+
+        outside = self._session(draft={"state": "UP"}, external_id="9054")
+        replies = core._handle_awaiting_location(outside, "25.2048, 55.2708", None)
+        outside.refresh_from_db()
+        self.assertEqual(outside.state, "awaiting_location")
+        self.assertNotIn("pending_exif_latitude", outside.draft)
+        self.assertIn("don't look like a place in India", replies[0])
+
+    def test_stale_address_callbacks_cannot_change_other_states(self):
+        session = self._session(
+            state="summary",
+            draft={
+                "title": "Pothole",
+                "description": "Pothole",
+                "category": "road",
+                "hazards": [],
+                "language": "en",
+                "state": "UP",
+            },
+            external_id="9055",
+        )
+        for callback in ("address_pick:0", messages.CB_ADDRESS_NONE):
+            replies = core.handle_incoming(
+                channel="telegram",
+                external_id="9055",
+                callback_data=callback,
+            )
+            session.refresh_from_db()
+            self.assertEqual(session.state, "summary")
+            self.assertNotIn("address_suggestions", session.draft)
+            self.assertNotIn("latitude", session.draft)
+            self.assertTrue(replies and replies[0].strip())
+
+        confirm_session = self._session(
+            state="awaiting_location_confirm",
+            draft={
+                "state": "UP",
+                "pending_exif_latitude": 26.8467,
+                "pending_exif_longitude": 80.9462,
+                "pending_exif_address": "MG Road, Lucknow",
+                "pending_location_source": "link",
+            },
+            external_id="9056",
+        )
+        replies = core.handle_incoming(
+            channel="telegram",
+            external_id="9056",
+            callback_data="address_pick:0",
+        )
+        confirm_session.refresh_from_db()
+        self.assertEqual(confirm_session.state, "awaiting_location_confirm")
+        self.assertNotIn("latitude", confirm_session.draft)
+        self.assertTrue(replies and replies[0].strip())
+
+    def test_assistant_is_capped_at_four_calls_per_session(self):
+        session = self._session(draft={"state": "UP"}, external_id="9057")
+        no_match = {
+            "city": "Kanpur",
+            "state": "UP",
+            "area_or_colony": "Hardeo Nagar",
+            "street": "",
+            "landmark": "",
+            "pincode": "",
+            "language": "en",
+            "search_queries": ["Hardeo Nagar, Kanpur, Uttar Pradesh, India"],
+            "missing": ["landmark"],
+            "next_question": "Which landmark is it near?",
+            "confidence": 0.4,
+        }
+        with (
+            patch("reports.ai.address_assistant.analyze_address", return_value=no_match) as assistant,
+            patch("reports.geocode.search_address_queries", return_value=[]),
+        ):
+            for index in range(5):
+                replies = core._handle_awaiting_location(session, f"Hardeo Nagar message {index}", None)
+                self.assertTrue(replies and replies[0].strip())
+                self.assertEqual(assistant.call_count, min(index + 1, 4))
+        session.refresh_from_db()
+        self.assertEqual(session.draft["address_ai_calls"], 4)
+        self.assertEqual(len(session.draft["address_answers"]), 5)
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+
+    def test_ai_failures_fall_back_and_always_reply(self):
+        from .ai.gateway import AIUnavailable
+
+        cases = [
+            ("no_key", AIUnavailable("no_key")),
+            ("timeout", AIUnavailable("timeout")),
+            ("budget", AIUnavailable("budget")),
+            ("http", AIUnavailable("http")),
+            ("bad_json", AIUnavailable("bad_json")),
+            ("invalid_shape", {"unexpected": "payload"}),
+            ("exception", RuntimeError("boom")),
+        ]
+        for index, (label, failure) in enumerate(cases):
+            with self.subTest(case=label):
+                session = self._session(draft={"state": "UP"}, external_id=f"906{index}")
+                patch_kwargs = (
+                    {"side_effect": failure} if isinstance(failure, Exception) else {"return_value": failure}
+                )
+                with (
+                    patch("reports.ai.address_assistant.call_gemini", **patch_kwargs),
+                    patch("reports.geocode.search_address_queries", return_value=[]),
+                ):
+                    replies = core._handle_awaiting_location(session, "Hardeo Nagar Kanpur", None)
+                session.refresh_from_db()
+                self.assertTrue(replies and replies[0].strip())
+                self.assertEqual(session.state, "awaiting_location")
+                self.assertNotIn("latitude", session.draft)
+                self.assertNotIn("longitude", session.draft)
+                self.assertEqual(session.draft["address_answers"], ["Hardeo Nagar Kanpur"])
+
+    @override_settings(AI_FEATURES={"CHANNELS": True, "PHOTO_LOCATION_HINTS": True})
+    def test_photo_location_hint_is_offered_but_never_saved_as_location(self):
+        session = self._session(state="awaiting_photo", external_id="9066")
+        result = self._matched_draft(
+            photo_location_hints=[
+                "Sharma Medical",
+                "Rahul Sharma face",
+                "MH12AB1234",
+                "RTO Office",
+            ]
+        )
+        with (
+            patch("reports.ai.quick_draft.generate_quick_draft", return_value=result) as quick,
+            patch("reports.ai.address_assistant.analyze_address") as assistant,
+        ):
+            replies = core._handle_awaiting_photo(session, None, self.jpeg)
+        session.refresh_from_db()
+        quick.assert_called_once()
+        assistant.assert_not_called()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertEqual(
+            session.draft["photo_location_hints"],
+            ["Sharma Medical", "RTO Office"],
+        )
+        self.assertEqual(session.draft["photo_location_hint_asked"], "Sharma Medical")
+        self.assertNotIn("latitude", session.draft)
+        self.assertNotIn("longitude", session.draft)
+        self.assertNotIn("location_text", session.draft)
+        self.assertIn(
+            "I can see 'Sharma Medical' in your photo. Is it near there?",
+            replies[0],
+        )
+        labels = [label for row in replies[0].keyboard for label, _data in row]
+        self.assertEqual(labels, ["Share my location", "Cancel"])
+
+    @override_settings(AI_FEATURES={"CHANNELS": True})
+    def test_photo_location_hint_is_ignored_when_flag_off(self):
+        session = self._session(state="awaiting_photo", external_id="9067")
+        result = self._matched_draft(photo_location_hints=["Sharma Medical", "RTO Office"])
+        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=result):
+            replies = core._handle_awaiting_photo(session, None, self.jpeg)
+        session.refresh_from_db()
+        self.assertEqual(session.state, "awaiting_location")
+        self.assertEqual(session.draft["photo_location_hints"], [])
+        self.assertNotIn("photo_location_hint_asked", session.draft)
+        self.assertNotIn("Sharma Medical", replies[0])
 
     def test_handle_awaiting_location_skip_and_empty(self):
         skipped = self._session(external_id="9004")
@@ -1479,7 +2098,7 @@ class BotCopyTests(SimpleTestCase):
             (
                 "address suggestions",
                 messages.address_suggestions(["A road", "B road"]),
-                ["A road", "B road", "Cancel"],
+                ["A road", "B road", "None of these", "Cancel"],
             ),
             ("summary", summary, ["Submit", "Edit category", "Cancel"]),
             ("temporary failure", messages.photo_error_retry(), ["Retry", "Cancel"]),

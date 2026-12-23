@@ -38,6 +38,7 @@ States:
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 from django.utils import timezone
@@ -57,7 +58,12 @@ PENDING_EXIF_KEYS = (
     "pending_exif_longitude",
     "pending_exif_address",
     "pending_exif_state",
+    "pending_location_source",
 )
+MAX_ADDRESS_AI_CALLS = 4
+MAX_ADDRESS_ROUNDS = 3
+MAX_ADDRESS_ANSWERS = 5
+MAX_ADDRESS_TEXT_CHARS = 500
 
 
 def _clear_pending_exif(draft):
@@ -168,12 +174,23 @@ def _draft_photo_gps(draft):
     return None
 
 
-def _offer_exif_location(session: ChannelSession, draft: dict, coords):
-    """Ask the resident to confirm a photo-EXIF location before using it."""
+def _offer_location_confirmation(
+    session: ChannelSession,
+    draft: dict,
+    coords,
+    source: str = "exif",
+    enforce_state: bool = False,
+):
+    """Ask the resident to confirm a candidate location before saving it."""
     lat, lon = coords
     try:
-        from reports.geocode import reverse_geocode
+        from reports.geocode import _inside_india_bounds, reverse_geocode
 
+        if not _inside_india_bounds(lat, lon):
+            session.draft = draft
+            session.state = "awaiting_location"
+            session.save(update_fields=["draft", "state", "updated_at"])
+            return [messages.location_coords_invalid()]
         geo_result, status = reverse_geocode(lat, lon)
     except Exception:
         geo_result, status = {}, 0
@@ -183,14 +200,29 @@ def _offer_exif_location(session: ChannelSession, draft: dict, coords):
     else:
         address = f"{lat:.6f}, {lon:.6f}"
         state_code = ""
+    expected_state = match_state(draft.get("state") or draft.get("address_state") or "")
+    candidate_state = match_state(state_code) if state_code else ""
+    if enforce_state and expected_state and candidate_state != expected_state:
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        return [messages.location_wrong_state()]
     draft["pending_exif_latitude"] = lat
     draft["pending_exif_longitude"] = lon
     draft["pending_exif_address"] = address
     draft["pending_exif_state"] = state_code
+    draft["pending_location_source"] = source
     session.draft = draft
     session.state = "awaiting_location_confirm"
     session.save(update_fields=["draft", "state", "updated_at"])
-    return [messages.exif_offer(address)]
+    if source == "exif":
+        return [messages.exif_offer(address)]
+    return [messages.location_confirm_offer(address, source)]
+
+
+def _offer_exif_location(session: ChannelSession, draft: dict, coords):
+    """Ask the resident to confirm a photo-EXIF location before using it."""
+    return _offer_location_confirmation(session, draft, coords, source="exif")
 
 
 def _offer_exif_if_available(session: ChannelSession, draft: dict):
@@ -225,6 +257,7 @@ def _handle_location_confirm(
         return _handle_awaiting_location(session, text, location)
 
     action = (callback_data or text or "").strip().lower()
+    pending_source = str(draft.get("pending_location_source") or "exif").strip().lower()
     if action in (
         EXIF_CONFIRM_YES,
         "yes",
@@ -246,13 +279,20 @@ def _handle_location_confirm(
             return [messages.exif_invalid()]
         address = str(draft.get("pending_exif_address") or f"{lat:.6f}, {lon:.6f}")[:255]
         state_code = str(draft.get("pending_exif_state") or "").strip()
+        confirmed_source = {
+            "exif": "exif_confirmed",
+            "link": "link_confirmed",
+            "coords": "coords_confirmed",
+        }.get(pending_source, "exif_confirmed")
         _clear_pending_exif(draft)
         draft["latitude"] = lat
         draft["longitude"] = lon
         draft["location_text"] = address
         if state_code:
             draft["state"] = state_code
-        draft["location_source"] = "exif_confirmed"
+        draft["location_source"] = confirmed_source
+        if not state_code and pending_source != "exif":
+            draft.pop("state", None)
         session.draft = draft
         session.save(update_fields=["draft", "updated_at"])
         return _show_summary_after_location(session)
@@ -269,7 +309,9 @@ def _handle_location_confirm(
         session.draft = draft
         session.state = "awaiting_location"
         session.save(update_fields=["draft", "state", "updated_at"])
-        return [messages.exif_declined()]
+        if pending_source == "exif":
+            return [messages.exif_declined()]
+        return [messages.location_declined(pending_source)]
 
     if text:
         _clear_pending_exif(draft)
@@ -280,7 +322,9 @@ def _handle_location_confirm(
 
     if draft.get("pending_exif_latitude") is not None:
         address = draft.get("pending_exif_address") or messages.EXIF_ADDRESS_FALLBACK
-        return [messages.exif_offer(address)]
+        if pending_source == "exif":
+            return [messages.exif_offer(address)]
+        return [messages.location_confirm_offer(address, pending_source)]
 
     session.draft = draft
     session.state = "awaiting_location"
@@ -358,15 +402,25 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
         image_check = "error"
 
     if image_check == "match":
+        from reports.ai.flags import feature_enabled
+        from reports.ai.quick_draft import clean_location_hints
+
         _merge_suggestion(draft, result.get("draft") or {})
         draft["image_check"] = "match"
         draft["photo_results"] = result.get("photo_results") or ["match"] * len(photos)
+        hints = result.get("photo_location_hints")
+        if hints is None:
+            hints = result.get("location_hints")
+        draft["photo_location_hints"] = (
+            clean_location_hints(hints) if feature_enabled("PHOTO_LOCATION_HINTS") else []
+        )
         draft.pop("failed_index", None)
         session.draft = draft
         session.save(update_fields=["draft", "updated_at"])
         return True, []
 
     draft["image_check"] = image_check
+    draft["photo_location_hints"] = []
     if image_check in ("mismatch", "unclear"):
         draft["failed_index"] = result.get("failed_index")
     session.draft = draft
@@ -556,9 +610,9 @@ def handle_incoming(
         return _handle_awaiting_photo(session, text_value or callback_data or None, photo_bytes)
 
     if state == "awaiting_location":
-        return _handle_awaiting_location(
-            session, text_value or callback_data or None, location, photo_bytes=photo_bytes
-        )
+        if callback_data and not text_value:
+            return [messages.unknown_callback()]
+        return _handle_awaiting_location(session, text_value or None, location, photo_bytes=photo_bytes)
 
     if state == "awaiting_location_confirm":
         return _handle_location_confirm(
@@ -581,13 +635,375 @@ def handle_incoming(
     return _handle_start_state(session, text_value or None)
 
 
+_LINK_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_GOOGLE_LINK_TOKENS = ("google.", "maps.google.", "maps.app.goo.gl", "goo.gl/maps")
+_LINK_COORD_PATTERNS = (
+    re.compile(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)", re.IGNORECASE),
+    re.compile(r"@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)"),
+    re.compile(
+        r"[?&](?:q|ll|center|destination|viewpoint)=(-?\d+(?:\.\d+)?)"
+        r"(?:,|%2C|\s+)(-?\d+(?:\.\d+)?)",
+        re.IGNORECASE,
+    ),
+    re.compile(r"/(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)"),
+)
+_TYPED_COORD_PATTERNS = (
+    re.compile(r"^\s*(-?\d{1,2}\.\d+)\s*[,;]\s*(-?\d{1,3}\.\d+)\s*$"),
+    re.compile(r"^\s*(-?\d{1,2}\.\d+)\s+(-?\d{1,3}\.\d+)\s*$"),
+    re.compile(
+        r"^\s*(?:lat(?:itude)?\s*[:=]?\s*)?(-?\d{1,2}\.\d+)"
+        r"\s*[,; ]\s*(?:lon(?:gitude)?|lng)\s*[:=]?\s*(-?\d{1,3}\.\d+)\s*$",
+        re.IGNORECASE,
+    ),
+)
+
+
+def _valid_typed_coordinates(lat_value, lon_value):
+    """Return India-bounded ``(lat, lon)`` from user-typed values, or None."""
+    try:
+        lat, lon = parse_coordinates(lat_value, lon_value)
+    except LocationRequired:
+        return None
+    from reports.geocode import _inside_india_bounds
+
+    if not _inside_india_bounds(lat, lon):
+        return None
+    return lat, lon
+
+
+def _parse_maps_coordinates(url: str):
+    for pattern in _LINK_COORD_PATTERNS:
+        match = pattern.search(url)
+        if match:
+            coords = _valid_typed_coordinates(match.group(1), match.group(2))
+            if coords:
+                return coords
+    return None
+
+
+def _extract_location_coordinates(text: str):
+    """Return ``((lat, lon), source)`` for a Maps link or typed coordinates."""
+    value = str(text or "").strip()
+    url_match = _LINK_URL_RE.search(value)
+    if url_match:
+        url = url_match.group(0).rstrip(").,;")
+        lower = url.lower()
+        if any(token in lower for token in _GOOGLE_LINK_TOKENS):
+            coords = _parse_maps_coordinates(url)
+            if coords:
+                return coords, "link"
+            try:
+                from reports.geocode import expand_maps_link
+
+                expanded = expand_maps_link(url)
+            except Exception:
+                expanded = url
+            if expanded and expanded != url:
+                coords = _parse_maps_coordinates(expanded)
+                if coords:
+                    return coords, "link"
+            return None, "link"
+        return None, ""
+    for pattern in _TYPED_COORD_PATTERNS:
+        match = pattern.match(value)
+        if match:
+            coords = _valid_typed_coordinates(match.group(1), match.group(2))
+            if coords:
+                return coords, "coords"
+            return None, "coords"
+    return None, ""
+
+
+def _filter_address_candidates(results, state_filter: str = ""):
+    """Keep only deduplicated, India-bounded candidates inside a known state."""
+    from reports.geocode import _inside_india_bounds
+
+    known_state = match_state(state_filter) if state_filter else ""
+    filtered = []
+    seen = set()
+    for item in results or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            lat, lon = parse_coordinates(item.get("latitude"), item.get("longitude"))
+        except LocationRequired:
+            continue
+        if not _inside_india_bounds(lat, lon):
+            continue
+        country = str(item.get("country_code") or item.get("country") or "").strip().lower()
+        if country and country not in {"in", "ind", "india"}:
+            continue
+        raw_state = item.get("state")
+        candidate_state = match_state(raw_state)
+        if known_state and candidate_state != known_state:
+            continue
+        address = str(item.get("address") or "").strip()[:255] or f"{lat:.6f}, {lon:.6f}"
+        coord_key = (round(lat, 4), round(lon, 4))
+        addr_key = "addr:" + address.lower()
+        if coord_key in seen or addr_key in seen:
+            continue
+        seen.add(coord_key)
+        seen.add(addr_key)
+        filtered.append(
+            {
+                "latitude": lat,
+                "longitude": lon,
+                "address": address,
+                "state": candidate_state or str(raw_state or "").strip()[:30],
+            }
+        )
+        if len(filtered) >= 3:
+            break
+    return filtered
+
+
+def _address_prior_answers(draft: dict) -> list[str]:
+    raw = draft.get("address_answers")
+    if not isinstance(raw, list):
+        return []
+    return [str(answer).strip() for answer in raw if str(answer or "").strip()][-MAX_ADDRESS_ANSWERS:]
+
+
+def _append_address_answer(draft: dict, text: str) -> None:
+    from reports.ai.privacy import scrub_text
+
+    cleaned = " ".join(scrub_text(text or "").split())[:MAX_ADDRESS_TEXT_CHARS]
+    if not cleaned:
+        return
+    answers = (
+        list(draft.get("address_answers") or []) if isinstance(draft.get("address_answers"), list) else []
+    )
+    answers.append(cleaned)
+    draft["address_answers"] = answers[-MAX_ADDRESS_ANSWERS:]
+
+
+def _address_language(value) -> str:
+    language = str(value or "").strip().lower()
+    return language if language in ("en", "hi", "hinglish", "other") else "en"
+
+
+def _template_language(language: str) -> str:
+    return "en" if language == "other" else language
+
+
+def _ask_address_question_text(draft: dict, result: dict, round_no: int = 1) -> str:
+    language = _address_language(result.get("language") or draft.get("address_language"))
+    missing_raw = result.get("missing")
+    missing = (
+        [item for item in missing_raw if item in ("city", "area", "landmark")][:3]
+        if isinstance(missing_raw, list)
+        else []
+    )
+    if not missing and isinstance(draft.get("address_missing"), list):
+        missing = [item for item in draft["address_missing"] if item in ("city", "area", "landmark")][:3]
+    model_question = str(result.get("next_question") or "")[:220]
+    if language == "other":
+        model_question = ""
+    last_question = str(draft.get("last_address_question") or "")
+    question = messages.address_question_text(
+        missing[0] if missing else "",
+        _template_language(language),
+        variant=max(0, int(round_no or 1) - 1),
+        model_question=model_question,
+        last_question=last_question,
+    )
+    draft["last_address_question"] = question
+    draft["address_language"] = language
+    draft["address_missing"] = missing
+    draft["address_model_question"] = model_question
+    return question
+
+
+def _call_address_assistant(text, prior, state, city):
+    from reports.ai.address_assistant import analyze_address, fallback_address_result
+
+    try:
+        result = analyze_address(
+            text,
+            prior_answers=prior,
+            state=state,
+            city=city,
+        )
+        if not isinstance(result, dict):
+            raise ValueError("invalid address result")
+        return result
+    except Exception:
+        log.warning("Address assistant fallback reason=error")
+        return fallback_address_result(text, prior, state, city, reason="error")
+
+
+def _handle_address_text(session: ChannelSession, draft: dict, text: str) -> list[str]:
+    """Ask the address assistant, geocode its queries and offer candidates."""
+    from reports.geocode import search_address_queries
+
+    prior = _address_prior_answers(draft)
+    known_state = str(draft.get("state") or draft.get("address_state") or "").strip()
+    known_city = str(draft.get("address_city") or "").strip()
+    try:
+        call_count = int(draft.get("address_ai_calls") or 0)
+    except (TypeError, ValueError):
+        call_count = 0
+
+    if call_count < MAX_ADDRESS_AI_CALLS:
+        draft["address_ai_calls"] = call_count + 1
+        result = _call_address_assistant(text, prior, known_state, known_city)
+    else:
+        from reports.ai.address_assistant import fallback_address_result
+
+        result = fallback_address_result(text, prior, known_state, known_city, reason="session_limit")
+
+    language = _address_language(result.get("language"))
+    result["language"] = language
+    draft["address_language"] = language
+    missing_raw = result.get("missing")
+    draft["address_missing"] = (
+        [item for item in missing_raw if item in ("city", "area", "landmark")][:3]
+        if isinstance(missing_raw, list)
+        else []
+    )
+    draft["address_model_question"] = str(result.get("next_question") or "")[:220]
+    if language == "other":
+        draft["address_model_question"] = ""
+    _append_address_answer(draft, text)
+    city_value = str(result.get("city") or "").strip()[:120]
+    if city_value:
+        draft["address_city"] = city_value
+    state_value = match_state(result.get("state")) or ""
+    if state_value:
+        draft["address_state"] = state_value
+
+    raw_queries = result.get("search_queries")
+    queries = []
+    from reports.ai.privacy import scrub_text
+
+    for query in raw_queries if isinstance(raw_queries, list) else []:
+        cleaned = " ".join(scrub_text(str(query or "")).split())[:240]
+        if cleaned and cleaned not in queries:
+            queries.append(cleaned)
+        if len(queries) >= 5:
+            break
+
+    state_filter = str(draft.get("state") or state_value or known_state or "").strip()
+    try:
+        found = search_address_queries(
+            queries,
+            state=state_filter,
+            limit=3,
+            city=city_value or known_city,
+        )
+    except Exception:
+        log.warning("Address query search failed")
+        found = []
+    candidates = _filter_address_candidates(found, state_filter)
+    draft["address_context"] = True
+
+    if candidates:
+        draft["address_suggestions"] = candidates
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        labels = [candidate["address"] for candidate in candidates]
+        return [
+            messages.address_suggestions(
+                labels,
+                language=_template_language(language),
+                variant=int(draft.get("address_round") or 0),
+            )
+        ]
+
+    draft.pop("address_suggestions", None)
+    try:
+        round_no = int(draft.get("address_round") or 0) + 1
+    except (TypeError, ValueError):
+        round_no = 1
+    draft["address_round"] = round_no
+    if round_no >= MAX_ADDRESS_ROUNDS:
+        draft["address_fallback_offered"] = True
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        return [messages.address_fallback(language)]
+
+    question = _ask_address_question_text(draft, result, round_no)
+    session.draft = draft
+    session.state = "awaiting_location"
+    session.save(update_fields=["draft", "state", "updated_at"])
+    return [messages.address_question(question)]
+
+
+def _handle_address_none(session: ChannelSession) -> list[str]:
+    """Handle None of these: continue the same search round without guessing."""
+    if session.state != "awaiting_location":
+        return [messages.unknown_callback()]
+    draft = dict(session.draft) if isinstance(session.draft, dict) else {}
+    if not draft.get("address_context") and not draft.get("address_suggestions"):
+        return [messages.unknown_callback()]
+    draft.pop("address_suggestions", None)
+    try:
+        round_no = int(draft.get("address_round") or 0) + 1
+    except (TypeError, ValueError):
+        round_no = 1
+    draft["address_round"] = round_no
+    language = _address_language(draft.get("address_language"))
+    if round_no >= MAX_ADDRESS_ROUNDS:
+        draft["address_fallback_offered"] = True
+        session.draft = draft
+        session.state = "awaiting_location"
+        session.save(update_fields=["draft", "state", "updated_at"])
+        return [messages.address_fallback(language)]
+
+    missing_raw = draft.get("address_missing")
+    missing = (
+        [item for item in missing_raw if item in ("city", "area", "landmark")][:3]
+        if isinstance(missing_raw, list)
+        else []
+    )
+    last_question = str(draft.get("last_address_question") or "")
+    model_question = str(draft.get("address_model_question") or "")
+    if language == "other":
+        model_question = ""
+    question = messages.address_question_text(
+        missing[0] if missing else "",
+        _template_language(language),
+        variant=max(0, round_no - 1),
+        model_question=model_question,
+        last_question=last_question,
+    )
+    draft["last_address_question"] = question
+    session.draft = draft
+    session.state = "awaiting_location"
+    session.save(update_fields=["draft", "state", "updated_at"])
+    return [messages.address_question(question)]
+
+
+def _offer_photo_hint(session: ChannelSession):
+    """Offer one short visible-signage hint when the feature flag is on."""
+    from reports.ai.flags import feature_enabled
+    from reports.ai.quick_draft import clean_location_hints
+
+    if not feature_enabled("PHOTO_LOCATION_HINTS"):
+        return None
+    draft = dict(session.draft) if isinstance(session.draft, dict) else {}
+    hints = clean_location_hints(draft.get("photo_location_hints"))
+    if not hints:
+        return None
+    asked = str(draft.get("photo_location_hint_asked") or "")
+    for hint in hints:
+        if hint != asked:
+            draft["photo_location_hint_asked"] = hint
+            session.draft = draft
+            session.save(update_fields=["draft", "updated_at"])
+            return messages.photo_location_hint(hint)
+    return None
+
+
 def _handle_awaiting_location(
     session: ChannelSession,
     text: str | None,
     location: dict[str, float] | None,
     photo_bytes: bytes | None = None,
 ) -> list[str]:
-    """Collect a verified location: a pin or a typed address that geocodes."""
+    """Collect a verified location: a pin, link, coordinates or typed address."""
     draft = dict(session.draft) if isinstance(session.draft, dict) else {}
 
     if photo_bytes is not None:
@@ -605,13 +1021,16 @@ def _handle_awaiting_location(
             )
             session.save(update_fields=["state", "updated_at"])
             return replies
+        session.state = "awaiting_location"
+        session.save(update_fields=["state", "updated_at"])
         if _draft_has_valid_location(session.draft):
-            session.state = "awaiting_location"
-            session.save(update_fields=["state", "updated_at"])
             return _show_summary_after_location(session)
         exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
         if exif_replies:
             return exif_replies
+        hint = _offer_photo_hint(session)
+        if hint:
+            return [hint]
         return [messages.photo_received_ask_location()]
 
     if location:
@@ -658,41 +1077,18 @@ def _handle_awaiting_location(
             ]
         if lowered in ("skip", "/skip", "no location"):
             return [messages.location_skip()]
-        # A typed address is accepted only after it geocodes to real
-        # coordinates. If it cannot be found, ask again - never guess.
-        try:
-            from reports.geocode import geocode_address
+        if lowered == messages.CB_ADDRESS_NONE or lowered == messages.BTN_ADDRESS_NONE.lower():
+            return _handle_address_none(session)
 
-            geo_result, status = geocode_address(text, limit=3)
-        except Exception:
-            geo_result, status = {}, 0
-        if status == 200 and isinstance(geo_result, dict) and geo_result.get("success"):
-            suggestions = [item for item in (geo_result.get("suggestions") or []) if isinstance(item, dict)]
-            if len(suggestions) > 1:
-                # Let the resident pick the right place instead of guessing.
-                draft["address_suggestions"] = suggestions
-                session.draft = draft
-                session.save(update_fields=["draft", "updated_at"])
-                labels = [str(item.get("address") or "") for item in suggestions]
-                return [messages.address_suggestions(labels)]
-            try:
-                lat, lon = parse_coordinates(geo_result.get("latitude"), geo_result.get("longitude"))
-            except LocationRequired:
-                lat = lon = None
-            if lat is not None:
-                _clear_pending_exif(draft)
-                draft["latitude"] = lat
-                draft["longitude"] = lon
-                draft["location_source"] = "typed_address"
-                draft["location_text"] = str(geo_result.get("address") or text.strip())[:255]
-                if geo_result.get("state"):
-                    draft["state"] = geo_result["state"]
-                session.draft = draft
-                session.save(update_fields=["draft", "updated_at"])
-                return _show_summary_after_location(session)
-        if status == 404:
-            return [messages.address_not_found()]
-        return [messages.address_verify_failed()]
+        coords, source = _extract_location_coordinates(text)
+        if source:
+            if not coords:
+                if source == "coords":
+                    return [messages.location_coords_invalid()]
+                return [messages.location_link_unresolved()]
+            return _offer_location_confirmation(session, draft, coords, source=source, enforce_state=True)
+
+        return _handle_address_text(session, draft, text)
 
     return [messages.ask_location()]
 
@@ -894,6 +1290,8 @@ def _handle_global_callback(session: ChannelSession, callback_data: str) -> list
         return _handle_choose_category(session, action.split(":", 1)[1])
     if lower.startswith(messages.CB_ADDRESS_PICK_PREFIX):
         return _handle_address_pick(session, action.split(":", 1)[1])
+    if lower == messages.CB_ADDRESS_NONE:
+        return _handle_address_none(session)
     if lower.startswith(messages.CB_VIEW_STATUS_PREFIX):
         return _handle_view_status(session, action.split(":", 1)[1])
     if lower.startswith(messages.CB_ADD_PHOTO_PREFIX):
@@ -914,20 +1312,26 @@ def _owned_report(session: ChannelSession, report_id):
 
 
 def _handle_address_pick(session: ChannelSession, index) -> list[str]:
-    """Apply one of the address suggestions kept in the draft."""
+    """Apply one of the address suggestions kept in the draft after an explicit tap."""
+    if session.state != "awaiting_location":
+        return [messages.unknown_callback()]
     draft = dict(session.draft or {})
-    suggestions = draft.pop("address_suggestions", [])
+    suggestions = draft.get("address_suggestions")
+    if not isinstance(suggestions, list):
+        return [messages.unknown_callback()]
     try:
         chosen = suggestions[int(index)]
     except (IndexError, ValueError, TypeError):
         return [messages.unknown_callback()]
-    try:
-        lat, lon = parse_coordinates(chosen.get("latitude"), chosen.get("longitude"))
-    except LocationRequired:
+    state_filter = str(draft.get("state") or draft.get("address_state") or "").strip()
+    filtered = _filter_address_candidates([chosen], state_filter)
+    if not filtered:
         return [messages.address_verify_failed()]
+    chosen = filtered[0]
+    draft.pop("address_suggestions", None)
     _clear_pending_exif(draft)
-    draft["latitude"] = lat
-    draft["longitude"] = lon
+    draft["latitude"] = chosen["latitude"]
+    draft["longitude"] = chosen["longitude"]
     draft["location_source"] = "address_suggestion"
     draft["location_text"] = str(chosen.get("address") or "")[:255]
     if chosen.get("state"):
@@ -1063,6 +1467,9 @@ def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_byte
         exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
         if exif_replies:
             return exif_replies
+        hint = _offer_photo_hint(session)
+        if hint:
+            return [hint]
 
         caption = text.strip()[:100] if text else None
         return [messages.photo_received_ask_location_caption(caption)]
@@ -1079,6 +1486,9 @@ def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_byte
         exif_replies = _offer_exif_if_available(session, dict(session.draft or {}))
         if exif_replies:
             return exif_replies
+        hint = _offer_photo_hint(session)
+        if hint:
+            return [hint]
         return [messages.photo_checked_ask_location()]
 
     return [messages.waiting_for_photo()]

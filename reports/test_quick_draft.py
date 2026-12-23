@@ -453,6 +453,44 @@ class QuickDraftApiTests(TestCase):
         self.assertAlmostEqual(geocode.call_args.args[0], 19.076, places=5)
         self.assertAlmostEqual(geocode.call_args.args[1], 72.8777, places=5)
 
+    @override_settings(
+        AI_FEATURES={"QUICK_REPORT": True, "PHOTO_LOCATION_HINTS": True},
+    )
+    def test_photo_location_hints_are_cleaned_and_bounded_when_enabled(self):
+        hints = [
+            "Sharma Medical",
+            "Sharma Medical",
+            "Rahul Sharma face",
+            "MH12AB1234",
+            "RTO Office",
+            "Bus Stand",
+        ]
+        with patch(
+            "reports.ai.quick_draft.call_gemini",
+            return_value=_model_draft(location_hints=hints),
+        ) as gemini:
+            response = self._post({"image": _upload(), "transcript": "Pothole outside the medical store"})
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["photo_location_hints"], ["Sharma Medical", "RTO Office", "Bus Stand"])
+        prompt = gemini.call_args.args[0]
+        self.assertIn("location_hints", prompt)
+        self.assertIn("Never include people, faces or licence plates", prompt)
+        self.assertIn("Sharma Medical", prompt)
+
+    @override_settings(AI_FEATURES={"QUICK_REPORT": True})
+    def test_photo_location_hints_are_ignored_when_flag_is_off(self):
+        with patch(
+            "reports.ai.quick_draft.call_gemini",
+            return_value=_model_draft(location_hints=["Sharma Medical", "RTO Office"]),
+        ) as gemini:
+            response = self._post({"image": _upload(), "transcript": "Pothole outside the medical store"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["photo_location_hints"], [])
+        prompt = gemini.call_args.args[0]
+        self.assertIn("Return an empty location_hints list.", prompt)
+        self.assertNotIn("Never include people", prompt)
+
     def test_invalid_and_oversized_images_return_400(self):
         bad = SimpleUploadedFile("bad.txt", b"not an image", content_type="text/plain")
         response = self._post({"transcript": "Deep pothole on the road", "image": bad})

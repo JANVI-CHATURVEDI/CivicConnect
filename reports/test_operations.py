@@ -170,6 +170,202 @@ class ForwardGeocodeTests(TestCase):
         self.assertEqual(get_mock.call_count, 2)
 
 
+class AddressQuerySearchTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def tearDown(self):
+        cache.clear()
+
+    @staticmethod
+    def _response(payload):
+        response = Mock()
+        response.status_code = 200
+        response.raise_for_status.return_value = None
+        response.json.return_value = payload
+        return response
+
+    @staticmethod
+    def _nominatim_item(lat=26.85, lon=80.95, name="MG Road, Lucknow", state="Uttar Pradesh"):
+        return {
+            "lat": str(lat),
+            "lon": str(lon),
+            "display_name": f"{name}, India",
+            "address": {"state": state, "country_code": "in"},
+        }
+
+    @classmethod
+    def _geoapify_item(cls, lat=26.85, lon=80.95, name="MG Road, Lucknow", state="Uttar Pradesh"):
+        return {
+            "lat": lat,
+            "lon": lon,
+            "formatted": f"{name}, India",
+            "state": state,
+            "country_code": "in",
+        }
+
+    @patch("reports.geocode.requests.get")
+    @override_settings(GEOCODER_CONTACT_EMAIL="ops@civicconnect.in")
+    def test_geoapify_is_tried_first_then_nominatim_fallback(self, get_mock):
+        empty_geoapify = self._response({"results": []})
+        nominatim = self._response([self._nominatim_item()])
+        get_mock.side_effect = [empty_geoapify, nominatim]
+        with override_settings(GEOAPIFY_API_KEY="geo-key"):
+            results = geocode.search_address_queries(["first query", "second query"], state="UP", limit=1)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["address"], "MG Road, Lucknow, India")
+        self.assertEqual(results[0]["state"], "UP")
+        self.assertEqual(get_mock.call_count, 2)
+        geo_call, nominatim_call = get_mock.call_args_list
+        self.assertTrue(geo_call.args[0].startswith("https://api.geoapify.com/v1/geocode/search"))
+        self.assertEqual(geo_call.kwargs["params"]["text"], "first query")
+        self.assertTrue(nominatim_call.args[0].startswith("https://nominatim.openstreetmap.org/search"))
+        self.assertEqual(nominatim_call.kwargs["params"]["q"], "first query")
+        for call in get_mock.call_args_list:
+            self.assertEqual(
+                call.kwargs["headers"]["User-Agent"],
+                "CivicConnect/1.0 (ops@civicconnect.in)",
+            )
+
+    @patch("reports.geocode.requests.get")
+    @override_settings(GEOAPIFY_API_KEY="")
+    def test_query_results_merge_dedupe_and_cache(self, get_mock):
+        first_query = self._response(
+            [
+                self._nominatim_item(26.85, 80.95, "MG Road, Lucknow"),
+                self._nominatim_item(26.86, 80.96, "Hazratganj, Lucknow"),
+            ]
+        )
+        second_query = self._response(
+            [
+                self._nominatim_item(26.85, 80.95, "MG Road, Lucknow"),
+                self._nominatim_item(26.87, 80.97, "Aminabad, Lucknow"),
+            ]
+        )
+        get_mock.side_effect = [first_query, second_query]
+        results = geocode.search_address_queries(["query one", "query two"], state="UP", limit=3)
+        self.assertEqual(
+            [item["address"] for item in results],
+            [
+                "MG Road, Lucknow, India",
+                "Hazratganj, Lucknow, India",
+                "Aminabad, Lucknow, India",
+            ],
+        )
+        self.assertEqual(get_mock.call_count, 2)
+
+        cached = geocode.search_address_queries(["query one", "query two"], state="UP", limit=3)
+        self.assertEqual(cached, results)
+        self.assertEqual(get_mock.call_count, 2)
+
+    @patch("reports.geocode.requests.get")
+    def test_filters_out_of_india_wrong_state_and_duplicates(self, get_mock):
+        payload = {
+            "results": [
+                {
+                    "lat": 25.2048,
+                    "lon": 55.2708,
+                    "formatted": "Dubai, United Arab Emirates",
+                    "state": "Dubai",
+                    "country_code": "ae",
+                },
+                {
+                    "lat": 31.5497,
+                    "lon": 74.3436,
+                    "formatted": "Lahore, Punjab, Pakistan",
+                    "state": "Punjab",
+                },
+                self._geoapify_item(12.9716, 77.5946, "MG Road, Bengaluru", state="Karnataka"),
+                self._geoapify_item(26.85, 80.95, "MG Road, Lucknow", state="Uttar Pradesh"),
+                self._geoapify_item(26.86, 80.96, "Hazratganj, Lucknow", state="Uttar Pradesh"),
+            ]
+        }
+        get_mock.return_value = self._response(payload)
+        with override_settings(GEOAPIFY_API_KEY="geo-key"):
+            results = geocode.search_address_queries(["MG Road Lucknow"], state="UP", limit=3)
+        self.assertEqual(
+            [item["address"] for item in results],
+            ["MG Road, Lucknow, India", "Hazratganj, Lucknow, India"],
+        )
+        self.assertTrue(all(item["state"] == "UP" for item in results))
+
+        get_mock.reset_mock()
+        cache.clear()
+        get_mock.return_value = self._response(payload)
+        with override_settings(GEOAPIFY_API_KEY="geo-key"):
+            without_state = geocode.search_address_queries(["MG Road Lucknow"], limit=3)
+        addresses = [item["address"] for item in without_state]
+        self.assertNotIn("Dubai, United Arab Emirates, India", addresses)
+        self.assertNotIn("Lahore, Punjab, Pakistan, India", addresses)
+        self.assertTrue(any("Bengaluru" in address for address in addresses))
+
+    @patch("reports.geocode.requests.get")
+    @override_settings(GEOAPIFY_API_KEY="geo-key")
+    def test_rate_limit_403_429_starts_ten_minute_cooldown(self, get_mock):
+        limited = Mock()
+        limited.status_code = 429
+        limited.raise_for_status.return_value = None
+        empty = self._response([])
+        found = self._response([self._nominatim_item(26.85, 80.95, "MG Road, Lucknow")])
+        get_mock.side_effect = [limited, empty, found]
+
+        first = geocode.search_address_queries(["query one"], state="UP", limit=3)
+        self.assertEqual(first, [])
+        self.assertEqual(get_mock.call_count, 2)
+        self.assertTrue(cache.get("geo:cooldown:geoapify"))
+
+        second = geocode.search_address_queries(["query two"], state="UP", limit=3)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(get_mock.call_count, 3)
+        self.assertTrue(
+            get_mock.call_args_list[-1].args[0].startswith("https://nominatim.openstreetmap.org/")
+        )
+
+    @patch("reports.geocode.requests.get")
+    @override_settings(GEOAPIFY_API_KEY="")
+    def test_nominatim_403_cools_down_without_further_calls(self, get_mock):
+        limited = Mock()
+        limited.status_code = 403
+        limited.raise_for_status.return_value = None
+        get_mock.return_value = limited
+        self.assertEqual(geocode.search_address_queries(["query one"], state="UP"), [])
+        self.assertEqual(get_mock.call_count, 1)
+        self.assertTrue(cache.get("geo:cooldown:nominatim"))
+        self.assertEqual(geocode.search_address_queries(["query two"], state="UP"), [])
+        self.assertEqual(get_mock.call_count, 1)
+
+    @override_settings(GEOCODER_CONTACT_EMAIL="ops@civicconnect.in")
+    def test_user_agent_uses_configured_contact_email(self):
+        self.assertEqual(geocode.geocoder_user_agent(), "CivicConnect/1.0 (ops@civicconnect.in)")
+        self.assertEqual(
+            geocode.nominatim_headers()["User-Agent"],
+            "CivicConnect/1.0 (ops@civicconnect.in)",
+        )
+
+    @override_settings(GEOCODER_CONTACT_EMAIL="")
+    def test_user_agent_falls_back_when_email_missing_in_debug(self):
+        self.assertEqual(
+            geocode.geocoder_user_agent(),
+            "CivicConnect/1.0 (noreply@civicconnect.local)",
+        )
+
+    @patch("reports.geocode.requests.get")
+    @override_settings(GEOCODER_CONTACT_EMAIL="ops@civicconnect.in")
+    def test_expand_maps_link_follows_short_redirect(self, get_mock):
+        response = Mock()
+        response.url = "https://www.google.com/maps/@26.8467,80.9462,15z"
+        get_mock.return_value = response
+        expanded = geocode.expand_maps_link("https://maps.app.goo.gl/abc123")
+        self.assertEqual(expanded, response.url)
+        get_mock.assert_called_once()
+        self.assertEqual(get_mock.call_args.args[0], "https://maps.app.goo.gl/abc123")
+        self.assertTrue(get_mock.call_args.kwargs["allow_redirects"])
+        self.assertEqual(
+            get_mock.call_args.kwargs["headers"]["User-Agent"],
+            "CivicConnect/1.0 (ops@civicconnect.in)",
+        )
+
+
 class BackgroundTaskTests(TestCase):
     def test_inline_enqueue_runs_work_and_contains_failures(self):
         self.assertEqual(tasks.enqueue(lambda value: value * 2, 4), 8)
