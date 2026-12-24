@@ -313,6 +313,8 @@ class TelegramChannelTests(TestCase):
             title="Someone else's issue",
             description="Not visible to this chat.",
             category="road",
+            latitude=26.85,
+            longitude=80.95,
         )
         with patch("reports.channels.telegram.requests") as mocked:
             mocked.post.return_value = FakeResponse({"ok": True})
@@ -418,6 +420,8 @@ class TelegramChannelTests(TestCase):
             title="My own issue",
             description="Mine.",
             category="road",
+            latitude=26.85,
+            longitude=80.95,
         )
         with patch("reports.channels.telegram.requests") as mocked:
             mocked.post.return_value = FakeResponse({"ok": True})
@@ -1805,6 +1809,8 @@ class TelegramChannelTests(TestCase):
                 title=f"Report {index}",
                 description="Issue.",
                 category="road",
+                latitude=26.85,
+                longitude=80.95,
             )
             Report.objects.filter(pk=report.pk).update(created_at=old)
         with patch("reports.channels.telegram.requests") as mocked:
@@ -1847,7 +1853,12 @@ class TelegramChannelTests(TestCase):
         user = User.objects.create_user("tg_status", "", "Pass12345")
         ChannelLink.objects.create(user=user, channel="telegram", external_id=str(self.chat_id))
         report = Report.objects.create(
-            citizen=user, title="Pothole", description="Deep pothole", category="road"
+            citizen=user,
+            title="Pothole",
+            description="Deep pothole",
+            category="road",
+            latitude=26.85,
+            longitude=80.95,
         )
         with self.assertLogs("reports.notifications", level="INFO") as logs:
             notifications.notify_status_change(report)
@@ -1865,7 +1876,12 @@ class TelegramChannelTests(TestCase):
 
         user = User.objects.create_user("tg_unlinked", "", "Pass12345")
         report = Report.objects.create(
-            citizen=user, title="Pothole", description="Deep pothole", category="road"
+            citizen=user,
+            title="Pothole",
+            description="Deep pothole",
+            category="road",
+            latitude=26.85,
+            longitude=80.95,
         )
         notifications.notify_status_change(report)
         send_mock.assert_not_called()

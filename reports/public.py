@@ -243,6 +243,28 @@ def status_breakdown(qs):
     ]
 
 
+def _public_report_summary(report):
+    """Return the public-safe summary fields shared by list surfaces."""
+    return {
+        "id": report.id,
+        "title": report.title[:120],
+        "category": report.category,
+        "category_label": report.get_category_display(),
+        "status": report.status,
+        "status_label": report.get_status_display(),
+        "state": report.get_state_display(),
+        "created": report.created_at.strftime("%d %b %Y"),
+    }
+
+
+def public_report_rows(qs, limit=12):
+    """Latest public reports, including those without map coordinates."""
+    reports = qs.only("id", "title", "category", "status", "state", "created_at").order_by("-created_at")[
+        :limit
+    ]
+    return [_public_report_summary(report) for report in reports]
+
+
 def map_points(qs, limit=1500):
     """Coarse, reporter-free points for the public map."""
     reports = (
@@ -252,20 +274,14 @@ def map_points(qs, limit=1500):
     )
     points = []
     for report in reports:
-        points.append(
+        summary = _public_report_summary(report)
+        summary.update(
             {
-                "id": report.id,
-                "title": report.title[:120],
-                "category": report.category,
-                "category_label": report.get_category_display(),
-                "status": report.status,
-                "status_label": report.get_status_display(),
-                "state": report.get_state_display(),
                 "lat": round(float(report.latitude), 3),
                 "lng": round(float(report.longitude), 3),
-                "created": report.created_at.strftime("%d %b %Y"),
             }
         )
+        points.append(summary)
     return points
 
 
@@ -320,7 +336,7 @@ def grouped_issue_count(state="", category="", period="90d"):
 
 def public_dashboard_payload(state="", category="", status="", period="90d"):
     """Return cached Civic Pulse summary, trend, breakdowns and coarse map points."""
-    cache_key = f"civic-pulse:v4:{state}:{category}:{status}:{period}"
+    cache_key = f"civic-pulse:v5:{state}:{category}:{status}:{period}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -333,6 +349,7 @@ def public_dashboard_payload(state="", category="", status="", period="90d"):
         "categories": category_breakdown(qs),
         "statuses": status_breakdown(qs),
         "points": map_points(qs),
+        "latest_reports": public_report_rows(qs),
         "filters": {"state": state, "category": category, "status": status, "period": period},
     }
     cache.set(cache_key, payload, getattr(settings, "CACHE_TIMEOUT", 300))

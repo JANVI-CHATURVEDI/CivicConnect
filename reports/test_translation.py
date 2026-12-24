@@ -165,6 +165,8 @@ class TranslationApiTests(TestCase):
             category="road",
             state="UP",
             department=ROADS,
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def tearDown(self):

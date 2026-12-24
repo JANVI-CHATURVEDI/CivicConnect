@@ -64,8 +64,8 @@ class Report(models.Model):
         default="pending",
     )
     blur_count = models.PositiveSmallIntegerField(default=0)
-    latitude = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
-    longitude = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
+    latitude = models.DecimalField(max_digits=10, decimal_places=7)
+    longitude = models.DecimalField(max_digits=10, decimal_places=7)
     address = models.CharField(max_length=255, blank=True)
     state = models.CharField(max_length=30, choices=STATES, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -136,12 +136,11 @@ class Report(models.Model):
                 name="report_rating_range",
             ),
             models.CheckConstraint(
-                condition=models.Q(latitude__isnull=True) | models.Q(latitude__gte=-90, latitude__lte=90),
+                condition=models.Q(latitude__gte=-90, latitude__lte=90),
                 name="report_latitude_range",
             ),
             models.CheckConstraint(
-                condition=models.Q(longitude__isnull=True)
-                | models.Q(longitude__gte=-180, longitude__lte=180),
+                condition=models.Q(longitude__gte=-180, longitude__lte=180),
                 name="report_longitude_range",
             ),
         ]

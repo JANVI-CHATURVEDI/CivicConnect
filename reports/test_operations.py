@@ -436,6 +436,8 @@ class EscalateStaleReportsCommandTests(TestCase):
             category="road",
             state="UP",
             priority="high",
+            latitude=26.85,
+            longitude=80.95,
         )
         Report.objects.filter(pk=report.pk).update(
             created_at=timezone.now() - timedelta(hours=50),

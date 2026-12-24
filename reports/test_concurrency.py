@@ -30,6 +30,8 @@ class PostgresConcurrencyTests(TransactionTestCase):
             description="A deep pothole outside the school gate",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_simultaneous_transitions_only_one_succeeds(self):

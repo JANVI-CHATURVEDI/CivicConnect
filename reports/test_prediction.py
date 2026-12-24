@@ -53,8 +53,8 @@ class PredictionTestBase(TestCase):
         resolved_hours=None,
         assigned_to=None,
         sla_hours=None,
-        latitude=None,
-        longitude=None,
+        latitude=26.85,
+        longitude=80.95,
         description="Prediction fixture report.",
         needs_review=False,
         flag_reason="",
@@ -721,13 +721,6 @@ class HotspotTests(PredictionTestBase):
                 latitude=Decimal(f"26.85{index}"),
                 longitude=Decimal(f"80.95{index}"),
             )
-        for index in range(6):
-            self._report(
-                f"No coordinate water report {index}",
-                created_at=created + timedelta(minutes=index),
-                category="water",
-            )
-
         call_command("compute_hotspots", stdout=StringIO())
         self.assertEqual(HotspotSnapshot.objects.count(), 1)
         snapshot = HotspotSnapshot.objects.get()

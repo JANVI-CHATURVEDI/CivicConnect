@@ -493,6 +493,8 @@ class WeeklyBriefingTests(TestCase):
                 resolved_at=resolved_at,
                 needs_review=flagged,
                 sla_due=created + timedelta(hours=48),
+                latitude=26.85,
+                longitude=80.95,
             )
             Report.objects.filter(pk=report.pk).update(created_at=created)
 

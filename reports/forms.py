@@ -28,6 +28,10 @@ class ReportForm(forms.ModelForm):
 
     def __init__(self, *args, uploads=None, **kwargs):
         super().__init__(*args, **kwargs)
+        # Location is enforced in clean() so editing can keep existing
+        # coordinates or reuse EXIF data from a new photo.
+        self.fields["latitude"].required = False
+        self.fields["longitude"].required = False
         self.extra_uploads = list(uploads or [])
 
     class Meta:

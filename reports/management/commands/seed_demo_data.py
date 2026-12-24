@@ -461,6 +461,8 @@ class Command(BaseCommand):
             status="reported",
             state="UP",
             address="Hazratganj, Lucknow",
+            latitude=26.8467,
+            longitude=80.9462,
             department="Roads & Infrastructure Dept.",
             assigned_to=officer,
             ai_source="rules",

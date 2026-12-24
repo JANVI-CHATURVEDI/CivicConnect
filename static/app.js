@@ -1149,11 +1149,16 @@
         );
         
         if (mapStatus) {
+          var totalReports = Number(pulseMap.getAttribute("data-total-reports")) || points.length;
           mapStatus.textContent =
             points.length +
+            " of " +
+            totalReports +
             " public report" +
-            (points.length === 1 ? "" : "s") +
-            " shown. Markers group as you zoom out.";
+            (totalReports === 1 ? "" : "s") +
+            " mapped" +
+            (totalReports > points.length ? " (unmapped reports appear in the list below)" : "") +
+            ". Markers group as you zoom out.";
         }
       }
     }

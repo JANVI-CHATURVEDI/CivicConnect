@@ -1439,6 +1439,7 @@ def civic_pulse(request):
             "categories_breakdown": payload["categories"],
             "statuses_breakdown": payload["statuses"],
             "points": payload["points"],
+            "latest_reports": payload["latest_reports"],
             "filters": filters,
             "states": STATES,
             "categories": Report.CATEGORIES,

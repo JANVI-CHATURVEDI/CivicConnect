@@ -128,7 +128,7 @@
                     <h2>Report map</h2>
                     <span class="small muted">Rounded to ~100 m · {{ points|length }} mapped point{{ points|length|pluralize }}</span>
                 </div>
-                <div id="pulseMap" class="pulse-map" aria-label="Map of public reports"></div>
+                <div id="pulseMap" class="pulse-map" aria-label="Map of public reports" data-total-reports="{{ summary.total }}"></div>
                 <div class="map-status">
                     <span id="mapStatus">Loading map…</span>
                     <div class="map-legend" role="group" aria-label="Map legend">
@@ -149,13 +149,13 @@
                 </div>
                 <div class="panel-body">
                     <div class="pulse-list" id="pulseList">
-                        {% for point in points|slice:":12" %}
-                            <button class="pulse-report-row" type="button" data-preview-id="{{ point.id }}"
-                                    data-preview-url="{% url 'public_report_preview' point.id %}">
-                                <span class="tag">{{ point.category_label|truncatechars:16 }}</span>
+                        {% for report in latest_reports %}
+                            <button class="pulse-report-row" type="button" data-preview-id="{{ report.id }}"
+                                    data-preview-url="{% url 'public_report_preview' report.id %}">
+                                <span class="tag">{{ report.category_label|truncatechars:16 }}</span>
                                 <span>
-                                    <strong>{{ point.title|truncatechars:70 }}</strong>
-                                    <small>{{ point.state|default:"State not recorded" }} · {{ point.created }} · {{ point.status_label }}</small>
+                                    <strong>{{ report.title|truncatechars:70 }}</strong>
+                                    <small>{{ report.state|default:"State not recorded" }} · {{ report.created }} · {{ report.status_label }}</small>
                                 </span>
                                 <span aria-hidden="true">Preview</span>
                             </button>

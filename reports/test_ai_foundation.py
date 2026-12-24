@@ -282,6 +282,8 @@ class AIJobEndpointTests(TestCase):
             description="A pothole beside the job endpoint",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         self.job = AIJob.objects.create(
             user=self.owner,

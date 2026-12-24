@@ -547,14 +547,6 @@ class CopilotRouteTests(TestCase):
         confirmed = self._report(
             "Confirmed stop", 28.62, 77.21, timezone.now() + timedelta(hours=1), status="confirmed"
         )
-        missing = self._report(
-            "No coordinates",
-            28.63,
-            77.21,
-            timezone.now() + timedelta(hours=1),
-            latitude=None,
-            longitude=None,
-        )
         other = self._report(
             "Other officer stop",
             28.64,
@@ -568,7 +560,7 @@ class CopilotRouteTests(TestCase):
         self.assertEqual(response.status_code, 200)
         ids = {stop["id"] for stop in response.json()["route"]}
         self.assertEqual(ids, {self.a.id, self.b.id, self.c.id, self.d.id})
-        for excluded in (resolved.id, confirmed.id, missing.id, other.id):
+        for excluded in (resolved.id, confirmed.id, other.id):
             self.assertNotIn(excluded, ids)
 
     def test_route_permissions_bad_input_and_feature_flag(self):

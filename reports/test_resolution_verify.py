@@ -213,6 +213,8 @@ class ResolutionCheckTaskTests(TestCase):
                 category="road",
                 state="UP",
                 status="resolved",
+                latitude=26.85,
+                longitude=80.95,
             )
             self._attach(missing, "image")
             self.assertIsNone(resolution_verify.schedule_resolution_check(missing))
@@ -511,6 +513,8 @@ class ResolutionWorkflowTests(TestCase):
             category="road",
             state="UP",
             status="resolved",
+            latitude=26.85,
+            longitude=80.95,
         )
         report.image.save("before.jpg", ContentFile(_jpeg_bytes()), save=True)
         self.client.force_login(self.admin_up)
@@ -550,6 +554,8 @@ class ResolutionCivicPulseTests(TestCase):
             state="UP",
             status="resolved",
             resolved_at=timezone.now(),
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_resolved_share_includes_latest_verified_check(self):

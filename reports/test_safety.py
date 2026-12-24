@@ -566,6 +566,8 @@ class SafetyPublicMetricTests(TestCase):
             safety_critical=True,
             safety_type="exposed_wire",
             priority="critical",
+            latitude=26.85,
+            longitude=80.95,
         )
         Report.objects.filter(pk=report.pk).update(
             created_at=now - timedelta(hours=created_hours),

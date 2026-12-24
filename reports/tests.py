@@ -114,6 +114,19 @@ class ReportWorkflowTests(TestCase):
         self.assertContains(resp, "Location is required")
         self.assertFalse(Report.objects.filter(title="Pothole on MG Road").exists())
 
+    def test_report_coordinates_are_required_at_database_level(self):
+        from django.db import IntegrityError, transaction
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Report.objects.create(
+                citizen=self.citizen,
+                title="No location report",
+                description="This row must not be stored without coordinates.",
+                category="road",
+                state="UP",
+            )
+        self.assertFalse(Report.objects.filter(title="No location report").exists())
+
     def test_report_submission_and_ai_enrichment(self):
         resp = self._submit_report()
         self.assertEqual(resp.status_code, 302)
@@ -281,6 +294,8 @@ class PermissionMatrixTests(TestCase):
             description="Some real description here",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_other_citizen_cannot_view(self):
@@ -395,6 +410,8 @@ class WorkflowTests2(TestCase):
             category="water",
             state="UP",
             status="resolved",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_status_event_logged(self):
@@ -453,7 +470,13 @@ class StaffToolsTests(TestCase):
         Profile.objects.update_or_create(user=self.adm, defaults={"role": "admin", "state": "UP"})
         self.boss = User.objects.create_superuser("sboss", "sb@e.com", "Pass12345")
         self.r1 = Report.objects.create(
-            citizen=self.cit, title="One", description="Real issue description", category="road", state="UP"
+            citizen=self.cit,
+            title="One",
+            description="Real issue description",
+            category="road",
+            state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         self.r2 = Report.objects.create(
             citizen=self.cit,
@@ -461,6 +484,8 @@ class StaffToolsTests(TestCase):
             description="Another real description",
             category="water",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_internal_notes_hidden_from_citizen(self):
@@ -532,10 +557,22 @@ class AuthFlowTests(TestCase):
     def test_reports_ordered_newest_first(self):
         u = User.objects.create_user("ord", "o@e.com", "Pass12345")
         Report.objects.create(
-            citizen=u, title="Old", description="Some real description here", category="road", state="UP"
+            citizen=u,
+            title="Old",
+            description="Some real description here",
+            category="road",
+            state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         Report.objects.create(
-            citizen=u, title="New", description="Another real description", category="road", state="UP"
+            citizen=u,
+            title="New",
+            description="Another real description",
+            category="road",
+            state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         self.assertEqual(list(Report.objects.values_list("title", flat=True)), ["New", "Old"])
 
@@ -578,6 +615,8 @@ class ReportSummaryTests(TestCase):
             description="Deep pothole near the crossing",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_anon_redirects_to_login(self):
@@ -628,6 +667,8 @@ class LifecycleAndAssignmentTests(TestCase):
             category="road",
             state="UP",
             department="Roads",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_invalid_direct_transition_is_rejected(self):
@@ -802,6 +843,44 @@ class PublicDataPrivacyTests(TestCase):
         self.assertNotIn("12 Secret Lane", resp.content.decode())
         self.assertEqual(payload["image"], "")
 
+    def test_civic_pulse_lists_public_reports_independently_of_map_points(self):
+        from django.core.cache import cache
+
+        from reports import public
+
+        cache.clear()
+        payload = public.public_dashboard_payload(period="90d")
+        self.assertEqual(payload["summary"]["total"], 1)
+        self.assertEqual([point["id"] for point in payload["points"]], [self.public.id])
+        titles = [row["title"] for row in payload["latest_reports"]]
+        self.assertEqual(titles, ["Public pothole"])
+        self.assertNotIn("Flagged one", titles)
+        self.assertNotIn("Spam one", titles)
+        self.assertEqual(
+            set(payload["latest_reports"][0]),
+            {
+                "id",
+                "title",
+                "category",
+                "category_label",
+                "status",
+                "status_label",
+                "state",
+                "created",
+            },
+        )
+
+        resp = self.client.get("/transparency/")
+        body = resp.content.decode()
+        self.assertIn("Public pothole", body)
+        self.assertIn(f'data-preview-id="{self.public.id}"', body)
+        self.assertNotIn("Flagged one", body)
+        self.assertNotIn("Secret long description", body)
+
+        map_data = self.client.get("/api/public-map-data/").json()
+        map_ids = {point["id"] for point in map_data["reports"]}
+        self.assertEqual(map_ids, {self.public.id})
+
     def test_flagged_report_preview_404(self):
         self.assertEqual(self.client.get(f"/transparency/report/{self.flagged.id}/").status_code, 404)
 
@@ -951,6 +1030,8 @@ class ApiLifecycleTests(TestCase):
             description="Something real",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         self.client.login(username="api_admin", password="Pass12345")
         self.assertEqual(self.client.get(f"/api/reports/{report.id}/").status_code, 200)
@@ -1005,6 +1086,8 @@ class PageRenderingTests(TestCase):
             state="UP",
             assigned_to=self.officer,
             status="assigned",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_public_pages_render(self):
@@ -1124,6 +1207,8 @@ class StaffNotificationTests(TestCase):
             state="UP",
             status="resolved",
             resolved_at=timezone.now(),
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_reopen_notifies_staff_not_citizen(self):
@@ -1154,6 +1239,8 @@ class ConcurrencyAndBulkAuditTests(TestCase):
             description="A deep pothole outside the school gate",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
 
     def test_vote_toggles_without_duplicates(self):
@@ -1203,6 +1290,8 @@ class HardeningTests(TestCase):
             description="A public-safe report used to verify home thumbnails.",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         Report.objects.filter(pk=report.pk).update(
             image="reports/original-home.jpg",
@@ -1258,6 +1347,8 @@ class MediaAndSitemapTests(TestCase):
             description="A pothole with a photo attached",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         self.report.image.save("photo.jpg", ContentFile(b"original-bytes"), save=True)
         self.report.image_thumb.save("thumb.jpg", ContentFile(b"thumb-bytes"), save=True)
@@ -1308,6 +1399,8 @@ class MediaAndSitemapTests(TestCase):
             category="road",
             state="UP",
             needs_review=True,
+            latitude=26.85,
+            longitude=80.95,
         )
         resp = self.client.get("/sitemap.xml")
         self.assertEqual(resp.status_code, 200)
@@ -1388,6 +1481,8 @@ class AdminEditAndCsvTests(TestCase):
             description="Formula-like title",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         self.client.login(username="ae_admin", password="Pass12345")
         resp = self.client.get("/dashboard/export/")
@@ -1450,6 +1545,8 @@ class PublicTrendAndPreviewTests(TestCase):
             description="A pothole for the trend chart",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         qs30 = public.apply_public_filters(public.public_reports(), period="30d")
         trend30 = public.trend_series(qs30, "30d")
@@ -1473,6 +1570,8 @@ class PublicTrendAndPreviewTests(TestCase):
             description="Photo preview should be public blur only",
             category="road",
             state="UP",
+            latitude=26.85,
+            longitude=80.95,
         )
         report.image.name = "reports/full.jpg"
         report.image_thumb.name = "reports/thumbs/small.jpg"
