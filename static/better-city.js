@@ -31,11 +31,14 @@
         if (!dialog || typeof dialog.showModal !== "function" || dialog.open) return;
 
         event.preventDefault();
+        const video = dialog.querySelector("video");
         dialog.addEventListener("close", () => {
+            video?.pause();
             const focusTarget = trigger.getClientRects().length ? trigger : document.getElementById("menuToggle");
             focusTarget?.focus({ preventScroll: true });
         }, { once: true });
         dialog.showModal();
+        video?.play().catch(() => {});
     });
 
     document.querySelectorAll(".city-info-dialog").forEach((dialog) => {

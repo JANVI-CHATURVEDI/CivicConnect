@@ -183,6 +183,10 @@ html[data-city-theme="dark"] .city-scene::after {
 .city-play { display: grid; place-items: center; background: #eef8fff0; color: #0056e4; border: 1px solid white; width: 48px; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 3px 9px #05112b45; }
 .city-impact-image:hover .city-play { background: white; transform: scale(1.07); }
 .city-impact-image strong { position: absolute; bottom: 14%; padding: 2px 8px; border-radius: 4px; background: #001432b0; font-size: clamp(11px, 1vw, 15px); }
+.city-video-dialog.public-preview { width: min(56rem, calc(100% - 2rem)); }
+.city-video-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.city-video-heading h2 { margin: 0; }
+.city-video-dialog video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: 8px; }
 .city-impact-copy { display: grid; align-content: center; justify-items: start; gap: 12px; padding: 22px clamp(12px, 1.35vw, 20px) 22px clamp(18px, 3vw, 43px); }
 .city-home .city-impact h2 { font-size: clamp(18px, 1.93vw, 28px); text-wrap: initial; }
 .city-impact-stats { display: grid; align-content: center; gap: 9px; margin: 16px 0; border-left: 1px solid #428bf977; padding: 2px clamp(12px, 2.5vw, 38px); }

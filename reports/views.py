@@ -9,6 +9,7 @@ from django.contrib.auth import login as auth_login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
@@ -245,6 +246,7 @@ def _mark_progress(profile, amount=10):
 
 
 def home(request):
+    video_path = "videos/civicconnect-walkthrough.mp4"
     qs = public.public_reports()
     month_start = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     stats = qs.aggregate(
@@ -289,6 +291,7 @@ def home(request):
         request,
         "home.html",
         {
+            "walkthrough_video": video_path if finders.find(video_path) else None,
             "live_issues": live_issues,
             "latest_resolution": latest_resolution,
             "live_update": latest_resolution or (live_issues[0] if live_issues else None),

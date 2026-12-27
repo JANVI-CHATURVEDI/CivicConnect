@@ -6,6 +6,7 @@
 
 
 {% block content %}
+{% if walkthrough_video %}{% static walkthrough_video as walkthrough_url %}{% endif %}
 <div class="city-home">
     <section class="city-hero" id="about" aria-labelledby="city-title">
         <picture class="city-scene"><source srcset="{% static 'images/better-city-hero.webp' %}" type="image/webp"><img src="{% static 'images/hero-city.jpg' %}" alt="" fetchpriority="high" decoding="async"></picture>
@@ -16,7 +17,7 @@
                 <p>A transparent platform to report civic issues, track progress and build a cleaner, safer and smarter community.</p>
                 <div class="city-actions">
                     <a class="city-button" href="{% url 'new' %}">Report an issue <span aria-hidden="true">→</span></a>
-                    <a class="city-button city-button-outline" href="#how-it-works" data-city-dialog="city-walkthrough"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#play"></use></svg> Watch How It Works</a>
+                    <a class="city-button city-button-outline" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#play"></use></svg> Watch How It Works</a>
                 </div>
             </div>
             <aside class="city-live" aria-label="Latest public update">
@@ -63,7 +64,7 @@
     </section>
 
     <section class="shell city-impact">
-        <a class="city-impact-image" href="#how-it-works" data-city-dialog="city-walkthrough"><img src="{% static 'images/better-city-park.webp' %}" alt="" loading="lazy"><span class="city-play" aria-hidden="true">▶</span><strong>Watch CivicConnect in Action</strong></a>
+        <a class="city-impact-image" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><img src="{% static 'images/better-city-park.webp' %}" alt="" loading="lazy"><span class="city-play" aria-hidden="true">▶</span><strong>Watch CivicConnect in Action</strong></a>
         <div class="city-impact-copy"><h2>A Cleaner, Safer, Greener City</h2><p>Together, we can build a better tomorrow with transparent governance and active citizens.</p><a class="city-button" href="{% url 'public_reports' %}">Explore Civic Pulse <span aria-hidden="true">→</span></a></div>
         <dl class="city-impact-stats"><div><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#leaf"></use></svg><dt>Issues Reported</dt><dd>{{ stats.total }}</dd></div><div><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#circle-check"></use></svg><dt>Resolved This Month</dt><dd>{{ stats.resolved_this_month }}</dd></div><div><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#clock"></use></svg><dt>Average Resolution Time</dt><dd>{% if stats.avg_h is not None %}{{ stats.avg_h }}h{% else %}—{% endif %}</dd></div></dl>
     </section>
@@ -99,4 +100,19 @@
 </div>
 
 {% include '_public_report_preview.html' with lazy_photo_note=True %}
+{% if walkthrough_url %}
+<dialog class="public-preview city-info-dialog city-video-dialog" id="city-video" aria-labelledby="city-video-title">
+    <div class="preview-body">
+        <div class="city-video-heading">
+            <h2 id="city-video-title">CivicConnect in Action</h2>
+            <button class="btn-secondary btn-sm" type="button" data-city-close>Close</button>
+        </div>
+        <video controls playsinline preload="none" poster="{% static 'images/better-city-park.webp' %}">
+            <source src="{{ walkthrough_url }}" type="video/mp4">
+            <track kind="captions" src="{% static 'videos/civicconnect-walkthrough.en.vtt' %}" srclang="en" label="English">
+            <a href="{{ walkthrough_url }}">Open the CivicConnect video</a>
+        </video>
+    </div>
+</dialog>
+{% endif %}
 {% endblock %}
