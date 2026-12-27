@@ -1392,7 +1392,6 @@ def dashboard(request):
         for report in page:
             if not hasattr(report, "sla_risk"):
                 report.sla_risk = prediction.breach_risk(report, tables=risk_tables)
-    status_labels = dict(Report.STATUS)
     clustering_enabled = feature_enabled("CLUSTERING")
     groups = clustering.dashboard_groups(profile) if clustering_enabled else []
     page_ids = [report.pk for report in page]
@@ -1407,11 +1406,6 @@ def dashboard(request):
         ):
             latest_verdicts.setdefault(report_id, verdict)
     for report in page:
-        available = sorted(allowed_transitions(report, request.user, profile))
-        report.transition_choices = [
-            {"code": code, "label": status_labels.get(code, code.replace("_", " ").title())}
-            for code in available
-        ]
         report.latest_verdict = latest_verdicts.get(report.pk, "")
     return render(
         request,

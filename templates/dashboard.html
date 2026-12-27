@@ -4,6 +4,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 {% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/work-queue.css' %}">{% endblock %}
 
 {% block content %}
 <div class="shell page">
@@ -67,47 +68,60 @@
         {% endif %}
     </div>
 
-    <form class="filter-bar" id="queue-filters" method="get" aria-label="Filter reports">
-        <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search reports" aria-label="Search reports">
-        {% if profile.role == 'superadmin' %}
-            <select name="state" aria-label="State">
-                <option value="">All states</option>
-                {% for code, label in states %}<option value="{{ code }}" {% if request.GET.state == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    <form class="filter-bar queue-filters" id="queue-filters" method="get" aria-label="Filter reports">
+        <div class="queue-filter-fields">
+            <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search reports" aria-label="Search reports">
+            {% if profile.role == 'superadmin' %}
+                <select name="state" aria-label="State">
+                    <option value="">All states</option>
+                    {% for code, label in states %}<option value="{{ code }}" {% if request.GET.state == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            {% endif %}
+            <select name="category" aria-label="Category">
+                <option value="">All categories</option>
+                {% for code, label in categories %}<option value="{{ code }}" {% if request.GET.category == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
             </select>
-        {% endif %}
-        <select name="category" aria-label="Category">
-            <option value="">All categories</option>
-            {% for code, label in categories %}<option value="{{ code }}" {% if request.GET.category == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <select name="status" aria-label="Status">
-            <option value="">All statuses</option>
-            {% for code, label in statuses %}<option value="{{ code }}" {% if request.GET.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <select name="priority" aria-label="Priority">
-            <option value="">All priorities</option>
-            <option value="low" {% if request.GET.priority == 'low' %}selected{% endif %}>Low</option>
-            <option value="medium" {% if request.GET.priority == 'medium' %}selected{% endif %}>Medium</option>
-            <option value="high" {% if request.GET.priority == 'high' %}selected{% endif %}>High</option>
-            <option value="critical" {% if request.GET.priority == 'critical' %}selected{% endif %}>Critical</option>
-        </select>
-        <select name="verification" aria-label="Resolution verification">
-            <option value="">All verification</option>
-            <option value="unverified" {% if request.GET.verification == 'unverified' %}selected{% endif %}>Unverified resolutions</option>
-        </select>
-        {% if risk_enabled %}
-            <label class="checkbox-row"><input type="checkbox" name="risk" value="high" {% if risk_filter %}checked{% endif %}> High risk</label>
-        {% endif %}
-        {% if safety_enabled %}
-            <label class="checkbox-row"><input type="checkbox" name="safety" value="critical" {% if request.GET.safety == 'critical' %}checked{% endif %}> Safety critical</label>
-        {% endif %}
-        <div class="filter-actions">
-            <button class="btn-primary btn-sm" type="submit">Apply</button>
-            <a class="btn-ghost btn-sm" href="{% url 'dashboard' %}">Reset</a>
+            <select name="status" aria-label="Status">
+                <option value="">All statuses</option>
+                {% for code, label in statuses %}<option value="{{ code }}" {% if request.GET.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <select name="priority" aria-label="Priority">
+                <option value="">All priorities</option>
+                <option value="low" {% if request.GET.priority == 'low' %}selected{% endif %}>Low</option>
+                <option value="medium" {% if request.GET.priority == 'medium' %}selected{% endif %}>Medium</option>
+                <option value="high" {% if request.GET.priority == 'high' %}selected{% endif %}>High</option>
+                <option value="critical" {% if request.GET.priority == 'critical' %}selected{% endif %}>Critical</option>
+            </select>
+            <select name="verification" aria-label="Resolution verification">
+                <option value="">All verification</option>
+                <option value="unverified" {% if request.GET.verification == 'unverified' %}selected{% endif %}>Unverified resolutions</option>
+            </select>
+        </div>
+        <div class="queue-filter-footer">
+            <div class="queue-filter-toggles">
+                {% if risk_enabled %}
+                    <label class="checkbox-row"><input type="checkbox" name="risk" value="high" {% if risk_filter %}checked{% endif %}> High risk</label>
+                {% endif %}
+                {% if safety_enabled %}
+                    <label class="checkbox-row"><input type="checkbox" name="safety" value="critical" {% if request.GET.safety == 'critical' %}checked{% endif %}> Safety critical</label>
+                {% endif %}
+            </div>
+            <div class="filter-actions">
+                <button class="btn-primary btn-sm" type="submit">Apply filters</button>
+                <a class="btn-ghost btn-sm" href="{% url 'dashboard' %}">Clear filters</a>
+            </div>
         </div>
     </form>
 
     <form method="post" action="{% url 'bulk_update' %}" id="bulkForm">
         {% csrf_token %}
+        <div class="queue-table-toolbar">
+            <div>
+                <h2 id="queue-results-title">Matching reports</h2>
+                <p>{% if reports %}Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}{% else %}No matches{% endif %}</p>
+            </div>
+            {% if reports %}<label class="queue-select-all"><input type="checkbox" id="checkAll" aria-label="Select all reports on this page"><span>Select page</span></label>{% endif %}
+        </div>
         <div class="bulk-bar" id="bulkBar" hidden>
             <strong id="bulkCount">0 selected</strong>
             <select name="action" aria-label="Bulk action" required>
@@ -122,32 +136,35 @@
             <button class="btn-primary btn-sm" type="submit">Apply to selected</button>
         </div>
 
-        <div class="table-wrap">
-            <table class="data-table queue-table">
-                <caption class="sr-only">Reports in the work queue</caption>
+        <div class="table-wrap queue-table-wrap">
+            <table class="data-table queue-table" aria-labelledby="queue-results-title">
+                <colgroup>
+                    <col class="queue-col-select"><col class="queue-col-report"><col class="queue-col-priority">
+                    <col class="queue-col-status"><col class="queue-col-sla"><col class="queue-col-routing">
+                    <col class="queue-col-filed"><col class="queue-col-action">
+                </colgroup>
                 <thead>
                     <tr>
-                        <th><input type="checkbox" id="checkAll" aria-label="Select all reports on this page"></th>
-                        <th>Report</th>
-                        <th>Priority</th>
-                        <th>Status</th>
-                        {% if risk_enabled %}<th>SLA risk</th>{% endif %}
-                        <th>Assigned</th>
-                        <th>State</th>
-                        <th>Filed</th>
-                        <th>Next step</th>
+                        <th scope="col"><span class="sr-only">Select</span></th>
+                        <th scope="col">Report</th>
+                        <th scope="col">Priority</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">SLA</th>
+                        <th scope="col">Routing</th>
+                        <th scope="col">Filed</th>
+                        <th scope="col"><span class="sr-only">Report details</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for report in reports %}
                         <tr>
-                            <td data-label="Select for bulk action"><input type="checkbox" name="ids" value="{{ report.id }}" class="rowcheck" aria-label="Select report {{ report.id }}"></td>
+                            <td class="queue-cell-select"><input type="checkbox" name="ids" value="{{ report.id }}" class="rowcheck" aria-label="Select report {{ report.id }}"></td>
                             <td class="cell-issue">
                                 <div class="issue-cell">
-                                    {% if report.image_thumb %}<img class="row-thumb" src="{{ report.image_thumb.url }}" alt="" loading="lazy">{% elif report.image %}<img class="row-thumb" src="{{ report.image.url }}" alt="" loading="lazy">{% endif %}
+                                    {% if report.image_thumb %}<img class="row-thumb" src="{{ report.image_thumb.url }}" alt="" loading="lazy">{% elif report.image %}<img class="row-thumb" src="{{ report.image.url }}" alt="" loading="lazy">{% else %}<span class="row-thumb queue-thumb-placeholder"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg></span>{% endif %}
                                     <div class="issue-copy">
-                                        <a class="issue-link" href="{% url 'detail' report.id %}">#{{ report.id }} · {{ report.title|truncatechars:58 }}</a>
-                                        <span class="small muted">{{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:36 }}{% endif %}</span>
+                                        <a class="issue-link" href="{% url 'detail' report.id %}">{{ report.title }}</a>
+                                        <span class="queue-report-meta">#{{ report.id }} · {{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:52 }}{% endif %}</span>
                                         {% if safety_enabled and report.safety_critical or report.needs_review or report.duplicate_of or report.latest_verdict == "suspicious" %}
                                             <span class="issue-flags">
                                                 {% if safety_enabled and report.safety_critical %}<span class="safety-badge">Safety critical</span>{% endif %}
@@ -159,27 +176,29 @@
                                     </div>
                                 </div>
                             </td>
-                            <td data-label="Priority"><span><span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }}</span>{% if report.is_overdue %}<br><span class="small" style="color:var(--danger)">SLA overdue</span>{% endif %}</span></td>
+                            <td data-label="Priority"><span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }}</span></td>
                             <td data-label="Status"><span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span></td>
-                            {% if risk_enabled %}
-                                <td data-label="SLA risk">
-                                    {% if report.sla_risk %}
-                                        <span class="tag{% if report.sla_risk.label == 'High' or report.sla_risk.label == 'Breached' %} tag-warning{% endif %}">{{ report.sla_risk.label }} {{ report.sla_risk.percent|floatformat:"-1" }}%</span>
-                                    {% else %}
-                                        <span class="small muted">—</span>
-                                    {% endif %}
-                                </td>
-                            {% endif %}
-                            <td data-label="Assigned to">{{ report.assigned_to.username|default:"—" }}</td>
-                            <td data-label="State">{{ report.get_state_display|default:"—" }}</td>
-                            <td data-label="Filed">{{ report.created_at|date:"d M" }}</td>
-                            <td data-label="Next step">
-                                <a class="btn-ghost btn-sm" href="{% url 'detail' report.id %}">Open</a>
-                                {% if report.transition_choices %}<span class="small muted">{{ report.transition_choices.0.label }}</span>{% endif %}
+                            <td data-label="SLA">
+                                {% if report.is_overdue %}
+                                    <span class="queue-overdue"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clock"></use></svg>Overdue</span>
+                                {% elif risk_enabled and report.sla_risk %}
+                                    <span class="tag{% if report.sla_risk.label == 'High' %} tag-warning{% endif %}">{{ report.sla_risk.label }} risk · {{ report.sla_risk.percent|floatformat:"-1" }}%</span>
+                                {% elif report.sla_due and report.status != 'resolved' and report.status != 'confirmed' %}
+                                    <time class="queue-secondary" datetime="{{ report.sla_due|date:'c' }}">Due {{ report.sla_due|date:"j M" }}</time>
+                                {% else %}
+                                    <span class="queue-secondary">—</span>
+                                {% endif %}
+                            </td>
+                            <td data-label="Routing">
+                                <span class="queue-routing"><strong>{{ report.assigned_to.username|default:"Unassigned" }}</strong>{% if report.state %}<span class="queue-secondary">{{ report.get_state_display }}</span>{% endif %}</span>
+                            </td>
+                            <td data-label="Filed"><time class="queue-date" datetime="{{ report.created_at|date:'c' }}">{{ report.created_at|date:"j M" }}</time></td>
+                            <td class="queue-cell-action">
+                                <a class="queue-open" href="{% url 'detail' report.id %}" aria-label="Open report {{ report.id }}">Open <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#chevron-right"></use></svg></a>
                             </td>
                         </tr>
                     {% empty %}
-                        <tr><td colspan="{% if risk_enabled %}9{% else %}8{% endif %}"><div class="empty-state"><h3>No reports match these filters</h3><p>Clear the filters or widen the date/category scope.</p></div></td></tr>
+                        <tr><td colspan="8"><div class="empty-state"><h3>No reports match these filters</h3><p><a href="{% url 'dashboard' %}">Clear the filters</a> to return to the full queue.</p></div></td></tr>
                     {% endfor %}
                 </tbody>
             </table>
