@@ -13,6 +13,7 @@ from statistics import median
 
 from django.conf import settings
 from django.core.cache import cache
+from django.core.paginator import Paginator
 from django.db.models import Count, F
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
@@ -257,12 +258,18 @@ def _public_report_summary(report):
     }
 
 
+def _public_report_list(qs):
+    return qs.only("id", "title", "category", "status", "state", "created_at").order_by("-created_at", "-pk")
+
+
 def public_report_rows(qs, limit=12):
-    """Latest public reports, including those without map coordinates."""
-    reports = qs.only("id", "title", "category", "status", "state", "created_at").order_by("-created_at")[
-        :limit
-    ]
-    return [_public_report_summary(report) for report in reports]
+    return [_public_report_summary(report) for report in _public_report_list(qs)[:limit]]
+
+
+def public_report_page(qs, page_number):
+    page = Paginator(_public_report_list(qs), 12).get_page(page_number)
+    page.object_list = [_public_report_summary(report) for report in page.object_list]
+    return page
 
 
 def map_points(qs, limit=1500):
@@ -270,7 +277,7 @@ def map_points(qs, limit=1500):
     reports = (
         qs.filter(latitude__isnull=False, longitude__isnull=False)
         .only("id", "title", "category", "status", "state", "latitude", "longitude", "created_at")
-        .order_by("-created_at")[:limit]
+        .order_by("-created_at", "-pk")[:limit]
     )
     points = []
     for report in reports:
@@ -334,13 +341,11 @@ def grouped_issue_count(state="", category="", period="90d"):
     return qs.count()
 
 
-def public_dashboard_payload(state="", category="", status="", period="90d"):
-    """Return cached Civic Pulse summary, trend, breakdowns and coarse map points."""
-    cache_key = f"civic-pulse:v5:{state}:{category}:{status}:{period}"
+def public_dashboard_metrics(qs, *, state, category, status, period):
+    cache_key = f"civic-pulse:metrics:v1:{state}:{category}:{status}:{period}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
-    qs = apply_public_filters(public_reports(), state, category, status, period)
     summary = summary_metrics(qs)
     summary["grouped_issues"] = grouped_issue_count(state=state, category=category, period=period)
     payload = {
@@ -348,9 +353,17 @@ def public_dashboard_payload(state="", category="", status="", period="90d"):
         "trend": trend_series(qs, period),
         "categories": category_breakdown(qs),
         "statuses": status_breakdown(qs),
-        "points": map_points(qs),
-        "latest_reports": public_report_rows(qs),
-        "filters": {"state": state, "category": category, "status": status, "period": period},
     }
     cache.set(cache_key, payload, getattr(settings, "CACHE_TIMEOUT", 300))
     return payload
+
+
+def public_dashboard_payload(state="", category="", status="", period="90d"):
+    filters = {"state": state, "category": category, "status": status, "period": period}
+    qs = apply_public_filters(public_reports(), **filters)
+    return {
+        **public_dashboard_metrics(qs, **filters),
+        "points": map_points(qs),
+        "latest_reports": public_report_rows(qs),
+        "filters": filters,
+    }

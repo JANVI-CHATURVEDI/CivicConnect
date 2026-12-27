@@ -14,7 +14,7 @@ from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
 from django.db.models.functions import TruncDate
-from django.http import Http404, HttpResponse, HttpResponseForbidden, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -295,22 +295,28 @@ def home(request):
 
 
 def signup(request):
+    next_url = request.POST.get("next") if request.method == "POST" else request.GET.get("next")
+    if not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        next_url = ""
     if request.user.is_authenticated:
-        return redirect("home")
+        return HttpResponseRedirect(next_url or reverse("home"))
     form = SignupForm(request.POST or None)
+    context = {"form": form, "next": next_url}
     if request.method == "POST":
         if exceeded(
             f"signup:{client_ip(request)}",
             getattr(settings, "SIGNUP_RATE_LIMIT", "10/hour"),
         ):
             form.add_error(None, "Too many sign-up attempts. Try again later.")
-            return render(request, "signup.html", {"form": form}, status=429)
+            return render(request, "signup.html", context, status=429)
         if form.is_valid():
             user = form.save()
             auth_login(request, user)
             messages.success(request, "Your CivicConnect account is ready.")
-            return redirect("home")
-    return render(request, "signup.html", {"form": form})
+            return HttpResponseRedirect(next_url or reverse("home"))
+    return render(request, "signup.html", context)
 
 
 @login_required
@@ -1425,21 +1431,23 @@ def dashboard_map_data(request):
     return JsonResponse({"reports": _report_geo_payload(qs)})
 
 
+@require_GET
 def civic_pulse(request):
     filters = public.clean_public_filters(request.GET)
-    payload = public.public_dashboard_payload(**filters)
+    reports = public.apply_public_filters(public.public_reports(), **filters)
+    metrics = public.public_dashboard_metrics(reports, **filters)
     analyst_enabled = feature_enabled("ANALYST")
     latest_briefing = PublicBriefing.objects.order_by("-week_start").first() if analyst_enabled else None
     return render(
         request,
         "transparency.html",
         {
-            "summary": payload["summary"],
-            "trend": payload["trend"],
-            "categories_breakdown": payload["categories"],
-            "statuses_breakdown": payload["statuses"],
-            "points": payload["points"],
-            "latest_reports": payload["latest_reports"],
+            "summary": metrics["summary"],
+            "trend": metrics["trend"],
+            "categories_breakdown": metrics["categories"],
+            "statuses_breakdown": metrics["statuses"],
+            "points": public.map_points(reports),
+            "report_page": public.public_report_page(reports, request.GET.get("page")),
             "filters": filters,
             "states": STATES,
             "categories": Report.CATEGORIES,
@@ -1524,11 +1532,12 @@ def analyst_api(request):
 @require_GET
 def public_map_data(request):
     filters = public.clean_public_filters(request.GET)
-    payload = public.public_dashboard_payload(**filters)
+    reports = public.apply_public_filters(public.public_reports(), **filters)
+    metrics = public.public_dashboard_metrics(reports, **filters)
     return JsonResponse(
         {
-            "reports": payload["points"],
-            "summary": payload["summary"],
+            "reports": public.map_points(reports),
+            "summary": metrics["summary"],
             "filters": filters,
         }
     )

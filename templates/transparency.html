@@ -13,37 +13,41 @@
     <div class="pulse-head">
         <span class="eyebrow">Public data explorer</span>
         <h1>Civic Pulse</h1>
-        <p>A live, privacy-safe view of reports in the public record. Counts and map points update from the same database that residents and staff use. Aggregate measures describe this dataset only; they are not an audit of government performance.</p>
+        <p>Explore reported issues and see how they’re progressing. Filter by location, category, or status to see what’s happening in your area.</p>
         {% if equity_enabled %}<p><a class="btn-secondary btn-sm" href="{% url 'equity_transparency' %}">Fix-time equity audit</a></p>{% endif %}
     </div>
 
     <form class="pulse-filters" method="get" aria-label="Filter Civic Pulse">
-        <select name="state" aria-label="State">
+        <label class="pulse-filter"><span>State</span>
+        <select name="state">
             <option value="">All states</option>
             {% for code, label in states %}<option value="{{ code }}" {% if filters.state == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <select name="category" aria-label="Category">
+        </select></label>
+        <label class="pulse-filter"><span>Category</span>
+        <select name="category">
             <option value="">All categories</option>
             {% for code, label in categories %}<option value="{{ code }}" {% if filters.category == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <select name="status" aria-label="Status">
+        </select></label>
+        <label class="pulse-filter"><span>Status</span>
+        <select name="status">
             <option value="">All statuses</option>
             {% for code, label in statuses %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select>
-        <select name="period" aria-label="Time period">
+        </select></label>
+        <label class="pulse-filter"><span>Time period</span>
+        <select name="period">
             {% for key, meta in periods %}<option value="{{ key }}" {% if filters.period == key %}selected{% endif %}>{{ meta.0 }}</option>{% endfor %}
-        </select>
+        </select></label>
         <div class="filter-actions">
             <button class="btn-primary btn-sm" type="submit">Apply filters</button>
             <a class="btn-ghost btn-sm" href="{% url 'public_reports' %}">Reset</a>
         </div>
     </form>
 
-    <div class="stat-grid" style="margin-bottom:20px">
+    <div class="stat-grid metric-cards pulse-metrics">
         <div class="stat">
             <span class="stat-label">Public reports</span>
             <strong class="stat-value">{{ summary.total }}</strong>
-            <span class="stat-detail">{{ summary.sample }} in this filtered set</span>
+            <span class="stat-detail">Reports matching these filters</span>
         </div>
         <div class="stat">
             <span class="stat-label">Marked resolved</span>
@@ -142,51 +146,65 @@
                 </div>
             </div>
 
-            <section class="panel" style="margin-top:16px">
+            <section class="panel pulse-reports" id="public-reports" aria-labelledby="public-reports-title">
                 <div class="panel-head">
-                    <h2>Latest public reports</h2>
-                    <span class="small muted">Text is user-submitted and unverified</span>
+                    <h2 id="public-reports-title">Public reports</h2>
+                    {% if report_page.paginator.count %}
+                        <span class="small muted">{{ report_page.start_index }}–{{ report_page.end_index }} of {{ report_page.paginator.count }}</span>
+                    {% endif %}
                 </div>
                 <div class="panel-body">
                     <div class="pulse-list" id="pulseList">
-                        {% for report in latest_reports %}
+                        {% for report in report_page %}
                             <button class="pulse-report-row" type="button" data-preview-id="{{ report.id }}"
                                     data-preview-url="{% url 'public_report_preview' report.id %}">
-                                <span class="tag">{{ report.category_label|truncatechars:16 }}</span>
                                 <span>
-                                    <strong>{{ report.title|truncatechars:70 }}</strong>
-                                    <small>{{ report.state|default:"State not recorded" }} · {{ report.created }} · {{ report.status_label }}</small>
+                                    <strong>{{ report.title }}</strong>
+                                    <small>{{ report.category_label }} · {{ report.state|default:"State not recorded" }} · {{ report.created }}</small>
                                 </span>
-                                <span aria-hidden="true">Preview</span>
+                                <span class="pulse-report-status">{{ report.status_label }}</span>
                             </button>
                         {% empty %}
                             <div class="empty-state"><h3>No public reports in this view</h3><p>Try a wider period or clear the filters.</p></div>
                         {% endfor %}
                     </div>
+                    {% if report_page.paginator.num_pages > 1 %}
+                        <nav class="pulse-pagination" aria-label="Public report pages">
+                            {% if report_page.has_previous %}
+                                <a class="btn-secondary btn-sm" rel="prev" href="{% querystring page=report_page.previous_page_number %}#public-reports">Previous</a>
+                            {% endif %}
+                            <span class="small muted">Page {{ report_page.number }} of {{ report_page.paginator.num_pages }}</span>
+                            {% if report_page.has_next %}
+                                <a class="btn-secondary btn-sm" rel="next" href="{% querystring page=report_page.next_page_number %}#public-reports">Next</a>
+                            {% endif %}
+                        </nav>
+                    {% endif %}
                 </div>
             </section>
         </div>
 
         <aside class="pulse-side">
             <section class="panel">
-                <div class="panel-head"><h2>Monthly volume</h2></div>
+                <div class="panel-head"><h2>Reports over time</h2></div>
                 <div class="panel-body">
                     <div class="trend" aria-hidden="true">
                         {% for point in trend %}
                             <div class="trend-bar" style="height:{% if point.share %}{{ point.share }}%{% else %}2%{% endif %}" title="{{ point.label }}: {{ point.count }} reports"></div>
                         {% endfor %}
                     </div>
-                    <div class="trend-labels" aria-hidden="true">
-                        {% for point in trend %}<span>{{ point.label }}</span>{% endfor %}
+                    <div class="pulse-trend-range small muted" aria-hidden="true">
+                        <span>{{ trend.0.label }}</span><span>{{ trend.last.label }}</span>
                     </div>
-                    <table class="data-table data-table--compact" style="margin-top:12px">
-                        <caption class="small muted" style="text-align:left;padding:6px 0">Monthly counts</caption>
+                    <details class="pulse-trend-counts">
+                        <summary>View report counts</summary>
+                        <table class="data-table data-table--compact" aria-label="Report counts by period">
                         <tbody>
                             {% for point in trend %}
                                 <tr><td>{{ point.label }}</td><td style="text-align:right">{{ point.count }}</td></tr>
                             {% endfor %}
                         </tbody>
-                    </table>
+                        </table>
+                    </details>
                 </div>
             </section>
 

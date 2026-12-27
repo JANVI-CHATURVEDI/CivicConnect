@@ -23,7 +23,7 @@
             {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
             <div class="form-row" style="margin:0">
                 <label class="form-label" for="id_username">Username</label>
-                <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" required autofocus>
+                <input class="form-control" type="text" name="username" id="id_username" autocomplete="username" required>
             </div>
             <div class="form-row" style="margin:0">
                 <label class="form-label" for="id_password">Password</label>
@@ -34,7 +34,7 @@
         </form>
         <div class="auth-links">
             <a href="{% url 'password_reset' %}">Forgot password?</a>
-            <a href="{% url 'signup' %}">Create an account</a>
+            <a href="{% url 'signup' %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">Create an account</a>
         </div>
 
     </div>

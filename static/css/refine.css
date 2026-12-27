@@ -699,10 +699,142 @@ textarea:valid:not(:placeholder-shown) {
 }
 
 .pulse-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 12px;
   background: var(--surface);
   border-color: var(--line);
   border-radius: var(--radius-lg);
   box-shadow: none;
+}
+
+.pulse-filter {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.pulse-filters select {
+  width: 100%;
+  min-width: 0;
+}
+
+.pulse-filters .filter-actions > * {
+  min-height: 44px;
+}
+
+.stat-grid.metric-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  border: 0;
+}
+
+#pulse .pulse-metrics:has(.stat:nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+#pulse .pulse-metrics:has(.stat:nth-child(6)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.metric-cards .stat {
+  padding: clamp(12px, 1.5vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.pulse-reports {
+  margin-top: 16px;
+  scroll-margin-top: 12px;
+}
+
+.pulse-reports .pulse-list {
+  row-gap: 8px;
+}
+
+#pulse .pulse-report-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 60px;
+  overflow-wrap: anywhere;
+}
+
+.pulse-report-status {
+  align-self: start;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.pulse-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  margin-top: 16px;
+}
+
+.pulse-pagination a {
+  min-height: 44px;
+}
+
+.pulse-trend-range {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.pulse-trend-counts {
+  margin-top: 12px;
+}
+
+.pulse-trend-counts summary {
+  min-height: 44px;
+  padding: 10px 0;
+  color: var(--accent-strong);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 1040px) {
+  #pulse .pulse-metrics:has(.stat:nth-child(5)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .pulse-filters,
+  .stat-grid.metric-cards,
+  #pulse .pulse-metrics:has(.stat:nth-child(5)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pulse-filters .filter-actions {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  #pulse .pulse-report-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .pulse-report-status {
+    justify-self: start;
+  }
 }
 
 .trend {
@@ -1581,6 +1713,61 @@ main > section {
 
 .auth-card {
   box-shadow: var(--shadow);
+  animation: none;
+}
+
+.report-layout .quick-draft {
+  padding-block: 0;
+}
+
+.report-layout .quick-draft[open] {
+  padding-bottom: 20px;
+}
+
+.quick-draft-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.quick-draft-summary small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.quick-draft-summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.quick-draft[open] .quick-draft-summary::after {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 640px) {
+  .auth-page {
+    gap: 20px;
+    padding-block: 28px;
+  }
+
+  .auth-aside .auth-points {
+    display: none;
+  }
+
+  .auth-card {
+    padding: 20px;
+  }
 }
 
 
@@ -1740,10 +1927,6 @@ main > section {
 
   .nav-mobile-actions form {
     margin: 0;
-  }
-
-  body:has(.main-nav.is-open) {
-    overflow: hidden;
   }
 
   /* Menu button turns into a close mark while the panel is open. */
@@ -2122,9 +2305,14 @@ main > section {
     gap: 8px;
   }
 
-  .filter-bar input,
+  .filter-bar input:not([type="checkbox"]),
   .filter-bar select {
     width: 100%;
+  }
+
+  .filter-bar .checkbox-row {
+    min-height: 44px;
+    padding-inline: 4px;
   }
 
   .filter-actions {
@@ -2421,7 +2609,7 @@ main > section {
     right: 12px;
     bottom: auto;
     left: auto;
-    width: min(340px, calc(100vw - 24px));
+    width: min(360px, calc(100vw - 24px));
     max-height: 72vh;
     max-height: min(72vh, calc(100dvh - var(--header-h) - 24px));
     align-content: start;

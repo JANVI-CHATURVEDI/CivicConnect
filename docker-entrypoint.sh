@@ -1,8 +1,10 @@
 #!/bin/sh
 set -eu
 
-# Wait for the database before migrating. Compose healthchecks cover the common
-# case, but this also handles managed databases that are briefly unavailable.
+if [ "${RUN_MIGRATIONS:-1}" = "0" ]; then
+    exec "$@"
+fi
+
 python - <<'PY'
 import os
 import sys
@@ -32,10 +34,8 @@ PY
 
 python manage.py migrate --noinput
 
-# Seeding is opt-in so a redeploy never duplicates demo data. Use
-# SEED_DEMO_DATA=1 for a first-run demo environment.
 if [ "${SEED_DEMO_DATA:-0}" = "1" ]; then
-    python manage.py seed_demo_data --count "${SEED_DEMO_COUNT:-50}"
+    python manage.py seed_demo_data --count "${SEED_DEMO_COUNT:-50}" --offline
 fi
 
 exec "$@"

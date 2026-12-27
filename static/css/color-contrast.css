@@ -33,6 +33,7 @@
   min-width: 44px;
   min-height: 44px;
   border-color: #9aacc1;
+  color: var(--ink);
 }
 
 .site-header .menu-toggle:hover,

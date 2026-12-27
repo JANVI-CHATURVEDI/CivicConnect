@@ -38,7 +38,7 @@
             </div>
             <p class="hero-note">
                 <svg class="icon icon-sm" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg>
-                <span>No login required to report. Your voice matters!</span>
+                <span>Your name and contact details stay private.</span>
             </p>
         </div>
 
@@ -82,10 +82,8 @@
                                 <span class="live-meta">
                                     <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg>
                                     <span>{{ issue.get_state_display|default:"Location pending" }}</span>
+                                    <time class="live-date" datetime="{{ issue.created_at|date:'c' }}">· {{ issue.created_at|date:"M d" }}</time>
                                 </span>
-                            </span>
-                            <span class="live-date" title="{{ issue.created_at|timesince }} ago">
-                                {{ issue.created_at|date:"M d" }}
                             </span>
                             <span class="live-status live-status--{{ issue.status }}">
                                 {% if issue.status == 'reported' %}Pending{% else %}{{ issue.get_status_display }}{% endif %}

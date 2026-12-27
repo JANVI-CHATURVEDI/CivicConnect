@@ -36,50 +36,6 @@
     return input ? input.value : "";
   }
 
-  function animateValue(element, start, end, duration, options) {
-    options = options || {};
-    var decimals = options.decimals || 0;
-    var suffix = options.suffix || "";
-    var startTime = null;
-    var range = end - start;
-    var finished = false;
-
-    function format(value) {
-      return value.toLocaleString(undefined, {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals
-      }) + suffix;
-    }
-
-    function finish() {
-      if (finished) return;
-      finished = true;
-      element.textContent = format(end);
-    }
-
-    /* Safety net: requestAnimationFrame does not run in background
-       tabs, so guarantee the real value is written even if frames stall. */
-    var safety = setTimeout(finish, duration + 500);
-
-    function step(currentTime) {
-      if (finished) return;
-      if (!startTime) startTime = currentTime;
-      var progress = Math.min((currentTime - startTime) / duration, 1);
-      /* Ease-out quint: fast start, gentle settle. */
-      var eased = 1 - Math.pow(1 - progress, 5);
-      var current = start + range * eased;
-      element.textContent = format(current);
-      if (progress < 1) {
-        requestAnimationFrame(step);
-      } else {
-        finish();
-        clearTimeout(safety);
-      }
-    }
-
-    requestAnimationFrame(step);
-  }
-
   var menuToggle = $("#menuToggle");
   var mainNav = $("#mainNav");
   var siteHeader = $(".site-header");
@@ -106,11 +62,11 @@
       });
     });
 
-    menuToggle.addEventListener("click", function (event) {
+    menuToggle.addEventListener("click", function () {
       var open = !mainNav.classList.contains("is-open");
       setMenu(open);
 
-      if (open && event.detail === 0) {
+      if (open) {
         var firstLink = $("a", mainNav);
         if (firstLink) firstLink.focus({ preventScroll: true });
       }
@@ -120,27 +76,18 @@
       if (event.key === "Escape" && mainNav.classList.contains("is-open")) {
         setMenu(false);
         menuToggle.focus();
-        return;
-      }
-
-      if (event.key === "Tab" && mainNav.classList.contains("is-open") && window.matchMedia("(max-width: 1100px)").matches) {
-        var headerFocusables = $all("a[href], button:not(:disabled), summary", siteHeader).filter(function (element) {
-          return element.getClientRects().length > 0;
-        });
-        var firstFocusable = headerFocusables[0];
-        var lastFocusable = headerFocusables[headerFocusables.length - 1];
-
-        if (event.shiftKey && document.activeElement === firstFocusable) {
-          event.preventDefault();
-          lastFocusable.focus();
-        } else if (!event.shiftKey && document.activeElement === lastFocusable) {
-          event.preventDefault();
-          firstFocusable.focus();
-        }
       }
     });
 
-    var desktopNavigation = window.matchMedia("(min-width: 1101px)");
+    document.addEventListener("focusin", function (event) {
+      if (mainNav.classList.contains("is-open") &&
+          !mainNav.contains(event.target) &&
+          !menuToggle.contains(event.target)) {
+        setMenu(false);
+      }
+    });
+
+    var desktopNavigation = window.matchMedia("(width > 1100px)");
     desktopNavigation.addEventListener("change", function (event) {
       if (event.matches && mainNav.classList.contains("is-open")) setMenu(false);
     });
@@ -192,28 +139,6 @@
     setTimeout(function () {
       if (message.parentNode) message.parentNode.removeChild(message);
     }, 320);
-  }
-
-  if ('IntersectionObserver' in window) {
-    var numberObserver = new IntersectionObserver(function(entries) {
-      entries.forEach(function(entry) {
-        if (entry.isIntersecting && !entry.target.dataset.animated) {
-          entry.target.dataset.animated = "true";
-          var text = entry.target.textContent.replace(/,/g, "").trim();
-          /* Only count plain integers — never "91.5h", "—" or labels. */
-          if (/^\d+$/.test(text)) {
-            var value = parseInt(text, 10);
-            if (value > 0) {
-              animateValue(entry.target, 0, value, 1200);
-            }
-          }
-        }
-      });
-    }, { threshold: 0.5 });
-    
-    $all(".stat-value").forEach(function(el) {
-      numberObserver.observe(el);
-    });
   }
 
   $all(".timeline li").forEach(function(item, index) {
@@ -1503,65 +1428,6 @@
   (function () {
     var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var canObserve = "IntersectionObserver" in window;
-
-    /* Numbers that rise to their final value (integers, decimals, suffixes). */
-    function startCounters() {
-      if (reduceMotion) return;
-      var counters = $all(".hero-stat strong, .impact-metric strong");
-      var pending = [];
-
-      counters.forEach(function (element) {
-        if (element.dataset.counted) return;
-        var raw = element.textContent.trim();
-        var match = /^([\d.,]+)(.*)$/.exec(raw);
-        if (!match) return;
-        var digits = match[1].replace(/,/g, "");
-        var value = parseFloat(digits);
-        if (!isFinite(value)) return;
-        var decimals = digits.indexOf(".") === -1 ? 0 : (digits.split(".")[1] || "").length;
-        var target = { el: element, value: value, suffix: match[2] || "", decimals: decimals };
-        element.dataset.counted = "pending";
-        pending.push(target);
-      });
-
-      if (!pending.length) return;
-
-      function run(target) {
-        if (target.el.dataset.counted === "done") return;
-        target.el.dataset.counted = "done";
-        if (target.value <= 0) {
-          target.el.textContent = (0).toLocaleString(undefined, {
-            minimumFractionDigits: target.decimals,
-            maximumFractionDigits: target.decimals
-          }) + target.suffix;
-          return;
-        }
-        animateValue(target.el, 0, target.value, 1300, {
-          decimals: target.decimals,
-          suffix: target.suffix
-        });
-      }
-
-      if (!canObserve) {
-        pending.forEach(run);
-        return;
-      }
-
-      var counterObserver = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          var target = pending.find(function (item) { return item.el === entry.target; });
-          if (target) run(target);
-          counterObserver.unobserve(entry.target);
-        });
-      }, { threshold: 0.4 });
-
-      pending.forEach(function (target) {
-        counterObserver.observe(target.el);
-      });
-    }
-
-    startCounters();
 
     if (reduceMotion) {
       $all(".reveal, .rl").forEach(function (element) {

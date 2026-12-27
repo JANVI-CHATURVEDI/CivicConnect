@@ -17,6 +17,7 @@
         {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
         <form method="post" class="stack">
             {% csrf_token %}
+            {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
             <div class="form-row" style="margin:0">
                 <label class="form-label" for="{{ form.username.id_for_label }}">Username</label>
                 <input class="form-control" type="text" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}" value="{{ form.username.value|default:'' }}" autocomplete="username" required>
@@ -31,7 +32,7 @@
             <div class="form-row" style="margin:0">
                 <label class="form-label" for="{{ form.password1.id_for_label }}">Password</label>
                 <input class="form-control" type="password" name="{{ form.password1.html_name }}" id="{{ form.password1.id_for_label }}" autocomplete="new-password" required>
-                <p class="field-help">At least 6 characters. Use a password you do not reuse elsewhere.</p>
+                <p class="field-help">Use at least 8 characters and a password you don’t reuse elsewhere.</p>
                 {% if form.password1.errors %}<div class="errorlist">{{ form.password1.errors }}</div>{% endif %}
             </div>
             <div class="form-row" style="margin:0">
@@ -41,7 +42,7 @@
             </div>
             <button class="btn-primary" type="submit">Create account</button>
         </form>
-        <div class="auth-links"><span class="small muted">Already registered?</span><a href="{% url 'login' %}">Sign in</a></div>
+        <div class="auth-links"><span class="small muted">Already registered?</span><a href="{% url 'login' %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">Sign in</a></div>
     </div>
 </div>
 {% endblock %}

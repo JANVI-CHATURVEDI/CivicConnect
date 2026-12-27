@@ -32,7 +32,7 @@
         </div>
     {% endif %}
 
-    <div class="stat-grid">
+    <div class="stat-grid metric-cards">
         <div class="stat"><span class="stat-label">In scope</span><strong class="stat-value">{{ stats.total }}</strong><span class="stat-detail">Reports visible to you</span></div>
         <div class="stat"><span class="stat-label">Awaiting action</span><strong class="stat-value">{{ stats.reported }}</strong><span class="stat-detail">Status: reported</span></div>
         <div class="stat"><span class="stat-label">In progress</span><strong class="stat-value">{{ stats.progress }}</strong><span class="stat-detail">Status: in progress</span></div>
@@ -158,7 +158,7 @@
     {% endif %}
 
     <form class="filter-bar" method="get" aria-label="Filter reports">
-        <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search title, description or address" aria-label="Search reports">
+        <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search reports" aria-label="Search reports">
         {% if profile.role == 'superadmin' %}
             <select name="state" aria-label="State">
                 <option value="">All states</option>

@@ -26,12 +26,11 @@
             {% endif %}
 
             {% if quick_report_enabled and not editing %}
-                <section class="form-section quick-draft" id="quickDraft" data-quick-draft-url="{% url 'quick_draft_api' %}">
-                    <div class="form-section-head">
-                        <h2>Quick draft</h2>
-                        <span>Optional · AI suggests, you decide</span>
-                    </div>
-                    <p class="field-help">Start with photos or a short voice note to draft the form below. Nothing is submitted until you press Submit report. Your photos are not attached here; add them in section 2 if you want to submit them. Every photo is checked before a draft is shown.</p>
+                <details class="form-section quick-draft" id="quickDraft" data-quick-draft-url="{% url 'quick_draft_api' %}">
+                    <summary class="quick-draft-summary">
+                        <span><strong>Quick draft</strong><small>Optional AI help from a photo, voice note, or text.</small></span>
+                    </summary>
+                    <p class="field-help">Review the draft before submitting. To include a photo with your report, add it in section 2.</p>
                     <div class="quick-draft-grid">
                         <div class="form-row">
                             <label class="form-label" for="quickDraftPhoto">Start with photos</label>
@@ -72,7 +71,7 @@
                         <ul class="quick-draft-hazards" id="quickDraftHazards" hidden></ul>
                         <div id="quickDraftDuplicates"></div>
                     </div>
-                </section>
+                </details>
             {% endif %}
 
             <section class="form-section">

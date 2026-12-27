@@ -4,8 +4,9 @@
 
 Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaflet, and optional Gemini analysis.
 
-> **Demo credentials** (after `seed_demo_data`), password `DemoPass123!`:
-> `demo_superadmin`, `demo_admin_up`, `demo_off_up`, `demo_citizen1`
+Use the [local setup](#local-setup) to run the portfolio demo. Seeded accounts share the
+local demo password `DemoPass123!`. Use `demo_citizen1` to follow a report,
+`demo_admin_up` to review the Uttar Pradesh queue, or `demo_off_up` to work assigned reports.
 
 ![CivicConnect home page](docs/screenshots/home.jpeg)
 
@@ -17,7 +18,7 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 | Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo with optional automated verification, confirm/reopen with rating, expected fix-time range from past similar reports |
 | Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, SLA risk column/high-risk filter, early-warning command, service analytics, national seasonal hotspot snapshots |
 | Safety lane | Rule- and AI-hazard detection promotes a report to critical with a short SLA, alerts the right officers in-app/email plus optional Telegram/SMS, records acknowledgement, escalates unacknowledged reports and supports an audited false-alarm downgrade |
-| Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, accessible list of reports, public preview dialog |
+| Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, paginated public reports, public preview dialog |
 | Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; public photos are blurred versions only when ready; optional fix-time equity audit by state and coarse grid cell |
 | Operations | Docker entrypoint with DB wait, `/healthz` + `/readyz`, CI lint/test/migration gates (SQLite + PostgreSQL jobs), structured logging, CSP and security headers, configurable rate limits |
 
@@ -35,7 +36,7 @@ Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaf
 |---|
 | ![My reports](docs/screenshots/my-reports.jpeg) |
 
-Screenshots come from the seeded demo data set at a desktop viewport (roughly 1000–1112 px wide). Layouts collapse to a single column below 1020 px, where the navigation also becomes a keyboard-operable menu.
+Screenshots show seeded demo data at desktop widths. The shared navigation uses a keyboard-operable menu at 1100 px and below.
 
 ## Demo walkthrough
 
@@ -104,7 +105,7 @@ stateDiagram-v2
 
 **Infrastructure:** Docker runs as a non-root user with a persistent media volume and a healthcheck. Compose refuses to start without a real `DJANGO_SECRET_KEY`; a short or placeholder secret fails fast when `DEBUG=False`. Responses carry `Content-Security-Policy` with no inline-script allowance, `Permissions-Policy`, `Referrer-Policy: same-origin` and `Cross-Origin-Opener-Policy: same-origin`.
 
-Architecture notes: `reports/services.py` holds shared triage/persistence used by both web and API; `reports/notifications.py` owns email + notification fan-out; `reports/ratelimit.py`, `reports/middleware.py` and `reports/tasks.py` are small shared helpers. `/media/` is served by a permission-controlled view by default: only ready blurred public photos of public reports are anonymous, while originals, thumbnails, resolution photos and withheld/flagged uploads require an authorised viewer. Set `SERVE_MEDIA=False` when Nginx/S3 serves media in front. Deleting a report removes its stored uploads.
+Architecture notes: `reports/services.py` holds shared triage and persistence used by both web and API. `reports/notifications.py` handles email and notification delivery. The `/media/` view checks permissions on every request. Anonymous visitors can only read ready blurred photos of public reports. Originals, thumbnails, resolution photos and withheld or flagged uploads require authorization. Deleting a report removes its stored uploads.
 
 The transition table lives in `reports/lifecycle.py`; the role rules are layered on top by `allowed_transitions`. Shared triage/persistence lives in `reports/services.py`, so the web views and API apply the same validation and audit events.
 
@@ -165,7 +166,7 @@ Civic Pulse (`/transparency/`) is built from real report rows, not curated demo 
 
 **Filters:** period (30 d, 90 d, 12 months, all time), state, category, status. The page and JSON endpoints share one filter validator (`public.clean_public_filters`). The server renders an accessible text list of the same points so the map is not the only way to consume the data.
 
-**Caching:** the dashboard payload is cached under a key derived from the filters for `CACHE_TIMEOUT` seconds (default 300). LocMem is the default; point `CACHE_BACKEND`/`CACHE_LOCATION` at Redis or Memcached for multi-process deployments.
+**Browsing and caching:** the list shows 12 reports per page and keeps the selected filters as you move between pages. The map shows up to 1,500 points. Aggregate metrics are cached per filter set for `CACHE_TIMEOUT` seconds (default 300). The list, map points and preview read the current public queryset, so a flagged report disappears on the next request. Use Redis or Memcached for a shared cache across workers.
 
 **Density and clustering:** Leaflet marker clustering groups nearby points as you zoom out, and circle markers scale with local report density. The public preview dialog (`/transparency/report/<id>/`) returns a 404 for flagged or spam reports and only ever emits the ready blurred public image URL, never the original or old thumbnail. Ready public photos are readable anonymously; originals, thumbnails and withheld images require an authenticated user who can view the report.
 
@@ -395,12 +396,13 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 | `EMAIL_USE_TLS` / `EMAIL_TIMEOUT` | `True` / `10` | SMTP TLS and socket timeout |
 | `DEFAULT_FROM_EMAIL` | `CivicConnect <noreply@civicconnect.local>` | Sender address |
 | `BACKGROUND_TASKS` | `False` | `True` queues email and AI work through Redis/RQ after commit; runs inline without `REDIS_URL` |
-| `SERVE_MEDIA` | `True` | Serve `/media/` through the permission-controlled view; disable behind Nginx/S3 |
+| `SERVE_MEDIA` | `True` | Serve `/media/` through the permission-checked view |
 | `CSP_POLICY` | built-in policy | Override the Content-Security-Policy header |
 | `SECURE_SSL_REDIRECT` / `SESSION_COOKIE_SECURE` / `CSRF_COOKIE_SECURE` / `SECURE_HSTS_SECONDS` | follow `DEBUG` (`False` / `0` in debug) | HTTPS redirect, secure cookies and HSTS |
 | `SECURE_PROXY_SSL_HEADER` / `USE_X_FORWARDED_HOST` / `TRUST_PROXY_HEADERS` | `False` | Trust proxy headers only when your proxy sets them |
 | `SEED_DEMO_DATA` | `0` | Docker entrypoint only (compose passes it): `1` seeds demo data on container start |
 | `SEED_DEMO_COUNT` | `50` | Docker entrypoint only: reports created when `SEED_DEMO_DATA=1` |
+| `RUN_MIGRATIONS` | `1` | Docker entrypoint only. Set `0` for processes started after a separate migration step. |
 
 `.env.example` lists all settings read by `civicconnect/settings.py` plus the Docker-entrypoint/compose-only `SEED_DEMO_DATA` and `SEED_DEMO_COUNT`. Commented entries are optional: `POSTGRES_*`, `DATABASE_URL`, `DATABASE_SSL_REQUIRED`, `REDIS_URL` and `CSP_POLICY`.
 
@@ -412,9 +414,9 @@ Security defaults: HSTS, secure cookies and SSL redirect activate when `DEBUG=Fa
 docker compose up --build
 ```
 
-`docker-compose.yml` is a **local demo stack** (HTTP on port 8000, no TLS proxy). It runs Postgres 16 and the app as a non-root user with persistent `pgdata`, `redisdata` and `media` volumes. It waits for a healthy database, applies migrations, optionally seeds data, then starts Gunicorn behind the app health check. The image collects static files at build time and serves them through WhiteNoise. Compose requires a real `DJANGO_SECRET_KEY`; change the placeholder in `.env` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(50))"`) before starting. The demo defaults disable HTTPS redirect and secure cookies; set the production values below behind a TLS proxy.
+`docker-compose.yml` is a **local demo stack** at `http://127.0.0.1:8000`. Configure a long random `DJANGO_SECRET_KEY` and a real `GEOCODER_CONTACT_EMAIL` in `.env` before starting. Set `SEED_DEMO_DATA=1` to populate the demo. The web container applies migrations and optionally seeds the database. The RQ worker starts after `/readyz` confirms the app can query PostgreSQL. PostgreSQL, Redis and media files use named volumes. WhiteNoise serves static assets collected during the image build.
 
-Production example (export these or put them in `.env`; compose interpolates the listed variables, and a separately managed deployment can pass them straight to Gunicorn):
+Use the following settings as a starting point for a separately managed production deployment. Run migrations once as a release step and set `RUN_MIGRATIONS=0` on web and worker replicas that use the Docker entrypoint.
 
 ```dotenv
 DJANGO_DEBUG=False
@@ -429,7 +431,9 @@ SECURE_HSTS_SECONDS=31536000
 SECURE_PROXY_SSL_HEADER=True
 USE_X_FORWARDED_HOST=True
 TRUST_PROXY_HEADERS=True
-SERVE_MEDIA=False
+SERVE_MEDIA=True
+GEOCODER_CONTACT_EMAIL=<real monitored contact email>
+SEED_DEMO_DATA=0
 DATABASE_URL=postgresql://civic:<password>@db.example.internal:5432/civicconnect?sslmode=require
 REDIS_URL=redis://redis.example.internal:6379/1
 EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
@@ -440,21 +444,22 @@ EMAIL_HOST_PASSWORD=<smtp password>
 
 - **TLS proxy:** terminate HTTPS at Nginx/Caddy/Traefik and forward to the web container. Enable `SECURE_SSL_REDIRECT`, `SESSION_COOKIE_SECURE`, `CSRF_COOKIE_SECURE` and HSTS, and add the public scheme+host to `CSRF_TRUSTED_ORIGINS`. Turn on `SECURE_PROXY_SSL_HEADER`, `USE_X_FORWARDED_HOST` and `TRUST_PROXY_HEADERS` only when the proxy overwrites `X-Forwarded-Proto`, `X-Forwarded-Host` and `X-Forwarded-For`.
 - **Secrets:** generate a fresh `DJANGO_SECRET_KEY`; never reuse the local `.env` values. A missing/short/placeholder secret or wildcard `DJANGO_ALLOWED_HOSTS` refuses to boot when `DEBUG=False`.
-- **Media:** serve `/media/` from Nginx/S3 with `SERVE_MEDIA=False`, and keep the media store backed up.
+- **Media:** keep `SERVE_MEDIA=True` and route `/media/` through Django. Keep the upload volume private and backed up.
 - **Backups:** back up the Postgres `pgdata` volume with e.g. `docker compose exec -T db pg_dump -U civic civicconnect > civicconnect-$(date +%F).sql` (schedule it and store copies off-host), and back up the `media` volume (snapshot or `docker run --rm -v civicconnect_media:/data -v "$PWD":/backup alpine tar czf /backup/media.tgz -C /data .`). `redisdata` only holds cache and RQ queues and is not a system of record.
 
 Before exposing it publicly:
 
 1. Set a strong `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, real `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` and `SITE_URL`.
 2. Terminate TLS at your proxy and enable `SECURE_SSL_REDIRECT` / secure cookies.
-3. Serve `/media/` from Nginx/S3 and set `SERVE_MEDIA=False`; keep the media volume or object store backed up.
+3. Keep uploads behind the permission-checked media view. Restore a database and media backup together in a staging environment before launch.
 4. Use a managed Postgres `DATABASE_URL` and a shared cache backend (`CACHE_BACKEND`/`CACHE_LOCATION`) if you run more than one process.
 5. Configure real SMTP (`EMAIL_BACKEND`, `EMAIL_HOST`, ...) and optionally `BACKGROUND_TASKS=True` so slow SMTP does not block requests.
 6. Schedule `python manage.py escalate_stale_reports` hourly (cron, systemd timer, or Windows Task Scheduler).
 7. Schedule `python manage.py notify_sla_risk` daily (for example `15 7 * * *`) and `python manage.py compute_hotspots` weekly or monthly; both respect `AI_FEATURE_PREDICTION` and have no built-in scheduler.
 8. Schedule `python manage.py escalate_safety` every 5 minutes (for example `*/5 * * * *`); it respects `AI_FEATURE_SAFETY_LANE` and has no built-in scheduler.
 9. Schedule `python manage.py compute_equity` nightly (for example `30 2 * * *`); it respects `AI_FEATURE_EQUITY`, keeps the latest 12 daily snapshot batches and has no built-in scheduler.
-10. Keep `SEED_DEMO_DATA=0` in production.
+10. Keep `SEED_DEMO_DATA=0` in production. Use a fresh database or remove seeded demo accounts before making an existing demo database publicly reachable.
+11. Before upgrading an existing database through migration `0022`, record verified coordinates for any legacy reports missing a latitude or longitude. The migration reports affected IDs and stops rather than guessing their locations.
 
 ## Engineering invariants
 
@@ -491,7 +496,7 @@ The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| 
 
 ## Design decisions and trade-offs
 
-- **One CSS system.** The old multi-file CSS/JS stack and service worker were removed in favour of `static/tokens.css`, `static/css/app.css` and `static/app.js`. Simpler to reason about, no build step, no layout dependency on a CDN, but less convenient than a component framework.
+- **Shared templates and tokens.** Pages extend `templates/base.html` for navigation, typography and common controls. CSS and vanilla JavaScript are served directly by Django in development and collected at build time for Docker.
 - **Server-rendered first.** Pages and forms work without JavaScript; the map, live suggestions, clustering and dialogs progressively enhance them.
 - **Rules before models.** The deterministic engine handles text triage and text-only quick drafts, so those paths are testable, explainable and offline-capable. Gemini adds language and image understanding only when configured; image checks require Gemini and fail closed (no invented title or category).
 - **Public by construction.** Public data is produced by a dedicated module and tested for field leakage, rather than filtering a full serializer at the last moment.

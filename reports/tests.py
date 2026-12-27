@@ -545,6 +545,29 @@ class AuthFlowTests(TestCase):
         resp = self.client.post("/login/?next=/reports/", {"username": "ctz2", "password": "Pass12345"})
         self.assertRedirects(resp, "/reports/")
 
+    def test_new_resident_returns_to_selected_report_category_after_signup(self):
+        destination = "/report/new/?category=road"
+        login = self.client.get(destination, follow=True)
+        self.assertContains(login, "/signup/?next=%2Freport%2Fnew%2F%3Fcategory%3Droad")
+        signup = self.client.get("/signup/", {"next": destination})
+        self.assertContains(signup, f'name="next" value="{destination}"')
+
+        response = self.client.post(
+            "/signup/",
+            {
+                "username": "new_resident",
+                "email": "resident@example.com",
+                "password1": "Resident-demo-pass-9842",
+                "password2": "Resident-demo-pass-9842",
+                "next": destination,
+            },
+        )
+        self.assertRedirects(response, destination)
+
+    def test_signup_discards_external_destination(self):
+        response = self.client.get("/signup/", {"next": "//external.example/path"})
+        self.assertNotContains(response, 'name="next"')
+
     def test_remember_me_controls_expiry(self):
         User.objects.create_user("ctz3", "c3@e.com", "Pass12345")
         self.client.post("/login/", {"username": "ctz3", "password": "Pass12345"})
@@ -883,6 +906,36 @@ class PublicDataPrivacyTests(TestCase):
 
     def test_flagged_report_preview_404(self):
         self.assertEqual(self.client.get(f"/transparency/report/{self.flagged.id}/").status_code, 404)
+
+    def test_civic_pulse_paginates_matching_public_reports(self):
+        Report.objects.bulk_create(
+            [
+                Report(
+                    citizen=self.user,
+                    title=f"Road report {number}",
+                    category="road",
+                    state="UP",
+                    latitude=26.45,
+                    longitude=80.30,
+                )
+                for number in range(12)
+            ]
+        )
+        first = self.client.get("/transparency/", {"state": "UP", "category": "road", "period": "all"})
+        self.assertEqual(len(first.context["report_page"]), 12)
+        self.assertContains(first, "state=UP&amp;category=road&amp;period=all&amp;page=2#public-reports")
+        second = self.client.get(
+            "/transparency/", {"state": "UP", "category": "road", "period": "all", "page": 2}
+        )
+        self.assertEqual([row["id"] for row in second.context["report_page"]], [self.public.id])
+
+    def test_civic_pulse_removes_flagged_report_even_with_cached_totals(self):
+        self.assertContains(self.client.get("/transparency/"), self.public.title)
+        Report.objects.filter(pk=self.public.pk).update(needs_review=True)
+
+        self.assertNotContains(self.client.get("/transparency/"), self.public.title)
+        self.assertEqual(self.client.get("/api/public-map-data/").json()["reports"], [])
+        self.assertEqual(self.client.get(f"/transparency/report/{self.public.pk}/").status_code, 404)
 
     def test_public_payload_is_cached(self):
         from unittest.mock import patch
