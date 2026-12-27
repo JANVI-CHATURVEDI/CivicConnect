@@ -3,11 +3,13 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.core import mail
+from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from .ai import duplicates, gemini_client, rule_engine, service
 from .models import Comment, Notification, Profile, Report, StatusEvent, Vote
+from .permissions import staff_scope
 from .roles import get_profile
 
 
@@ -173,14 +175,17 @@ class ReportWorkflowTests(TestCase):
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("c1@example.com", mail.outbox[0].to)
 
-    def test_escalated_report_surfaced_on_dashboard(self):
+    def test_dashboard_links_to_reports_that_need_escalation(self):
         self._submit_report(title="Old dangerous manhole", category="manhole", priority="high")
-        stale = Report.objects.get(title="Old dangerous manhole")
-        Report.objects.filter(pk=stale.pk).update(created_at=timezone.now() - timedelta(hours=72))
+        report = Report.objects.get(title="Old dangerous manhole")
+        Report.objects.filter(pk=report.pk).update(created_at=timezone.now() - timedelta(hours=72))
 
-        self.client.logout()
-        self.client.login(username="up_admin", password="AdminPass123")
-        self.assertContains(self.client.get("/dashboard/"), "Escalated")
+        self.client.force_login(self.up_admin)
+        dashboard = self.client.get("/dashboard/")
+        self.assertContains(dashboard, "Needs escalation")
+        self.assertContains(dashboard, "attention=escalated")
+        self.assertEqual(dashboard.context["attention_counts"]["escalated"], 1)
+        self.assertContains(self.client.get("/dashboard/", {"attention": "escalated"}), report.title)
 
     def test_citizen_can_edit_own_unactioned_report(self):
         self._submit_report()
@@ -340,20 +345,41 @@ class PermissionMatrixTests(TestCase):
         self.client.login(username="off", password="Pass12345")
         self.assertEqual(self.client.get(f"/reports/{self.rep.id}/").status_code, 302)
 
+    def test_staff_scope_denies_citizens_and_unknown_roles(self):
+        for role in ("citizen", "unknown"):
+            with self.subTest(role=role):
+                profile = Profile(user=self.other, role=role, state="UP")
+                self.assertFalse(staff_scope(profile).exists())
+
+    def test_staff_scope_without_state_exposes_only_officer_assignments(self):
+        Report.objects.filter(pk=self.rep.pk).update(state="")
+        assignment = Report.objects.create(
+            citizen=self.owner,
+            assigned_to=self.other,
+            title="Assigned pothole",
+            description="Pothole assigned before the officer's state changed",
+            category="road",
+            state="UP",
+            latitude=26.85,
+            longitude=80.95,
+        )
+        admin = Profile(user=self.admin, role="admin", state="")
+        officer = Profile(user=self.other, role="officer", state="")
+        self.assertFalse(staff_scope(admin).exists())
+        self.assertQuerySetEqual(staff_scope(officer), [assignment])
+
 
 @override_settings(GEMINI_API_KEY="")
 class AIFallbackTests(TestCase):
-    def test_malformed_gemini_json_falls_back(self):
-        from reports.ai import service
-
-        with patch("reports.ai.service.gemini_analyze", return_value={"category": "road"}):
-            # missing priority -> invalid, but service handles dict directly? gemini returns None path instead
-            pass
-        full = service.analyze_report_full(
-            title="Pothole", description="big pothole near school", category="road"
-        )
-        self.assertIn(full["ai_source"], ("rules", "gemini"))
-        self.assertIn(full["suggested_priority"], ("low", "medium", "high", "critical"))
+    @override_settings(GEMINI_API_KEY="test-key")
+    def test_gemini_response_without_required_priority_falls_back(self):
+        with patch("reports.ai.gemini_client.call_gemini", return_value={"category": "road"}) as gateway:
+            analysis = service.analyze_report_full(
+                title="Pothole", description="Big pothole near school", category="road"
+            )
+        gateway.assert_called_once()
+        self.assertEqual(analysis["ai_source"], "rules")
+        self.assertIn(analysis["suggested_priority"], ("low", "medium", "high", "critical"))
 
     def test_priority_score_transparent(self):
         from reports.ai.rule_engine import priority_score
@@ -1232,7 +1258,7 @@ class PageRenderingTests(TestCase):
                 response = self.client.get("/dashboard/", {"attention": key})
                 self.assertEqual(response.context["attention_counts"][key], 1)
                 self.assertEqual(list(response.context["reports"]), [report])
-                self.assertContains(response, f'?attention={key}#bulkForm')
+                self.assertContains(response, f"?attention={key}#bulkForm")
 
         response = self.client.get("/dashboard/export/", {"attention": "review"})
         self.assertContains(response, "Flagged report")
@@ -1242,7 +1268,12 @@ class PageRenderingTests(TestCase):
     def test_analytics_renders_values_and_groups_legacy_telangana_codes(self):
         for state in ("TG", "TS"):
             Report.objects.create(
-                citizen=self.citizen, title=state, category="road", state=state, latitude=17.39, longitude=78.49
+                citizen=self.citizen,
+                title=state,
+                category="road",
+                state=state,
+                latitude=17.39,
+                longitude=78.49,
             )
         self.client.force_login(self.boss)
         response = self.client.get("/analytics/")
@@ -1541,15 +1572,23 @@ class MediaAndSitemapTests(TestCase):
         self.assertEqual(self.client.get(public_url).status_code, 404)
 
     def test_deleting_report_removes_stored_files(self):
-        import os
+        uploads = (self.report.image, self.report.image_thumb, self.report.public_image)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.report.delete()
+            for upload in uploads:
+                self.assertTrue(upload.storage.exists(upload.name))
+        for upload in uploads:
+            self.assertFalse(upload.storage.exists(upload.name))
 
-        image_path = os.path.join(self.tmp, self.report.image.name)
-        thumb_path = os.path.join(self.tmp, self.report.image_thumb.name)
-        public_path = os.path.join(self.tmp, self.report.public_image.name)
-        self.report.delete()
-        self.assertFalse(os.path.exists(image_path))
-        self.assertFalse(os.path.exists(thumb_path))
-        self.assertFalse(os.path.exists(public_path))
+    def test_rolling_back_report_deletion_preserves_uploads(self):
+        report_id = self.report.pk
+        uploads = (self.report.image, self.report.image_thumb, self.report.public_image)
+        with self.captureOnCommitCallbacks(execute=True), transaction.atomic():
+            self.report.delete()
+            transaction.set_rollback(True)
+        self.assertTrue(Report.objects.filter(pk=report_id).exists())
+        for upload in uploads:
+            self.assertTrue(upload.storage.exists(upload.name))
 
     def test_sitemap_lists_only_public_reports(self):
         flagged = Report.objects.create(

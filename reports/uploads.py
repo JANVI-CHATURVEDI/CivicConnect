@@ -1,10 +1,15 @@
 """Upload validation: size, decoded content, EXIF stripping, GPS hint, thumbnail."""
 
 import io
+import logging
 import uuid
+from functools import partial
 
 from django.core.files.base import ContentFile
+from django.db import transaction
 from PIL import Image, ImageOps
+
+log = logging.getLogger(__name__)
 
 MAX_UPLOAD_MB = 5
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
@@ -82,17 +87,17 @@ def validate_and_clean_image(uploaded):
     return cleaned, gps, None
 
 
-def delete_stored_file(field_file):
-    """Best-effort removal of a stored upload; safe for empty/missing files."""
-    if not field_file:
-        return
-    name = getattr(field_file, "name", "")
-    if not name:
-        return
+def _delete_stored_upload(storage, name):
     try:
-        field_file.storage.delete(name)
-    except Exception:
-        pass
+        storage.delete(name)
+    except Exception as error:
+        log.warning("Upload deletion failed on %s (%s)", type(storage).__name__, type(error).__name__)
+
+
+def delete_upload_after_commit(field_file, *, using):
+    if field_file:
+        remove_upload = partial(_delete_stored_upload, field_file.storage, field_file.name)
+        transaction.on_commit(remove_upload, using=using)
 
 
 def is_public_media_path(path):

@@ -471,6 +471,7 @@ These rules keep the codebase safe to extend:
 - **Server-side permissions and POST+CSRF.** Every view and API path re-checks roles with `reports/permissions.py`; hiding a button is not security. Mutations are POST with CSRF, except the secret-verified Telegram webhook. New endpoints use `reports/ratelimit.py`.
 - **CSP stays strict.** No inline `<script>`, no inline event handlers and no new external hosts; JavaScript lives in `static/` (or vendored under `static/vendor/` with its licence).
 - **Database safety.** Model changes ship with migrations; status/counter changes use `select_for_update()` inside `transaction.atomic()` (status changes also write a `StatusEvent` in the same transaction); filtered fields are indexed; notifications and emails fire after commit via `transaction.on_commit`. Report status/assignment fields are read-only in Django admin.
+- **Upload cleanup.** Report deletion removes stored evidence after the database commits. A rollback keeps the report and its files available. Cleanup failures are logged without file names.
 - **Feature flags default off.** Every new feature sits behind `feature_enabled("name")` (`AI_FEATURE_<NAME>`), is documented in `.env.example` and this README, and has an honest limitations entry.
 - **Shared helpers own shared logic.** Reuse `reports/permissions.py`, `lifecycle.py`, `services.py`, `public.py`, `uploads.py`, `notifications.py`, `ratelimit.py`, `tasks.py`; `services.py` records AI provenance without rolling back a report on storage failure.
 - **Tests cover four paths.** Normal, fallback/no-key, permission (403/404) and bad input; tests live in `reports/tests.py` and `reports/test_*.py`, force an empty Gemini key so they never spend quota, and the full suite must pass on SQLite and PostgreSQL.
@@ -482,6 +483,7 @@ With `.env` copied from `.env.example` (or `DJANGO_DEBUG`/`DJANGO_SECRET_KEY` ex
 
 ```bash
 python -m ruff check .
+python -m ruff format --check .
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test reports --noinput

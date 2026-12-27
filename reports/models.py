@@ -6,7 +6,7 @@ from django.dispatch import receiver
 from django.utils import timezone
 
 from .constants import ROLES, SAFETY_TYPES, STATES
-from .uploads import delete_stored_file
+from .uploads import delete_upload_after_commit
 
 
 def supported_language_choices():
@@ -657,14 +657,12 @@ class ChannelSession(models.Model):
 
 
 @receiver(post_delete, sender=Report)
-def _delete_report_uploaded_files(sender, instance, **kwargs):
-    delete_stored_file(instance.image)
-    delete_stored_file(instance.image_thumb)
-    delete_stored_file(instance.resolution_image)
-    delete_stored_file(instance.public_image)
+def _delete_report_uploaded_files(sender, instance, using, **kwargs):
+    for upload in (instance.image, instance.image_thumb, instance.resolution_image, instance.public_image):
+        delete_upload_after_commit(upload, using=using)
 
 
 @receiver(post_delete, sender=ReportPhoto)
-def _delete_report_photo_files(sender, instance, **kwargs):
-    delete_stored_file(instance.image)
-    delete_stored_file(instance.image_thumb)
+def _delete_report_photo_files(sender, instance, using, **kwargs):
+    for upload in (instance.image, instance.image_thumb):
+        delete_upload_after_commit(upload, using=using)

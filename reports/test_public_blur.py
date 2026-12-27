@@ -228,7 +228,8 @@ class PublicPhotoBlurTests(TestCase):
         self.assertEqual(self.report.public_image_status, "ready")
 
         self.client.force_login(self.admin_up)
-        response = self.client.post(url)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(url)
         self.assertEqual(response.status_code, 302)
         self.report.refresh_from_db()
         self.assertEqual(self.report.public_image_status, "withheld")
@@ -242,6 +243,7 @@ class PublicPhotoBlurTests(TestCase):
     @override_settings(AI_FEATURES={"PUBLIC_BLUR": False})
     def test_replacing_image_resets_public_status_to_pending(self):
         self._attach_image(self.report)
+        original_image_path = self.report.image.path
         Report.objects.filter(pk=self.report.pk).update(
             public_image="public/old.jpg",
             public_image_status="ready",
@@ -265,7 +267,10 @@ class PublicPhotoBlurTests(TestCase):
             "message": "",
         }
         self.client.force_login(self.owner)
-        with patch("reports.ai.quick_draft.generate_quick_draft", return_value=matched):
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            patch("reports.ai.quick_draft.generate_quick_draft", return_value=matched),
+        ):
             response = self.client.post(
                 f"/reports/{self.report.id}/edit/",
                 {
@@ -286,6 +291,8 @@ class PublicPhotoBlurTests(TestCase):
         self.assertEqual(self.report.blur_count, 0)
         self.assertFalse(self.report.public_image)
         self.assertNotEqual(self.report.title, "Blur test pothole")
+        self.assertTrue(os.path.exists(self.report.image.path))
+        self.assertFalse(os.path.exists(original_image_path))
 
     def test_rebuild_command_respects_limit(self):
         self._attach_image(self.report)
@@ -357,6 +364,7 @@ class PublicPhotoBlurTests(TestCase):
             "replacement.jpg", _pattern_image(360, 260), content_type="image/jpeg"
         )
         with (
+            self.captureOnCommitCallbacks(execute=True),
             patch("reports.privacy_blur.call_gemini", return_value=_single_face_box()),
             patch("reports.privacy_blur._opencv_boxes", return_value=[]),
             patch("reports.ai.quick_draft.generate_quick_draft", return_value=matched),

@@ -32,14 +32,16 @@ def _localise_notification_text(text, user_or_language, source_lang=None):
             source_lang=source_lang,
             timeout=float(getattr(settings, "TRANSLATION_NOTIFY_TIMEOUT_S", 2)),
         )
-    except Exception:
+    except Exception as error:
+        log.warning("Notification translation failed (%s)", type(error).__name__)
         return original
 
 
 def _preferred_language_for(user):
     try:
         return translate_service.preferred_language(user)
-    except Exception:
+    except Exception as error:
+        log.warning("Notification language lookup failed (%s)", type(error).__name__)
         return "en"
 
 
@@ -52,9 +54,8 @@ def _safe_send_mail(subject, message, recipient_list):
             recipient_list=recipient_list,
             fail_silently=False,
         )
-    except Exception:
-        # Email is a notification channel, not the system of record.
-        log.exception("Notification email failed for %s", recipient_list)
+    except Exception as error:
+        log.warning("Notification email delivery failed (%s)", type(error).__name__)
 
 
 def _send_status_email(email, username, report_id, title, status_label, language=None):

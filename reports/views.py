@@ -14,7 +14,6 @@ from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
-from django.db.models.functions import TruncDate
 from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -23,6 +22,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_GET, require_POST
 
 from . import analyst as analyst_ai
+from . import analytics as analytics_data
 from . import (
     clustering,
     copilot_routes,
@@ -34,6 +34,7 @@ from . import (
     resolution_verify,
     safety,
     services,
+    work_queue,
 )
 from . import notifications as notifier
 from . import permissions as perm
@@ -63,11 +64,10 @@ from .models import (
 )
 from .ratelimit import client_ip, exceeded
 from .roles import get_profile
-from .uploads import make_thumbnail, validate_and_clean_image
+from .uploads import delete_upload_after_commit, make_thumbnail, validate_and_clean_image
 from .validation import LocationRequired, parse_coordinates
 
 log = logging.getLogger(__name__)
-ESCALATION_HOURS = 48
 CSV_MAX_ROWS = 5000
 
 
@@ -408,21 +408,10 @@ def new(request):
     return render(request, "form.html", _form_context(form))
 
 
-def _save_thumbnail(report, overwrite=False):
-    """Create a thumbnail; when replacing, drop the previous thumb file too."""
-    old_name = report.image_thumb.name if report.image_thumb else ""
+def _save_thumbnail(report):
     thumb = make_thumbnail(report.image)
     if thumb:
         report.image_thumb.save(f"thumb_{report.pk}.jpg", thumb, save=True)
-        if overwrite and old_name and old_name != report.image_thumb.name:
-            delete_stored_file_name(report.image_thumb.storage, old_name)
-
-
-def delete_stored_file_name(storage, name):
-    try:
-        storage.delete(name)
-    except Exception:
-        log.warning("Could not remove replaced upload %s", name)
 
 
 @login_required
@@ -471,12 +460,7 @@ def success(request, pk):
 
 @login_required
 def mine(request):
-    reports = (
-        Report.objects.filter(citizen=request.user)
-        .select_related("duplicate_of")
-        .prefetch_related("votes", "comments")
-        .order_by("-created_at")
-    )
+    reports = Report.objects.filter(citizen=request.user).order_by("-created_at", "-pk")
     completed_statuses = ("resolved", "confirmed")
     counts = reports.aggregate(
         total=Count("pk"),
@@ -492,7 +476,9 @@ def mine(request):
         selected_view = "all"
     page = Paginator(reports, 20).get_page(request.GET.get("page"))
     return render(
-        request, "mine.html", {"reports": page, "page_obj": page, "counts": counts, "selected_view": selected_view}
+        request,
+        "mine.html",
+        {"reports": page, "page_obj": page, "counts": counts, "selected_view": selected_view},
     )
 
 
@@ -1210,9 +1196,8 @@ def update_status(request, pk):
 
 
 def _save_resolution_photo(report, cleaned, gps_hint):
-    """Store an after photo with EXIF GPS extracted, without replacing others."""
-    old_name = report.resolution_image.name if report.resolution_image else ""
-    report.resolution_image.save(cleaned.name, cleaned, save=False)
+    previous_upload = report.resolution_image
+    report.resolution_image = cleaned
     report.resolution_lat, report.resolution_lng = gps_hint if gps_hint else (None, None)
     report.save(
         update_fields=[
@@ -1222,11 +1207,8 @@ def _save_resolution_photo(report, cleaned, gps_hint):
             "updated_at",
         ]
     )
-    if old_name and old_name != report.resolution_image.name:
-        try:
-            report._meta.get_field("resolution_image").storage.delete(old_name)
-        except Exception:
-            log.warning("Could not remove replaced resolution upload")
+    if previous_upload.name != report.resolution_image.name:
+        delete_upload_after_commit(previous_upload, using=report._state.db)
 
 
 @login_required
@@ -1312,59 +1294,12 @@ def _redirect_after_action(request, report):
     return redirect("detail", pk=report.pk)
 
 
-def _apply_common_filters(qs, request):
-    category = request.GET.get("category")
-    status = request.GET.get("status")
-    priority = request.GET.get("priority")
-    query = (request.GET.get("q") or "").strip()[:100]
-    state = request.GET.get("state")
-    if category in dict(Report.CATEGORIES):
-        qs = qs.filter(category=category)
-    if status in dict(Report.STATUS):
-        qs = qs.filter(status=status)
-    if priority in dict(Report.PRIORITY):
-        qs = qs.filter(priority=priority)
-    if query:
-        qs = qs.filter(
-            Q(title__icontains=query) | Q(description__icontains=query) | Q(address__icontains=query)
-        )
-    if state in dict(STATES):
-        qs = qs.filter(state=state)
-    if request.GET.get("verification") == "unverified":
-        qs = (
-            qs.filter(status__in=("resolved", "confirmed"))
-            .alias(_latest_verdict=resolution_verify.latest_verdict_subquery())
-            .filter(_latest_verdict="suspicious")
-        )
-    if request.GET.get("safety") == "critical":
-        qs = qs.filter(safety_critical=True)
-    return qs
-
-
-def _queue_attention_filters(now):
-    return {
-        "overdue": Q(sla_due__lt=now) & ~Q(status__in=("resolved", "confirmed")),
-        "review": Q(needs_review=True),
-        "escalated": Q(
-            priority__in=("high", "critical"),
-            status__in=("reported", "acknowledged"),
-            created_at__lt=now - timedelta(hours=ESCALATION_HOURS),
-        ),
-    }
-
-
-def _filtered_staff_queue(request, profile):
-    qs = _apply_common_filters(perm.staff_scope(profile), request)
-    attention = _queue_attention_filters(timezone.now()).get(request.GET.get("attention"))
-    return qs.filter(attention) if attention is not None else qs
-
-
 @login_required
 def dashboard(request):
     profile = get_profile(request.user)
     if profile.role == "citizen":
         return redirect("mine")
-    qs = _apply_common_filters(perm.staff_scope(profile), request)
+    qs = work_queue.filter_reports(perm.staff_scope(profile), request.GET)
     safety_enabled = feature_enabled("SAFETY_LANE")
     safety_unacked_count = 0
     if safety_enabled:
@@ -1377,7 +1312,7 @@ def dashboard(request):
     risk_enabled = feature_enabled("PREDICTION")
     risk_filter = risk_enabled and request.GET.get("risk") == "high"
     risk_tables = prediction.PredictionTables.load() if risk_enabled else None
-    attention_filters = _queue_attention_filters(timezone.now())
+    attention_filters = work_queue.attention_conditions(timezone.now())
     selected_attention = request.GET.get("attention")
     if selected_attention not in attention_filters:
         selected_attention = ""
@@ -1394,40 +1329,26 @@ def dashboard(request):
         review=Count("id", filter=attention_filters["review"]),
         overdue=Count("id", filter=attention_filters["overdue"]),
     )
-    page_qs = (
-        qs.select_related("citizen", "assigned_to", "duplicate_of")
-        .prefetch_related("votes")
-        .annotate(vote_count=Count("votes", distinct=True))
-        .order_by("-created_at")
+    queue_reports = (
+        qs.select_related("assigned_to")
+        .annotate(latest_verdict=resolution_verify.latest_verdict_subquery())
+        .order_by("-created_at", "-pk")
     )
     if risk_filter:
         filtered = []
-        for report in page_qs:
+        for report in queue_reports:
             report.sla_risk = prediction.breach_risk(report, tables=risk_tables)
             if prediction.is_high_risk(report.sla_risk):
                 filtered.append(report)
         page = Paginator(filtered, 25).get_page(request.GET.get("page"))
     else:
-        page = Paginator(page_qs, 25).get_page(request.GET.get("page"))
+        page = Paginator(queue_reports, 25).get_page(request.GET.get("page"))
     if risk_enabled:
         for report in page:
             if not hasattr(report, "sla_risk"):
                 report.sla_risk = prediction.breach_risk(report, tables=risk_tables)
     clustering_enabled = feature_enabled("CLUSTERING")
     groups = clustering.dashboard_groups(profile) if clustering_enabled else []
-    page_ids = [report.pk for report in page]
-    latest_verdicts = {}
-    if page_ids:
-        from .models import ResolutionCheck
-
-        for report_id, verdict in (
-            ResolutionCheck.objects.filter(report_id__in=page_ids)
-            .order_by("report_id", "-created_at", "-id")
-            .values_list("report_id", "verdict")
-        ):
-            latest_verdicts.setdefault(report_id, verdict)
-    for report in page:
-        report.latest_verdict = latest_verdicts.get(report.pk, "")
     return render(
         request,
         "dashboard.html",
@@ -1438,7 +1359,7 @@ def dashboard(request):
             "states": STATES,
             "statuses": Report.STATUS,
             "profile": profile,
-            "escalation_hours": ESCALATION_HOURS,
+            "escalation_hours": work_queue.ESCALATION_HOURS,
             "attention_counts": attention_counts,
             "selected_attention": selected_attention,
             "risk_enabled": risk_enabled,
@@ -1470,7 +1391,7 @@ def dashboard_map_data(request):
     profile = get_profile(request.user)
     if profile.role == "citizen":
         return JsonResponse({"reports": []}, status=403)
-    qs = _filtered_staff_queue(request, profile)
+    qs = work_queue.filtered_staff_reports(profile, request.GET)
     return JsonResponse({"reports": _report_geo_payload(qs)})
 
 
@@ -1597,72 +1518,9 @@ def analytics(request):
     profile = get_profile(request.user)
     if profile.role == "citizen":
         return redirect("mine")
-    qs = perm.staff_scope(profile)
-    category_labels = dict(Report.CATEGORIES)
-    status_labels = dict(Report.STATUS)
-    by_category = [
-        {
-            "key": row["category"],
-            "label": category_labels.get(row["category"], row["category"]),
-            "count": row["count"],
-        }
-        for row in qs.values("category").annotate(count=Count("id")).order_by("-count", "category")
-    ]
-    by_status = [
-        {
-            "key": row["status"],
-            "label": status_labels.get(row["status"], row["status"]),
-            "count": row["count"],
-        }
-        for row in qs.values("status").annotate(count=Count("id")).order_by("-count", "status")
-    ]
-    by_state = []
-    if profile.role == "superadmin":
-        state_labels = dict(STATES)
-        state_counts = {}
-        for row in qs.values("state").annotate(count=Count("id")).order_by():
-            state = "TG" if row["state"] == "TS" else row["state"]
-            state_counts[state] = state_counts.get(state, 0) + row["count"]
-        by_state = [
-            {"key": state, "label": state_labels.get(state, state or "Not recorded"), "count": count}
-            for state, count in state_counts.items()
-        ]
-        by_state.sort(key=lambda row: (-row["count"], row["label"]))
-    total = sum(row["count"] for row in by_category)
-    resolved_qs = qs.filter(status__in=("resolved", "confirmed"), resolved_at__isnull=False)
-    avg_resolution = resolved_qs.annotate(
-        duration=ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField())
-    ).aggregate(avg=Avg("duration"))["avg"]
-    today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
-    since = today - timedelta(days=29)
-    daily_counts = dict(
-        qs.filter(created_at__gte=since, created_at__lt=today + timedelta(days=1))
-        .annotate(day=TruncDate("created_at"))
-        .values("day")
-        .annotate(count=Count("id"))
-        .values_list("day", "count")
-    )
-    trend = []
-    if daily_counts:
-        for offset in range(30):
-            day = (since + timedelta(days=offset)).date()
-            trend.append({"day": day, "count": daily_counts.get(day, 0)})
-    return render(
-        request,
-        "analytics.html",
-        {
-            "profile": profile,
-            "total": total,
-            "by_category": by_category,
-            "by_status": by_status,
-            "by_state": by_state,
-            "avg_resolution_hours": (
-                round(avg_resolution.total_seconds() / 3600, 1) if avg_resolution is not None else None
-            ),
-            "trend": trend,
-            "trend_peak": max(daily_counts.values(), default=0),
-        },
-    )
+    scoped_reports = perm.staff_scope(profile)
+    metrics = analytics_data.service_metrics(scoped_reports, include_states=profile.role == "superadmin")
+    return render(request, "analytics.html", {"profile": profile, **metrics})
 
 
 @login_required
@@ -1785,13 +1643,8 @@ def edit_report(request, pk):
         instance=report,
         uploads=uploads,
     )
+    previous_uploads = (report.image, report.image_thumb, report.resolution_image, report.public_image)
     if request.method == "POST" and form.is_valid():
-        old_files = {
-            report.image.name if report.image else "",
-            report.image_thumb.name if report.image_thumb else "",
-            report.resolution_image.name if report.resolution_image else "",
-            report.public_image.name if report.public_image else "",
-        }
         form_image = form.cleaned_data.get("image")
         if not uploads and form_image:
             uploads = [form_image]
@@ -1834,6 +1687,7 @@ def edit_report(request, pk):
                     _form_context(form, editing=True, report=report),
                 )
             updated.image.save(cleaned_list[0].name, cleaned_list[0], save=False)
+            updated.image_thumb = None
             updated.public_image = None
             updated.public_image_status = "pending"
             updated.blur_count = 0
@@ -1846,22 +1700,17 @@ def edit_report(request, pk):
             if safety_changed:
                 safety.schedule_notify(updated.pk)
         if cleaned_list:
-            # Replace thumbnail only after the new image is stored; remove
-            # fresh files, not the previous image that was already deleted.
-            _save_thumbnail(updated, overwrite=True)
+            _save_thumbnail(updated)
             _save_extra_photos(updated, cleaned_list[1:], replace=True)
-        new_files = {
-            updated.image.name if updated.image else "",
-            updated.image_thumb.name if updated.image_thumb else "",
-            updated.resolution_image.name if updated.resolution_image else "",
-            updated.public_image.name if updated.public_image else "",
+        current_uploads = {
+            updated.image.name,
+            updated.image_thumb.name,
+            updated.resolution_image.name,
+            updated.public_image.name,
         }
-        for old_name in old_files:
-            if old_name and old_name not in new_files:
-                try:
-                    updated.image.storage.delete(old_name)
-                except Exception:
-                    log.warning("Could not remove replaced upload %s", old_name)
+        for previous_upload in previous_uploads:
+            if previous_upload.name not in current_uploads:
+                delete_upload_after_commit(previous_upload, using=updated._state.db)
         if cleaned_list:
             privacy_blur.schedule_public_image(updated.pk)
         messages.success(request, "Your report was updated.")
@@ -1879,11 +1728,9 @@ def withhold_public_photo(request, pk):
     report = get_object_or_404(Report, pk=pk)
     if not perm.is_staff_role(request.user) or not perm.can_view_report(request.user, report):
         return HttpResponseForbidden("You don't have permission to withhold that photo.")
-    old_name = ""
-    storage = report._meta.get_field("public_image").storage
     with transaction.atomic():
         locked = Report.objects.select_for_update().get(pk=report.pk)
-        old_name = locked.public_image.name if locked.public_image else ""
+        previous_upload = locked.public_image
         locked.public_image = None
         locked.public_image_status = "withheld"
         locked.save(update_fields=["public_image", "public_image_status", "updated_at"])
@@ -1894,8 +1741,7 @@ def withhold_public_photo(request, pk):
             actor=request.user,
             note="Public photo withheld by staff",
         )
-    if old_name:
-        delete_stored_file_name(storage, old_name)
+        delete_upload_after_commit(previous_upload, using=locked._state.db)
     messages.success(request, "The public photo was withheld. The public page shows a category icon.")
     return redirect("detail", pk=pk)
 
@@ -2772,7 +2618,7 @@ def export_csv(request):
         messages.error(request, "CSV export is limited to state administrators.")
         return redirect("dashboard")
     qs = (
-        _filtered_staff_queue(request, profile)
+        work_queue.filtered_staff_reports(profile, request.GET)
         .select_related("citizen", "assigned_to")
         .order_by("-created_at")[:CSV_MAX_ROWS]
     )

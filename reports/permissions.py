@@ -63,11 +63,9 @@ def can_assign(user, report):
 
 def is_eligible_officer(report, officer):
     """Assignment requires the same state, plus department when both exist."""
-    from .roles import get_profile as profile_for
-
     if officer is None:
         return False
-    profile = profile_for(officer)
+    profile = get_profile(officer)
     if profile.role != "officer":
         return False
     if not report.state or profile.state != report.state:
@@ -98,19 +96,21 @@ def staff_scope(profile):
     """Base queryset for every staff surface: dashboard, maps, CSV, analytics."""
     from .models import Report
 
-    qs = Report.objects.all()
+    reports = Report.objects.all()
+    if profile.role == "superadmin":
+        return reports
     if profile.role == "admin":
-        qs = qs.filter(state=profile.state)
-    elif profile.role == "officer":
-        # Assigned work stays visible even if the routing changed later.
-        if profile.department:
-            qs = qs.filter(
-                Q(state=profile.state, department=profile.department)
-                | Q(assigned_to__profile__user=profile.user)
-            )
-        else:
-            qs = qs.filter(Q(state=profile.state) | Q(assigned_to__profile__user=profile.user))
-    return qs
+        return reports.filter(state=profile.state) if profile.state else reports.none()
+    if profile.role != "officer":
+        return reports.none()
+
+    assigned_reports = Q(assigned_to_id=profile.user_id)
+    if not profile.state:
+        return reports.filter(assigned_reports)
+    routing_scope = Q(state=profile.state)
+    if profile.department:
+        routing_scope &= Q(department=profile.department)
+    return reports.filter(assigned_reports | routing_scope)
 
 
 def is_staff_role(user):
@@ -136,9 +136,9 @@ def cluster_scope(profile):
         return qs
     if profile.role not in ("admin", "officer"):
         return IssueCluster.objects.none()
-    scope = staff_scope(profile)
     if profile.role == "admin":
-        return qs.filter(state=profile.state)
+        return qs.filter(state=profile.state) if profile.state else qs.none()
+    scope = staff_scope(profile)
     return qs.filter(
         Q(primary_report__in=scope)
         | Q(reports__in=scope)

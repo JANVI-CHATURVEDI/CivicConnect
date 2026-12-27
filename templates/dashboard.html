@@ -156,7 +156,7 @@
                         <th scope="col">Report</th>
                         <th scope="col">Priority</th>
                         <th scope="col">Status</th>
-                        <th scope="col">SLA</th>
+                        <th scope="col">{% if risk_enabled %}SLA risk{% else %}SLA{% endif %}</th>
                         <th scope="col">Routing</th>
                         <th scope="col">Filed</th>
                         <th scope="col"><span class="sr-only">Report details</span></th>
@@ -172,11 +172,11 @@
                                     <div class="issue-copy">
                                         <a class="issue-link" href="{% url 'detail' report.id %}">{{ report.title }}</a>
                                         <span class="queue-report-meta">#{{ report.id }} · {{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:52 }}{% endif %}</span>
-                                        {% if safety_enabled and report.safety_critical or report.needs_review or report.duplicate_of or report.latest_verdict == "suspicious" %}
+                                        {% if safety_enabled and report.safety_critical or report.needs_review or report.duplicate_of_id or report.latest_verdict == "suspicious" %}
                                             <span class="issue-flags">
                                                 {% if safety_enabled and report.safety_critical %}<span class="safety-badge">Safety critical</span>{% endif %}
                                                 {% if report.needs_review %}<span class="tag">Review</span>{% endif %}
-                                                {% if report.duplicate_of %}<span class="tag">Possible duplicate</span>{% endif %}
+                                                {% if report.duplicate_of_id %}<span class="tag">Possible duplicate</span>{% endif %}
                                                 {% if report.latest_verdict == "suspicious" and report.status == "resolved" or report.latest_verdict == "suspicious" and report.status == "confirmed" %}<span class="tag tag-warning">Unverified resolution</span>{% endif %}
                                             </span>
                                         {% endif %}
@@ -185,7 +185,7 @@
                             </td>
                             <td data-label="Priority"><span class="priority-badge priority-{{ report.priority }}">{{ report.get_priority_display }}</span></td>
                             <td data-label="Status"><span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span></td>
-                            <td data-label="SLA">
+                            <td data-label="{% if risk_enabled %}SLA risk{% else %}SLA{% endif %}">
                                 {% if report.is_overdue %}
                                     <span class="queue-overdue"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clock"></use></svg>Overdue</span>
                                 {% elif risk_enabled and report.sla_risk %}
