@@ -259,10 +259,12 @@ html[data-city-theme="dark"] .civic-guide {
 .privacy-note p { margin: 4px 0 0; }
 
 /* Terms and legacy guide index */
+.terms-page { padding-block-start: clamp(20px, 2.8vw, 40px); }
 .terms-hero {
     padding: clamp(20px, 3vw, 40px) 0 clamp(20px, 3.5vw, 45px);
     border-bottom: 1px solid var(--guide-rule);
 }
+.terms-page .terms-hero { padding-block-start: 0; }
 .terms-hero p { margin: 12px 0 0; max-width: 47ch; }
 .terms-layout {
     display: grid;
