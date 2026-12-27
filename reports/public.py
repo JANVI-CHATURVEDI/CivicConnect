@@ -135,11 +135,12 @@ def trend_series(qs, period="90d"):
     """Trend buckets aligned to the selected period.
 
     Short windows use daily (30d) or weekly (90d) buckets; year/all views use
-    monthly buckets so the x-axis always matches the filter.
+    monthly buckets so the x-axis always matches the filter. Bucket boundaries
+    use the current timezone to match TruncDate/TruncMonth on stored timestamps.
     """
-    now = timezone.now()
+    today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
     if period == "30d":
-        start = (now - timedelta(days=29)).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = today - timedelta(days=29)
         rows = (
             qs.filter(created_at__gte=start)
             .annotate(bucket=TruncDate("created_at"))
@@ -159,7 +160,7 @@ def trend_series(qs, period="90d"):
                 }
             )
     elif period == "90d":
-        start = (now - timedelta(days=89)).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = today - timedelta(days=89)
         start_day = start.date()
         rows = (
             qs.filter(created_at__gte=start)
@@ -186,7 +187,7 @@ def trend_series(qs, period="90d"):
             )
     else:
         months = 12
-        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        month_start = today.replace(day=1)
         month_index = (month_start.month - 1) - (months - 1)
         start = month_start.replace(
             year=month_start.year + month_index // 12,

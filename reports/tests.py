@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
@@ -1766,6 +1766,34 @@ class PublicTrendAndPreviewTests(TestCase):
         trend12 = public.trend_series(public.public_reports(), "all")
         self.assertEqual(len(trend12), 12)
         self.assertEqual(sum(point["count"] for point in trend12), 1)
+
+    def test_trend_buckets_stay_aligned_to_local_day_across_midnight(self):
+        from reports import public
+
+        user = User.objects.create_user("tz_user", "tz@e.com", "Pass12345")
+        report = Report.objects.create(
+            citizen=user,
+            title="Midnight trend pothole",
+            description="A pothole crossing the local date boundary",
+            category="road",
+            state="UP",
+            latitude=26.85,
+            longitude=80.95,
+        )
+        # 27 Dec 18:54 UTC is 28 Dec 00:24 in Asia/Kolkata.
+        now = datetime(2026, 12, 27, 18, 54, tzinfo=UTC)
+        Report.objects.filter(pk=report.pk).update(created_at=now)
+        with patch("django.utils.timezone.now", return_value=now):
+            for period, length in (("30d", 30), ("90d", 13), ("all", 12)):
+                qs = public.apply_public_filters(public.public_reports(), period=period)
+                trend = public.trend_series(qs, period)
+                self.assertEqual(len(trend), length)
+                self.assertEqual(sum(point["count"] for point in trend), 1)
+            trend30 = public.trend_series(
+                public.apply_public_filters(public.public_reports(), period="30d"),
+                "30d",
+            )
+            self.assertEqual(trend30[-1]["key"], "2026-12-28")
 
     def test_public_preview_never_returns_full_image(self):
         from reports import public
