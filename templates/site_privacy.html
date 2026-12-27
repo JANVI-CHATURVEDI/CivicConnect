@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Privacy — CivicConnect{% endblock %}
+{% block description %}Learn what Civic Pulse shows and which report details stay out of the public record.{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/civic-guide.css' %}">{% endblock %}
+{% block content %}
+<div class="shell civic-guide guide-page privacy-page">
+    <header class="privacy-hero">
+        <div class="privacy-hero-copy">
+            <h1>Privacy in the<br>public record.</h1>
+            <p>Civic Pulse shows where issues are happening and how work is progressing. Reporter details and exact locations stay out of the public view.</p>
+        </div>
+        <figure class="privacy-map">
+            <div class="privacy-map-grid" aria-hidden="true"><span class="privacy-map-area"></span></div>
+            <figcaption><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg><span>Public map locations are rounded.<small>Illustration · no report location shown</small></span></figcaption>
+        </figure>
+    </header>
+
+    <section class="privacy-record" aria-labelledby="privacy-record-title">
+        <h2 id="privacy-record-title">What appears in Civic Pulse?</h2>
+        <div class="privacy-record-grid">
+            <article class="guide-surface privacy-record-card">
+                <span class="privacy-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#eye"></use></svg></span>
+                <h3>Public report details</h3>
+                <dl>
+                    <div><dt>Issue and status</dt><dd>Fields such as the title, category, and recorded status.</dd></div>
+                    <div><dt>Area</dt><dd>Map coordinates rounded to three decimal places.</dd></div>
+                    <div><dt>Photos</dt><dd>A public copy can appear once the blurred version is ready.</dd></div>
+                </dl>
+            </article>
+            <article class="guide-surface privacy-record-card privacy-record-private">
+                <span class="privacy-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#lock"></use></svg></span>
+                <h3>Details kept out of the public view</h3>
+                <dl>
+                    <div><dt>Reporter identity</dt><dd>Names and contact details from reporter records.</dd></div>
+                    <div><dt>Exact locations and notes</dt><dd>Exact report coordinates and private staff notes.</dd></div>
+                    <div><dt>Original photos</dt><dd>Original uploads stay separate from public copies.</dd></div>
+                </dl>
+            </article>
+        </div>
+    </section>
+    <aside class="guide-surface privacy-note">
+        <div><h2>Before you submit</h2><p>Keep personal details out of the title and description. When taking a photo, focus on the issue itself.</p></div>
+        <a class="guide-action" href="{% url 'public_reports' %}#method">How Civic Pulse publishes data <span aria-hidden="true">→</span></a>
+    </aside>
+</div>
+{% endblock %}

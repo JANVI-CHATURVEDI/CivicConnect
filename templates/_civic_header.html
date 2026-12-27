@@ -5,9 +5,9 @@
         <nav id="mainNav" class="main-nav city-nav" aria-label="Main navigation">
             <a href="{% url 'home' %}#about">About</a>
             <a href="{% url 'public_reports' %}" {% if request.resolver_match.url_name == 'public_reports' or request.resolver_match.url_name == 'equity_transparency' %}aria-current="page"{% endif %}>Civic Pulse</a>
-            <a href="{% url 'site_guide' %}#faq" data-city-dialog="civic-guide" data-guide-open="faq">FAQ</a>
-            <a href="{% url 'site_guide' %}#privacy" data-city-dialog="civic-guide" data-guide-open="privacy">Privacy</a>
-            <a href="{% url 'site_guide' %}#terms" data-city-dialog="civic-guide" data-guide-open="terms">Terms</a>
+            <a href="{% url 'site_faq' %}" {% if request.resolver_match.url_name == 'site_faq' %}aria-current="page"{% endif %}>FAQ</a>
+            <a href="{% url 'site_privacy' %}" {% if request.resolver_match.url_name == 'site_privacy' %}aria-current="page"{% endif %}>Privacy</a>
+            <a href="{% url 'site_terms' %}" {% if request.resolver_match.url_name == 'site_terms' %}aria-current="page"{% endif %}>Terms</a>
             <a class="city-mobile-only" href="{% url 'new' %}">Report an issue</a>
             {% if not user.is_authenticated %}
                 <a class="city-mobile-only" href="{% url 'login' %}">Sign in</a>

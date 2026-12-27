@@ -12,6 +12,9 @@ router.register(r"reports", ReportViewSet, basename="api-reports")
 urlpatterns = [
     path("", views.home, name="home"),
     path("guide/", TemplateView.as_view(template_name="site_guide.html"), name="site_guide"),
+    path("faq/", TemplateView.as_view(template_name="site_faq.html"), name="site_faq"),
+    path("privacy/", TemplateView.as_view(template_name="site_privacy.html"), name="site_privacy"),
+    path("terms/", TemplateView.as_view(template_name="site_terms.html"), name="site_terms"),
     path("healthz", views.healthz, name="healthz"),
     path("health", views.healthz, name="health"),
     path("readyz", views.readyz, name="readyz"),

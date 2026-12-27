@@ -2,7 +2,7 @@
 <footer class="city-footer">
     <div class="shell city-footer-main">
         <div>{% include '_civic_brand.html' %}<p>Transparent. Accountable. Together.</p></div>
-        <nav aria-label="Footer navigation"><a href="{% url 'home' %}#about">About</a><a href="{% url 'public_reports' %}">Civic Pulse</a><a href="{% url 'site_guide' %}#faq" data-city-dialog="civic-guide" data-guide-open="faq">FAQ</a><a href="{% url 'site_guide' %}#privacy" data-city-dialog="civic-guide" data-guide-open="privacy">Privacy</a><a href="{% url 'site_guide' %}#terms" data-city-dialog="civic-guide" data-guide-open="terms">Terms</a></nav>
+        <nav aria-label="Footer navigation"><a href="{% url 'home' %}#about">About</a><a href="{% url 'public_reports' %}">Civic Pulse</a><a href="{% url 'site_faq' %}">FAQ</a><a href="{% url 'site_privacy' %}">Privacy</a><a href="{% url 'site_terms' %}">Terms</a></nav>
         <nav class="city-footer-tools" aria-label="CivicConnect shortcuts">
             <a href="{% url 'new' %}" aria-label="Report an issue" title="Report an issue"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#send"></use></svg></a>
             <a href="{% url 'home' %}#how-it-works" data-city-dialog="city-walkthrough" aria-label="Watch how it works" title="Watch how it works"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#play"></use></svg></a>

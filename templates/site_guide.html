@@ -1,19 +1,14 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}CivicConnect guide{% endblock %}
-{% block description %}Learn how to file and follow reports and what CivicConnect shares in the public record.{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/civic-guide.css' %}">{% endblock %}
 {% block content %}
 <div class="shell civic-guide guide-page">
-    <header class="guide-hero">
-        <h1>CivicConnect guide</h1>
-        <p>Find answers about reporting an issue, following the work, and what appears in Civic Pulse.</p>
-    </header>
-    <div class="guide-page-layout">
-        <aside class="guide-page-rail">{% include '_civic_guide_nav.html' %}</aside>
-        <div class="guide-page-topics">
-            {% include '_civic_help_content.html' with section='faq' %}
-            {% include '_civic_help_content.html' with section='privacy' %}
-            {% include '_civic_help_content.html' with section='terms' %}
-        </div>
+    <header class="terms-hero"><h1>CivicConnect guide</h1></header>
+    <div class="guide-directory">
+        <a id="faq" class="guide-surface" href="{% url 'site_faq' %}">Frequently asked questions <span aria-hidden="true">→</span></a>
+        <a id="privacy" class="guide-surface" href="{% url 'site_privacy' %}">Privacy in the public record <span aria-hidden="true">→</span></a>
+        <a id="terms" class="guide-surface" href="{% url 'site_terms' %}">Terms of use <span aria-hidden="true">→</span></a>
     </div>
 </div>
 {% endblock %}

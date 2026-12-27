@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Terms of use — CivicConnect{% endblock %}
+{% block description %}Reporting guidelines and how to interpret a recorded outcome in CivicConnect.{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/civic-guide.css' %}">{% endblock %}
+{% block content %}
+<div class="shell civic-guide guide-page terms-page">
+    <header class="terms-hero">
+        <h1>Terms of use.</h1>
+        <p>What to report, what to include, and how to read a recorded outcome.</p>
+    </header>
+    <div class="terms-layout">
+        <nav class="terms-index" aria-label="On this page">
+            <h2>On this page</h2>
+            <a href="#scope">What to report</a>
+            <a href="#details">What to include</a>
+            <a href="#outcomes">Recorded outcomes</a>
+            <a href="#public-data">Reading public data</a>
+        </nav>
+
+        <div class="terms-articles">
+            <section id="scope">
+                <span class="terms-number" aria-hidden="true">01</span>
+                <div><h2>What to report</h2><p>Use CivicConnect for public infrastructure issues such as damaged roads, leaking pipes, broken streetlights, or overflowing public bins.</p></div>
+            </section>
+            <section id="details">
+                <span class="terms-number" aria-hidden="true">02</span>
+                <div><h2>What to include</h2><p>Describe what you observed, choose the closest category, and mark the location. Use a specific landmark if it helps staff find the issue. Leave names, phone numbers, and other personal details out of the report text.</p></div>
+            </section>
+            <section id="outcomes">
+                <span class="terms-number" aria-hidden="true">03</span>
+                <div><h2>Recorded outcomes</h2><p><strong>Resolved</strong> means a staff member recorded a resolution. If the issue is fixed, you can confirm it. If it is still there, reopen your report and explain what remains.</p><a class="guide-action" href="{% url 'mine' %}">Go to My reports <span aria-hidden="true">→</span></a></div>
+            </section>
+            <section id="public-data">
+                <span class="terms-number" aria-hidden="true">04</span>
+                <div><h2>Reading public data</h2><p>Civic Pulse summarizes reports and their recorded statuses. Report counts and resolution times reflect the selected reports and filters. They do not independently verify repairs or measure the quality of a public service.</p></div>
+            </section>
+        </div>
+    </div>
+</div>
+{% endblock %}
