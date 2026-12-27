@@ -96,14 +96,39 @@ html[data-city-theme="dark"] .civic-guide {
 .faq-search-input button:hover { background: var(--guide-tint); }
 .faq-search .faq-search-status { min-height: 1.25em; margin: 4px 0 0; font-size: .78rem; }
 
+.faq-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: clamp(16px, 2.7vw, 31px);
+}
+.faq-topics:not(:has(a:not([hidden]))) { display: none; }
+.faq-topics a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--guide-rule);
+    border-radius: 100px;
+    background: var(--guide-surface);
+    color: var(--guide-link);
+    font-size: .86rem;
+    font-weight: 690;
+    text-decoration: none;
+}
+.faq-topics .icon { width: 16px; height: 16px; flex: none; }
+.faq-topics a:hover { background: var(--guide-tint); }
 .faq-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(225px, 29%);
     align-items: start;
     gap: clamp(20px, 4vw, 55px);
-    margin-top: clamp(27px, 4.5vw, 58px);
+    margin-top: clamp(24px, 3.5vw, 44px);
 }
 .faq-answers { display: grid; gap: clamp(24px, 3.2vw, 41px); }
+.faq-group { scroll-margin-top: 20px; }
+.faq-group:target h2 { color: var(--guide-link); }
 .faq-group h2 { margin-bottom: 13px; }
 .faq-questions { border: 1px solid var(--guide-rule); border-radius: 17px; background: var(--guide-surface); box-shadow: var(--guide-shadow); }
 .faq-questions details + details { border-top: 1px solid var(--guide-rule); }
@@ -147,6 +172,15 @@ html[data-city-theme="dark"] .civic-guide {
 }
 .faq-shortcuts a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
 .faq-shortcuts small { display: block; margin-top: 1px; color: var(--guide-muted); }
+.faq-aside { display: grid; gap: 16px; }
+.faq-status-card { padding: clamp(16px, 2vw, 24px); border: 1px solid var(--guide-rule); border-radius: 17px; background: var(--guide-tint); }
+.faq-status-card h2 { font-size: 1.14rem; letter-spacing: -.025em; }
+.faq-status-card dl { margin: 14px 0 0; }
+.faq-status-card dl > div { position: relative; padding: 0 0 13px 17px; border-left: 1px solid var(--guide-rule); }
+.faq-status-card dl > div:last-child { padding-bottom: 0; border-color: transparent; }
+.faq-status-card dl > div::before { content: ""; position: absolute; left: -4px; top: .48em; width: 7px; height: 7px; border-radius: 50%; background: var(--guide-link); }
+.faq-status-card dt { font-size: .88rem; font-weight: 730; }
+.faq-status-card dd { margin: 3px 0 0; color: var(--guide-muted); font-size: .84rem; line-height: 1.4; }
 
 /* Privacy */
 .privacy-hero {
@@ -196,6 +230,22 @@ html[data-city-theme="dark"] .civic-guide {
 .privacy-record-card dl > div { display: grid; gap: 2px; padding-block: 9px; border-top: 1px solid var(--guide-rule); }
 .privacy-record-card dt { font-weight: 700; }
 .privacy-record-card dd { color: var(--guide-muted); }
+.privacy-processing, .privacy-service { margin-top: clamp(29px, 4.6vw, 63px); }
+.privacy-processing {
+    display: grid;
+    grid-template-columns: minmax(0, .65fr) minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(13px, 4vw, 48px);
+}
+.privacy-processing header p { margin: 9px 0 0; max-width: 41ch; }
+.privacy-photo-flow { display: grid; padding: 0 clamp(13px, 2vw, 24px); margin: 0; border-radius: 16px; list-style: none; }
+.privacy-photo-flow li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; padding-block: 13px; }
+.privacy-photo-flow li + li { border-top: 1px solid var(--guide-rule); }
+.privacy-photo-flow .icon { width: 20px; height: 20px; margin-top: 2px; color: var(--guide-link); }
+.privacy-photo-flow h3, .privacy-service h3 { font-size: 1.03rem; letter-spacing: -.023em; }
+.privacy-photo-flow p, .privacy-service p { margin: 4px 0 0; }
+.privacy-service-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 3vw, 33px); margin-top: 14px; }
+.privacy-service-rows article { padding: 13px 0; border-top: 2px solid var(--guide-rule); }
 .privacy-note {
     display: flex;
     justify-content: space-between;
@@ -254,12 +304,29 @@ html[data-city-theme="dark"] .civic-guide {
 .terms-number { padding-top: .24em; color: var(--guide-link); font: 700 .93rem/1.3 var(--font-mono); }
 .terms-articles p { margin: 8px 0 0; max-width: 67ch; }
 .terms-articles .guide-action { margin-top: 9px; }
+.terms-checklist { display: grid; gap: 5px; margin: 11px 0 0; padding-inline-start: 18px; color: var(--guide-muted); }
+.terms-checklist li::marker { color: var(--guide-link); }
+.terms-example {
+    margin-block: 0 13px;
+    padding: clamp(15px, 3vw, 30px);
+    border: 1px solid var(--guide-rule);
+    border-inline-start: 3px solid var(--guide-link);
+    border-radius: 13px;
+    background: var(--guide-tint);
+    scroll-margin-top: 18px;
+}
+.terms-example h2 { font-size: 1.22rem; }
+.terms-example:target h2 { color: var(--guide-link); }
+.terms-example dl { display: grid; gap: 7px; margin: 13px 0 0; }
+.terms-example dl > div { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 4px 14px; }
+.terms-example dt { font-size: .87rem; font-weight: 700; }
+.terms-example dd { margin: 0; color: var(--guide-muted); }
 .guide-directory { display: grid; gap: 12px; padding-top: 22px; }
 .guide-directory a { display: flex; justify-content: space-between; gap: 10px; padding: 17px; border-radius: 12px; color: var(--guide-link); font-weight: 700; text-decoration: none; }
 .guide-directory a:is(:hover, :target) { background: var(--guide-tint); }
 
 @media (max-width: 750px) {
-    .faq-hero, .faq-layout, .privacy-hero, .terms-layout { grid-template-columns: minmax(0, 1fr); }
+    .faq-hero, .faq-layout, .privacy-hero, .privacy-processing, .terms-layout { grid-template-columns: minmax(0, 1fr); }
     .faq-desktop-break { display: none; }
     .faq-hero-photo { min-height: clamp(146px, 44vw, 210px); }
     .terms-index { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -267,7 +334,8 @@ html[data-city-theme="dark"] .civic-guide {
 }
 
 @media (max-width: 500px) {
-    .privacy-record-grid { grid-template-columns: minmax(0, 1fr); }
+    .privacy-record-grid, .privacy-service-rows { grid-template-columns: minmax(0, 1fr); }
     .privacy-note { align-items: flex-start; flex-direction: column; }
     .terms-articles section { grid-template-columns: 26px 1fr; gap: 8px; }
+    .terms-example dl > div { grid-template-columns: minmax(0, 1fr); }
 }

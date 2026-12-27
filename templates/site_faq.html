@@ -8,7 +8,7 @@
 <div class="shell civic-guide guide-page faq-page">
     <header class="faq-hero">
         <div class="faq-hero-copy">
-            <h1>Frequently asked<br class="faq-desktop-break"> questions.</h1>
+            <h1>Frequently asked<br class="faq-desktop-break"> questions</h1>
             <p>From your first report to checking whether the work is done.</p>
             <form role="search" aria-label="Search frequently asked questions" class="faq-search" hidden>
                 <label for="faq-query">Find an answer</label>
@@ -25,32 +25,61 @@
         </div>
     </header>
 
+    <nav class="faq-topics" aria-label="Question topics">
+        <a href="#filing"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg> Filing a report</a>
+        <a href="#tracking"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#activity"></use></svg> Tracking progress</a>
+        <a href="#public-view"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map"></use></svg> Civic Pulse and public reports</a>
+    </nav>
+
     <div class="faq-layout">
         <div id="faq-answers" class="faq-answers">
-            <section class="faq-group">
+            <section class="faq-group" id="filing">
                 <h2>Making a report</h2>
                 <div class="faq-questions">
                     <details><summary>How do I report an issue?</summary><p>Sign in and open the <a href="{% url 'new' %}">report form</a>. Choose the closest category, describe the issue, and mark it on the map. A nearby landmark can help staff find the right spot.</p></details>
                     <details><summary>Do I need a photo?</summary><p>Photos are optional. If you attach one, use a clear photo of the issue and avoid including faces, number plates, or private details. You still need to mark the location.</p></details>
+                    <details><summary>What if I don’t know the street address?</summary><p>Drop a pin on the map where the issue is. If you are at the location, you can also choose <strong>Use my location</strong>. A nearby landmark helps staff locate it, but a landmark alone doesn’t set the map pin.</p></details>
+                    <details><summary>What if someone has already reported it?</summary><p>Check <a href="{% url 'public_reports' %}#public-reports">public reports in Civic Pulse</a> for the same issue. If there is already a report, you can check its recorded status before filing another. Civic Pulse omits some reports, including those flagged for review.</p></details>
                     <details><summary>Can I change a report after submitting it?</summary><p>Open your report in <a href="{% url 'mine' %}">My reports</a>. You can edit it while its status is <strong>Reported</strong>. Once staff begin work, the original report is locked.</p></details>
                 </div>
             </section>
-            <section class="faq-group">
+            <section class="faq-group" id="tracking">
                 <h2>Following the work</h2>
                 <div class="faq-questions">
                     <details><summary>Where can I see status updates?</summary><p>Open the issue from <a href="{% url 'mine' %}">My reports</a>. The timeline records changes such as assignment and resolution. Other residents can browse public reports in <a href="{% url 'public_reports' %}">Civic Pulse</a>.</p></details>
+                    <details><summary>How do I know if the status changes?</summary><p>Check <a href="{% url 'notifications' %}">Notifications</a> for updates and open the report timeline for the full history. You can find Notifications in the account menu.</p></details>
                     <details><summary>What does “Resolved” mean?</summary><p>A staff member has recorded a resolution. If the issue is fixed, you can confirm it from your report.</p></details>
                     <details><summary>What if the issue is still there?</summary><p>Reopen the resolved report from <a href="{% url 'mine' %}">My reports</a> and add a short note about what still needs attention.</p></details>
+                </div>
+            </section>
+            <section class="faq-group" id="public-view">
+                <h2>Civic Pulse and public reports</h2>
+                <div class="faq-questions">
+                    <details><summary>Can I browse public reports without signing in?</summary><p>Yes. <a href="{% url 'public_reports' %}">Civic Pulse</a> is public. Use its state, category, status, and date filters to narrow the map and report list. Sign in to file a report or open your own report history.</p></details>
+                    <details><summary>Why doesn’t a public map pin match the exact spot?</summary><p>Civic Pulse rounds coordinates before displaying them. The public map shows the general area, while authorized staff use the location submitted with the report.</p></details>
+                    <details><summary>Why is a report photo missing from Civic Pulse?</summary><p>The public view only shows a separate blurred copy when it is ready. It can show a category icon while the copy is being prepared or when the image is withheld.</p></details>
                 </div>
             </section>
             <p class="faq-no-results guide-surface" hidden>No answers match that search. Try a word like “photo”, “location”, or “status”.</p>
         </div>
 
-        <aside class="faq-shortcuts guide-surface" aria-labelledby="faq-shortcuts-title">
-            <h2 id="faq-shortcuts-title">Where to go next</h2>
-            <a href="{% url 'new' %}"><span><strong>Report an issue</strong><small>Start a new report</small></span><span aria-hidden="true">→</span></a>
-            <a href="{% url 'mine' %}"><span><strong>My reports</strong><small>Review your report history</small></span><span aria-hidden="true">→</span></a>
-            <a href="{% url 'home' %}#how-it-works" data-city-dialog="city-walkthrough"><span><strong>Watch how it works</strong><small>From report to repair</small></span><span aria-hidden="true">↗</span></a>
+        <aside class="faq-aside" aria-labelledby="faq-shortcuts-title">
+            <div class="faq-shortcuts guide-surface">
+                <h2 id="faq-shortcuts-title">Where to go next</h2>
+                <a href="{% url 'new' %}"><span><strong>Report an issue</strong><small>Start a new report</small></span><span aria-hidden="true">→</span></a>
+                <a href="{% url 'mine' %}"><span><strong>My reports</strong><small>Review your report history</small></span><span aria-hidden="true">→</span></a>
+                <a href="{% url 'home' %}#how-it-works" data-city-dialog="city-walkthrough"><span><strong>Watch how it works</strong><small>From report to repair</small></span><span aria-hidden="true">↗</span></a>
+            </div>
+            <section class="faq-status-card" aria-labelledby="faq-status-title">
+                <h2 id="faq-status-title">Reading a report timeline</h2>
+                <dl>
+                    <div><dt>Reported</dt><dd>The issue is on record.</dd></div>
+                    <div><dt>Assigned</dt><dd>Staff assigned an officer.</dd></div>
+                    <div><dt>In progress</dt><dd>Work has been marked as underway.</dd></div>
+                    <div><dt>Resolved</dt><dd>Staff recorded a resolution.</dd></div>
+                    <div><dt>Citizen confirmed</dt><dd>The reporter confirmed the fix.</dd></div>
+                </dl>
+            </section>
         </aside>
     </div>
 </div>

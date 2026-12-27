@@ -7,7 +7,7 @@
 <div class="shell civic-guide guide-page privacy-page">
     <header class="privacy-hero">
         <div class="privacy-hero-copy">
-            <h1>Privacy in the<br>public record.</h1>
+            <h1>Privacy in the<br>public record</h1>
             <p>Civic Pulse shows where issues are happening and how work is progressing. Reporter details and exact locations stay out of the public view.</p>
         </div>
         <figure class="privacy-map">
@@ -39,8 +39,35 @@
             </article>
         </div>
     </section>
+
+    <section class="privacy-processing" aria-labelledby="photo-processing-title">
+        <header>
+            <h2 id="photo-processing-title">From uploaded photo to public image</h2>
+            <p>The photo you send with a report and the image visitors can see are separate files.</p>
+        </header>
+        <ol class="privacy-photo-flow guide-surface">
+            <li><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#upload"></use></svg><div><h3>You upload a photo</h3><p>The original stays with the report for review. It is kept out of the public report preview.</p></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#image"></use></svg><div><h3>CivicConnect prepares a copy</h3><p>The system attempts to blur identifying details such as faces and number plates before showing a public copy.</p></div></li>
+            <li><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg><div><h3>Civic Pulse shows the result</h3><p>Visitors see the blurred copy only when it is ready. If the copy is unavailable or withheld, the public report can show a category icon instead.</p></div></li>
+        </ol>
+    </section>
+
+    <section class="privacy-service" aria-labelledby="privacy-service-title">
+        <h2 id="privacy-service-title">Other ways report information is used</h2>
+        <div class="privacy-service-rows">
+            <article>
+                <h3>Review before publication</h3>
+                <p>Civic Pulse excludes reports flagged for triage review or spam. A report can still be visible to its reporter and authorized staff when it is absent from the public pages.</p>
+            </article>
+            <article>
+                <h3>Translation requests</h3>
+                <p>When translation is enabled and you or a staff member requests it, the report text is sent to the translation service. Names, phone numbers, or addresses typed into that text can be included. Account details are kept separate from the request.</p>
+            </article>
+        </div>
+    </section>
+
     <aside class="guide-surface privacy-note">
-        <div><h2>Before you submit</h2><p>Keep personal details out of the title and description. When taking a photo, focus on the issue itself.</p></div>
+        <div><h2>Before you submit</h2><p>Keep personal details out of the title and description. Frame photos around the issue and avoid including people or number plates where possible.</p></div>
         <a class="guide-action" href="{% url 'public_reports' %}#method">How Civic Pulse publishes data <span aria-hidden="true">→</span></a>
     </aside>
 </div>

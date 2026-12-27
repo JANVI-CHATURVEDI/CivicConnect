@@ -1144,7 +1144,7 @@ class PageRenderingTests(TestCase):
         )
 
     def test_public_pages_render(self):
-        for url in ("/", "/transparency/", "/login/", "/signup/"):
+        for url in ("/", "/transparency/", "/login/", "/signup/", "/faq/", "/privacy/", "/terms/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
     def test_citizen_pages_render(self):

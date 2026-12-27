@@ -6,14 +6,15 @@
 {% block content %}
 <div class="shell civic-guide guide-page terms-page">
     <header class="terms-hero">
-        <h1>Terms of use.</h1>
-        <p>What to report, what to include, and how to read a recorded outcome.</p>
+        <h1>Terms of use</h1>
+        <p>How to use CivicConnect responsibly, from writing a report to checking the outcome.</p>
     </header>
     <div class="terms-layout">
         <nav class="terms-index" aria-label="On this page">
             <h2>On this page</h2>
             <a href="#scope">What to report</a>
             <a href="#details">What to include</a>
+            <a href="#example">Example report</a>
             <a href="#outcomes">Recorded outcomes</a>
             <a href="#public-data">Reading public data</a>
         </nav>
@@ -21,15 +22,30 @@
         <div class="terms-articles">
             <section id="scope">
                 <span class="terms-number" aria-hidden="true">01</span>
-                <div><h2>What to report</h2><p>Use CivicConnect for public infrastructure issues such as damaged roads, leaking pipes, broken streetlights, or overflowing public bins.</p></div>
+                <div><h2>What to report</h2><p>Use CivicConnect for public infrastructure issues such as damaged roads, leaking pipes, broken streetlights, or overflowing public bins.</p><p>If you find a report for the same issue, check its timeline before starting another. A fresh report makes more sense when it describes a separate issue or location.</p></div>
             </section>
             <section id="details">
                 <span class="terms-number" aria-hidden="true">02</span>
-                <div><h2>What to include</h2><p>Describe what you observed, choose the closest category, and mark the location. Use a specific landmark if it helps staff find the issue. Leave names, phone numbers, and other personal details out of the report text.</p></div>
+                <div><h2>What to include</h2><p>Describe what you observed, choose the closest category, and mark the location. Use a specific landmark if it helps staff find the issue.</p>
+                    <ul class="terms-checklist">
+                        <li>Put the issue and nearby landmark in the title.</li>
+                        <li>Explain where it is and how it affects the road, footpath, or shared space.</li>
+                        <li>Leave names, phone numbers, and other personal details out of the report text.</li>
+                    </ul>
+                </div>
             </section>
+            <aside class="terms-example" id="example" aria-labelledby="report-example-title">
+                <h2 id="report-example-title">Example report</h2>
+                <dl>
+                    <div><dt>Title</dt><dd>Streetlight out beside the east park gate</dd></div>
+                    <div><dt>Category</dt><dd>Broken streetlight</dd></div>
+                    <div><dt>Description</dt><dd>The first light beside the east gate was out this evening. The footpath between the gate and the crossing was dark.</dd></div>
+                    <div><dt>Location</dt><dd>Place the pin at the streetlight.</dd></div>
+                </dl>
+            </aside>
             <section id="outcomes">
                 <span class="terms-number" aria-hidden="true">03</span>
-                <div><h2>Recorded outcomes</h2><p><strong>Resolved</strong> means a staff member recorded a resolution. If the issue is fixed, you can confirm it. If it is still there, reopen your report and explain what remains.</p><a class="guide-action" href="{% url 'mine' %}">Go to My reports <span aria-hidden="true">→</span></a></div>
+                <div><h2>Recorded outcomes</h2><p><strong>Resolved</strong> means a staff member recorded a resolution. If the issue is fixed, you can confirm it. If it is still there, reopen your report and explain what remains.</p><p>Keep any follow-up note about what you found at the location. For example, “The light is now on, but it goes out again after a few minutes” gives staff something specific to check.</p><a class="guide-action" href="{% url 'mine' %}">Go to My reports <span aria-hidden="true">→</span></a></div>
             </section>
             <section id="public-data">
                 <span class="terms-number" aria-hidden="true">04</span>
