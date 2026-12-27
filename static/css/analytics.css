@@ -1,0 +1,70 @@
+.analytics-scale { margin: 0 0 14px; }
+.analytics-charts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 16px;
+}
+.analytics-charts .panel { min-width: 0; overflow: hidden; }
+.analytics-volume-wide { grid-column: 1 / -1; }
+.analytics-bars {
+    display: grid;
+    gap: 11px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.analytics-bars li {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(2ch, auto);
+    align-items: center;
+    gap: 12px;
+}
+.analytics-bar-label { font-size: .86rem; line-height: 1.35; overflow-wrap: anywhere; }
+.analytics-count { min-width: 3ch; text-align: right; font-weight: 680; font-variant-numeric: tabular-nums; }
+
+.analytics-meter {
+    display: block;
+    appearance: none;
+    width: 100%;
+    height: 11px;
+    border: 0;
+    border-radius: 20px;
+    background: var(--surface-2);
+}
+.analytics-meter::-webkit-meter-bar {
+    height: 100%;
+    border: 0;
+    border-radius: inherit;
+    background: var(--surface-2);
+}
+.analytics-meter::-webkit-meter-optimum-value {
+    height: 100%;
+    border-radius: inherit;
+    background: #1367d5;
+}
+.analytics-meter::-moz-meter-bar {
+    border-radius: inherit;
+    background: #1367d5;
+}
+html[data-city-theme="dark"] .analytics-meter::-webkit-meter-optimum-value { background: #80b9ff; }
+html[data-city-theme="dark"] .analytics-meter::-moz-meter-bar { background: #80b9ff; }
+.analytics-trend { gap: clamp(2px, .4vw, 6px); }
+.analytics-trend .trend-bar { min-width: 0; animation: none; background: #1367d5; }
+.analytics-trend .analytics-trend-empty { min-height: 0; background: none; }
+html[data-city-theme="dark"] .analytics-trend .trend-bar:not(.analytics-trend-empty) { background: #80b9ff; }
+.analytics-trend-dates { display: flex; justify-content: space-between; gap: 12px; margin-block: 5px 15px; }
+.analytics-empty { margin: 0; }
+.analytics-explainer { margin-top: 16px; }
+.analytics-explainer summary { padding: 13px 18px; font-weight: 680; cursor: pointer; }
+.analytics-explainer .panel-body { padding-top: 0; }
+.analytics-explainer .panel-body p:last-child { margin-bottom: 0; }
+
+@media (max-width: 800px) {
+    .analytics-charts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 460px) {
+    .analytics-bars li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+    .analytics-meter { grid-column: 1 / -1; grid-row: 2; }
+    .analytics-count { grid-column: 2; grid-row: 1; }
+}

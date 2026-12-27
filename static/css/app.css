@@ -3386,45 +3386,6 @@ textarea:focus {
 }
 
 
-.bar-chart {
-  display: grid;
-  gap: 10px;
-}
-
-.bar-row {
-  display: grid;
-  grid-template-columns: minmax(100px, 180px) minmax(0, 1fr) 50px;
-  gap: 10px;
-  align-items: center;
-  font-size: 0.8rem;
-}
-
-.bar-track {
-  height: 10px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #1769ff, #65a8ff);
-  animation: barGrow 880ms cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--index, 0) * 80ms);
-  transform-origin: left;
-}
-
-@keyframes barGrow {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-
-.bar-value {
-  text-align: right;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-}
-
 
 @media (max-width: 1020px) {
   .hero-grid,
@@ -3681,10 +3642,6 @@ textarea:focus {
 
   .hero-stat:last-child {
     border-bottom: 0;
-  }
-
-  .bar-row {
-    grid-template-columns: 100px minmax(0, 1fr) 38px;
   }
 
   .pulse-report-row {

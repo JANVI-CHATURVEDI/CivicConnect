@@ -1157,6 +1157,31 @@ class PageRenderingTests(TestCase):
         for url in ("/dashboard/", "/analytics/", f"/reports/{self.report.id}/", "/notifications/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
+    def test_analytics_renders_values_and_groups_legacy_telangana_codes(self):
+        for state in ("TG", "TS"):
+            Report.objects.create(
+                citizen=self.citizen, title=state, category="road", state=state, latitude=17.39, longitude=78.49
+            )
+        self.client.force_login(self.boss)
+        response = self.client.get("/analytics/")
+        self.assertContains(
+            response,
+            '<meter class="analytics-meter" min="0" max="3" value="2" aria-hidden="true"></meter>',
+            html=True,
+        )
+        self.assertEqual(
+            response.context["by_state"],
+            [
+                {"key": "TG", "label": "Telangana", "count": 2},
+                {"key": "UP", "label": "Uttar Pradesh", "count": 1},
+            ],
+        )
+        trend = response.context["trend"]
+        self.assertEqual(len(trend), 30)
+        self.assertEqual(sum(point["count"] for point in trend), 3)
+        self.assertEqual(trend[0]["count"], 0)
+        self.assertEqual(trend[-1]["day"], timezone.localdate())
+
     def test_officer_and_superadmin_pages_render(self):
         self.client.login(username="page_off", password="Pass12345")
         for url in ("/my-tasks/", f"/reports/{self.report.id}/", "/dashboard/"):

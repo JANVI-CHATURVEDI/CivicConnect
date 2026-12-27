@@ -1,0 +1,19 @@
+{% load l10n %}
+<section class="panel analytics-breakdown" aria-labelledby="{{ chart_id }}">
+    <div class="panel-head"><h2 id="{{ chart_id }}">{{ title }}</h2></div>
+    <div class="panel-body">
+        {% if rows %}
+            <ul class="analytics-bars">
+                {% for row in rows %}
+                    <li>
+                        <span class="analytics-bar-label">{{ row.label }}</span>
+                        <meter class="analytics-meter" min="0" max="{{ total|unlocalize }}" value="{{ row.count|unlocalize }}" aria-hidden="true"></meter>
+                        <span class="analytics-count">{{ row.count }}</span>
+                    </li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="small muted analytics-empty">No reports in scope.</p>
+        {% endif %}
+    </div>
+</section>

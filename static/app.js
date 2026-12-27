@@ -151,10 +151,6 @@
     fill.style.setProperty("--index", index);
   });
   
-  $all(".bar-fill").forEach(function(fill, index) {
-    fill.style.setProperty("--index", index);
-  });
-
   $all("[data-copy-url]").forEach(function (button) {
     button.addEventListener("click", async function (event) {
       event.preventDefault();

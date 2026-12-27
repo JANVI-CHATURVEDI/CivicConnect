@@ -1575,7 +1575,7 @@ def analytics(request):
             "label": category_labels.get(row["category"], row["category"]),
             "count": row["count"],
         }
-        for row in qs.values("category").annotate(count=Count("id")).order_by("-count")
+        for row in qs.values("category").annotate(count=Count("id")).order_by("-count", "category")
     ]
     by_status = [
         {
@@ -1583,41 +1583,39 @@ def analytics(request):
             "label": status_labels.get(row["status"], row["status"]),
             "count": row["count"],
         }
-        for row in qs.values("status").annotate(count=Count("id")).order_by("status")
+        for row in qs.values("status").annotate(count=Count("id")).order_by("-count", "status")
     ]
-    by_state = (
-        [
-            {
-                "key": row["state"],
-                "label": dict(STATES).get(row["state"], row["state"]),
-                "count": row["count"],
-            }
-            for row in qs.exclude(state="").values("state").annotate(count=Count("id")).order_by("-count")
+    by_state = []
+    if profile.role == "superadmin":
+        state_labels = dict(STATES)
+        state_counts = {}
+        for row in qs.values("state").annotate(count=Count("id")).order_by():
+            state = "TG" if row["state"] == "TS" else row["state"]
+            state_counts[state] = state_counts.get(state, 0) + row["count"]
+        by_state = [
+            {"key": state, "label": state_labels.get(state, state or "Not recorded"), "count": count}
+            for state, count in state_counts.items()
         ]
-        if profile.role == "superadmin"
-        else []
-    )
-    all_counts = [row["count"] for row in by_category] or [1]
-    peak = max(all_counts)
-    for row in by_category:
-        row["share"] = round(100 * row["count"] / peak) if peak else 0
-    total = qs.count()
-    status_peak = max([row["count"] for row in by_status] or [1])
-    for row in by_status:
-        row["share"] = round(100 * row["count"] / status_peak) if status_peak else 0
+        by_state.sort(key=lambda row: (-row["count"], row["label"]))
+    total = sum(row["count"] for row in by_category)
     resolved_qs = qs.filter(status__in=("resolved", "confirmed"), resolved_at__isnull=False)
     avg_resolution = resolved_qs.annotate(
         duration=ExpressionWrapper(F("resolved_at") - F("created_at"), output_field=DurationField())
     ).aggregate(avg=Avg("duration"))["avg"]
-    since = timezone.now() - timedelta(days=30)
-    trend = list(
-        qs.filter(created_at__gte=since)
+    today = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+    since = today - timedelta(days=29)
+    daily_counts = dict(
+        qs.filter(created_at__gte=since, created_at__lt=today + timedelta(days=1))
         .annotate(day=TruncDate("created_at"))
         .values("day")
         .annotate(count=Count("id"))
-        .order_by("day")
+        .values_list("day", "count")
     )
-    trend_peak = max([row["count"] for row in trend] or [1])
+    trend = []
+    if daily_counts:
+        for offset in range(30):
+            day = (since + timedelta(days=offset)).date()
+            trend.append({"day": day, "count": daily_counts.get(day, 0)})
     return render(
         request,
         "analytics.html",
@@ -1628,10 +1626,10 @@ def analytics(request):
             "by_status": by_status,
             "by_state": by_state,
             "avg_resolution_hours": (
-                round(avg_resolution.total_seconds() / 3600, 1) if avg_resolution else None
+                round(avg_resolution.total_seconds() / 3600, 1) if avg_resolution is not None else None
             ),
             "trend": trend,
-            "trend_peak": trend_peak,
+            "trend_peak": max(daily_counts.values(), default=0),
         },
     )
 

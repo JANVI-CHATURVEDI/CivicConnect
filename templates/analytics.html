@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Analytics — CivicConnect{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/analytics.css' %}">{% endblock %}
 {% block content %}
-<div class="shell page">
+<div class="shell page analytics-page">
     <div class="page-header">
         <div>
             <span class="eyebrow">{% if profile.role == 'superadmin' %}National{% else %}State{% endif %} analytics</span>
@@ -13,94 +15,53 @@
 
     <div class="stat-grid metric-cards">
         <div class="stat"><span class="stat-label">Reports in scope</span><strong class="stat-value">{{ total }}</strong><span class="stat-detail">Visible to your role</span></div>
-        <div class="stat"><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved reports only</span></div>
+        <div class="stat"><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved or confirmed reports</span></div>
         <div class="stat"><span class="stat-label">Statuses recorded</span><strong class="stat-value">{{ by_status|length }}</strong><span class="stat-detail">Distinct recorded statuses</span></div>
         <div class="stat"><span class="stat-label">Categories in use</span><strong class="stat-value">{{ by_category|length }}</strong><span class="stat-detail">Across this scope</span></div>
     </div>
 
-    <div class="split">
-        <div class="stack">
-            <section class="panel">
-                <div class="panel-head"><h2>Reports by category</h2></div>
-                <div class="panel-body">
-                    <div class="bar-chart">
-                        {% for row in by_category %}
-                            <div class="bar-row">
-                                <span>{{ row.label }}</span>
-                                <span class="bar-track"><span class="bar-fill" style="width:{{ row.share }}%"></span></span>
-                                <span class="bar-value">{{ row.count }}</span>
-                            </div>
-                        {% empty %}<p class="small muted">No reports in scope.</p>{% endfor %}
+    <p class="analytics-scale small muted">Each horizontal bar shows a share of the {{ total }} report{{ total|pluralize }} in scope. The number beside it is the report count.</p>
+    <div class="analytics-charts">
+        {% include '_analytics_breakdown.html' with chart_id='analytics-category' title='Reports by category' rows=by_category %}
+        {% include '_analytics_breakdown.html' with chart_id='analytics-status' title='Reports by status' rows=by_status %}
+        {% if by_state %}
+            {% include '_analytics_breakdown.html' with chart_id='analytics-state' title='Reports by state' rows=by_state %}
+        {% endif %}
+
+        <section class="panel analytics-volume{% if not by_state %} analytics-volume-wide{% endif %}" aria-labelledby="analytics-volume">
+            <div class="panel-head"><h2 id="analytics-volume">New reports, last 30 days</h2></div>
+            <div class="panel-body">
+                {% if trend %}
+                    <div class="trend analytics-trend" aria-hidden="true">
+                        {% for row in trend %}
+                            <div class="trend-bar{% if not row.count %} analytics-trend-empty{% endif %}" style="height:{% widthratio row.count trend_peak 100 %}%" title="{{ row.day|date:'j M Y' }}: {{ row.count }} report{{ row.count|pluralize }}"></div>
+                        {% endfor %}
                     </div>
-                </div>
-            </section>
-
-            <section class="panel">
-                <div class="panel-head"><h2>Reports by status</h2></div>
-                <div class="panel-body">
-                    <div class="bar-chart">
-                        {% for row in by_status %}
-                            <div class="bar-row">
-                                <span>{{ row.label }}</span>
-                                <span class="bar-track"><span class="bar-fill" style="width:{{ row.share }}%"></span></span>
-                                <span class="bar-value">{{ row.count }}</span>
-                            </div>
-                        {% empty %}<p class="small muted">No reports in scope.</p>{% endfor %}
-                    </div>
-                </div>
-            </section>
-
-            {% if by_state %}
-                <section class="panel">
-                    <div class="panel-head"><h2>Reports by state</h2></div>
-                    <div class="panel-body">
-                        <div class="bar-chart">
-                            {% for row in by_state %}
-                                <div class="bar-row">
-                                    <span>{{ row.label }}</span>
-                                    <span class="bar-track"><span class="bar-fill" style="width:{% widthratio row.count total 100 %}%"></span></span>
-                                    <span class="bar-value">{{ row.count }}</span>
-                                </div>
-                            {% endfor %}
-                        </div>
-                    </div>
-                </section>
-            {% endif %}
-
-            <section class="panel">
-                <div class="panel-head"><h2>New reports, last 30 days</h2></div>
-                <div class="panel-body">
-                    {% if trend %}
-                        <div class="trend" aria-hidden="true">
-                            {% for row in trend %}<div class="trend-bar" style="height:{% widthratio row.count trend_peak 100 %}%" title="{{ row.day }}: {{ row.count }}"></div>{% endfor %}
-                        </div>
-                        <details class="pulse-trend-counts">
-                            <summary>View daily report counts</summary>
-                            <table class="data-table data-table--compact stack-table" aria-label="New reports by day">
-                                <thead><tr><th scope="col">Date</th><th scope="col">Reports</th></tr></thead>
-                                <tbody>
-                                    {% for row in trend %}
-                                        <tr><td data-label="Date">{{ row.day|date:"d M Y" }}</td><td data-label="Reports">{{ row.count }}</td></tr>
-                                    {% endfor %}
-                                </tbody>
-                            </table>
-                        </details>
-                    {% else %}
-                        <p class="small muted">No reports in the last 30 days.</p>
-                    {% endif %}
-                </div>
-            </section>
-        </div>
-
-        <aside class="stack">
-            <section class="panel">
-                <div class="panel-head"><h2>How to read this</h2></div>
-                <div class="panel-body">
-                    <p class="small muted">Counts include all reports in your permission scope. Staff see state- or assignment-scoped data only. The resolution average uses the timestamp recorded when work was marked resolved, not an external verification.</p>
-                    <p class="small muted" style="margin:0">CSV export is available from the work queue and includes only reports your role can access.</p>
-                </div>
-            </section>
-        </aside>
+                    <div class="analytics-trend-dates small muted"><span>{{ trend.0.day|date:"j M" }}</span><span>{% with last=trend|last %}{{ last.day|date:"j M" }}{% endwith %}</span></div>
+                    <details class="pulse-trend-counts">
+                        <summary>View daily report counts</summary>
+                        <table class="data-table data-table--compact stack-table" aria-label="New reports by day">
+                            <thead><tr><th scope="col">Date</th><th scope="col">Reports</th></tr></thead>
+                            <tbody>
+                                {% for row in trend %}
+                                    <tr><td data-label="Date">{{ row.day|date:"d M Y" }}</td><td data-label="Reports">{{ row.count }}</td></tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </details>
+                {% else %}
+                    <p class="small muted analytics-empty">No reports in the last 30 days.</p>
+                {% endif %}
+            </div>
+        </section>
     </div>
+
+    <details class="panel analytics-explainer">
+        <summary>How these counts are calculated</summary>
+        <div class="panel-body small muted">
+            <p>Counts include all reports you have permission to access. Average resolution is the time from filing to the recorded resolution timestamp.</p>
+            <p>Download a CSV from the <a href="{% url 'dashboard' %}">work queue</a> to review the underlying reports.</p>
+        </div>
+    </details>
 </div>
 {% endblock %}
