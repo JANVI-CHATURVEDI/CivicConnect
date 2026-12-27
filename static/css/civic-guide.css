@@ -1,0 +1,291 @@
+.civic-guide {
+    --guide-ink: #112341;
+    --guide-muted: #465f83;
+    --guide-link: #0757bd;
+    --guide-line: #d2e1f5;
+    --guide-surface: #fff;
+    --guide-soft: #f1f7ff;
+    --guide-active: #e3efff;
+    --guide-shadow: 0 10px 28px #284f8414;
+    color: var(--guide-ink);
+}
+
+html[data-city-theme="dark"] .civic-guide {
+    --guide-ink: #f0f5ff;
+    --guide-muted: #bbcce7;
+    --guide-link: #a9d0ff;
+    --guide-line: #395372;
+    --guide-surface: #172842;
+    --guide-soft: #1c3151;
+    --guide-active: #254571;
+    --guide-shadow: 0 10px 28px #050b1745;
+}
+
+.civic-guide :is(a, button, summary):focus-visible {
+    outline: 2px solid var(--guide-link);
+    outline-offset: 3px;
+}
+
+.guide-page { padding-block: clamp(22px, 3.8vw, 50px) clamp(36px, 5vw, 64px); }
+
+.guide-hero {
+    display: grid;
+    align-content: center;
+    gap: 12px;
+    min-height: clamp(165px, 20vw, 250px);
+    margin-bottom: clamp(22px, 3.4vw, 42px);
+    padding: clamp(22px, 4.5vw, 62px);
+    border: 1px solid var(--guide-line);
+    border-radius: 23px;
+    background:
+        linear-gradient(90deg, #f6faff 14%, #edf6fff5 42%, #d8ecff49 84%),
+        url("../images/better-city-park.webp") right 52% / cover;
+    box-shadow: var(--guide-shadow);
+}
+
+.guide-hero h1,
+.guide-topic-head h2 {
+    margin: 0;
+    color: var(--guide-ink);
+    font-family: var(--font-sans);
+    font-weight: 790;
+    letter-spacing: -.045em;
+}
+
+.guide-hero h1 { font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.03; }
+.guide-hero p { max-width: 48ch; margin: 0; color: var(--guide-muted); }
+
+.guide-page-layout {
+    display: grid;
+    grid-template-columns: minmax(175px, .27fr) minmax(0, 1fr);
+    align-items: start;
+    gap: clamp(20px, 4vw, 48px);
+}
+
+.guide-page-rail {
+    position: sticky;
+    top: 20px;
+    align-self: start;
+    padding: 9px;
+    border: 1px solid var(--guide-line);
+    border-radius: 18px;
+    background: var(--guide-surface);
+    box-shadow: var(--guide-shadow);
+}
+
+.guide-nav { display: grid; gap: 4px; }
+.guide-nav a {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 8px 11px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: var(--guide-ink);
+    font-size: .86rem;
+    font-weight: 690;
+    text-decoration: none;
+}
+.guide-nav .icon { flex: none; width: 17px; height: 17px; color: var(--guide-link); }
+.guide-nav a:hover, .guide-nav a[aria-current="location"] {
+    background: var(--guide-active);
+    border-color: var(--guide-line);
+    color: var(--guide-link);
+}
+
+.guide-page-topics { display: grid; gap: clamp(22px, 3.6vw, 45px); }
+
+.guide-page .guide-topic {
+    padding: clamp(20px, 3vw, 40px);
+    border: 1px solid var(--guide-line);
+    border-radius: 20px;
+    background: var(--guide-surface);
+    box-shadow: var(--guide-shadow);
+    scroll-margin-top: 18px;
+}
+
+.guide-page .guide-topic:target { border-color: var(--guide-link); }
+.guide-topic-head { display: flex; align-items: flex-start; gap: 13px; margin-bottom: 22px; }
+.guide-topic-head h2 { font-size: clamp(1.36rem, 2.7vw, 2rem); line-height: 1.14; }
+.guide-topic-head h2:focus { outline: none; }
+.guide-topic-head p { margin: 5px 0 0; color: var(--guide-muted); }
+.guide-symbol {
+    display: grid;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border: 1px solid var(--guide-line);
+    border-radius: 13px;
+    background: var(--guide-active);
+    color: var(--guide-link);
+}
+.guide-symbol .icon { width: 22px; height: 22px; }
+
+.guide-accordion { display: grid; gap: 8px; }
+.civic-guide .guide-accordion details {
+    margin: 0;
+    border: 1px solid var(--guide-line);
+    border-radius: 12px;
+    background: var(--guide-soft);
+}
+.guide-accordion details[open] { background: var(--guide-surface); }
+.guide-accordion summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    min-height: 48px;
+    padding: 11px 14px;
+    border-radius: 11px;
+    color: var(--guide-ink);
+    font-weight: 700;
+    font-size: .94rem;
+    line-height: 1.4;
+    list-style: none;
+    cursor: pointer;
+}
+.guide-accordion summary::-webkit-details-marker { display: none; }
+.guide-accordion summary::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    flex: none;
+    margin-right: 3px;
+    border: solid var(--guide-link);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+}
+.guide-accordion details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+.guide-accordion summary:hover { background: var(--guide-active); }
+.guide-accordion p { max-width: 66ch; margin: 0; padding: 0 14px 15px; color: var(--guide-muted); }
+.guide-accordion p a, .civic-guide .guide-text-link, .guide-dialog-footer a { color: var(--guide-link); text-underline-offset: 3px; }
+
+.guide-privacy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+.guide-privacy-grid article {
+    padding: 15px;
+    border: 1px solid var(--guide-line);
+    border-radius: 14px;
+    background: var(--guide-soft);
+}
+.guide-privacy-grid .icon { display: block; width: 21px; height: 21px; margin-bottom: 9px; color: var(--guide-link); }
+.guide-privacy-grid h3, .guide-rules h3 { margin: 0; color: var(--guide-ink); font: 730 1rem/1.3 var(--font-sans); }
+.guide-privacy-grid ul { display: grid; gap: 5px; margin: 8px 0 0; padding-inline-start: 18px; color: var(--guide-muted); }
+.guide-privacy-grid li::marker { color: var(--guide-link); }
+
+.guide-note {
+    margin: 14px 0 0;
+    padding: 11px 14px;
+    border-inline-start: 3px solid var(--guide-link);
+    border-radius: 0 9px 9px 0;
+    background: var(--guide-soft);
+    color: var(--guide-muted);
+}
+.guide-note strong { display: block; color: var(--guide-ink); }
+
+.guide-rules { display: grid; gap: 0; counter-reset: guide-rule; padding: 0; margin: 0; list-style: none; }
+.guide-rules li {
+    display: grid;
+    grid-template-columns: 32px 1fr;
+    gap: 12px;
+    align-items: start;
+    padding-block: 13px;
+    border-top: 1px solid var(--guide-line);
+    counter-increment: guide-rule;
+}
+.guide-rules li::before {
+    content: counter(guide-rule);
+    display: grid;
+    width: 30px;
+    height: 30px;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--guide-active);
+    color: var(--guide-link);
+    font-weight: 750;
+}
+.guide-rules p { margin: 4px 0 0; color: var(--guide-muted); }
+.guide-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; margin-top: 18px; }
+.guide-actions a, .guide-dialog-footer a { font-size: .87rem; font-weight: 700; }
+
+dialog.public-preview.civic-guide-dialog {
+    width: min(830px, calc(100% - 32px));
+    max-height: min(760px, calc(100dvh - 32px));
+    padding: 0;
+    border: 1px solid var(--guide-line);
+    border-radius: 22px;
+    background: var(--guide-surface);
+    box-shadow: 0 22px 70px #050e2955;
+    overscroll-behavior: contain;
+    animation: none;
+}
+dialog.civic-guide-dialog::backdrop { background: #0b183c80; animation: none; }
+
+.guide-dialog-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--guide-line);
+    background: linear-gradient(110deg, var(--guide-surface), var(--guide-active));
+}
+
+.guide-dialog-header h2 { margin: 0; color: var(--guide-ink); font: 780 1.04rem/1.2 var(--font-sans); letter-spacing: -.025em; }
+.guide-close {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--guide-line);
+    border-radius: 12px;
+    background: var(--guide-surface);
+    color: var(--guide-ink);
+    cursor: pointer;
+}
+.guide-close:hover { background: var(--guide-active); color: var(--guide-link); }
+.guide-close .icon { width: 18px; height: 18px; }
+
+.guide-dialog-layout { display: grid; grid-template-columns: 182px minmax(0, 1fr); }
+.guide-dialog-rail {
+    padding: 11px;
+    border-right: 1px solid var(--guide-line);
+    background: var(--guide-soft);
+}
+.guide-dialog-content { padding: clamp(18px, 3vw, 29px); }
+.guide-dialog-content :is(.guide-topic-head p, .guide-accordion p, .guide-rules p, .guide-note) { line-height: 1.5; }
+.guide-dialog-footer { padding: 12px 20px; border-top: 1px solid var(--guide-line); background: var(--guide-soft); }
+
+html[data-city-theme="dark"] .guide-hero {
+    background:
+        linear-gradient(90deg, #142746 16%, #162d4dee 46%, #20456c65 85%),
+        url("../images/better-city-park.webp") right 52% / cover;
+}
+html[data-city-theme="dark"] .civic-guide-dialog :is(h2, h3) { color: var(--guide-ink); }
+html[data-city-theme="dark"] .civic-guide-dialog p { color: var(--guide-muted); }
+
+@media (max-width: 660px) {
+    .guide-page-layout, .guide-dialog-layout { grid-template-columns: 1fr; }
+    .guide-page-rail { position: static; }
+    .guide-nav { display: flex; flex-wrap: wrap; }
+    .guide-nav a { flex: 1 0 auto; justify-content: center; white-space: nowrap; }
+    .guide-dialog-rail { padding: 6px; border-right: 0; border-bottom: 1px solid var(--guide-line); }
+    .guide-dialog-header, .guide-dialog-footer { padding-inline: 14px; }
+    .guide-hero { background: linear-gradient(115deg, #f8fbff, #ddedff); }
+    html[data-city-theme="dark"] .guide-hero { background: linear-gradient(115deg, #142746, #223c63); }
+}
+
+@media (max-width: 450px) {
+    .guide-privacy-grid { grid-template-columns: 1fr; }
+    .guide-nav a { gap: 6px; padding-inline: 7px; font-size: .8rem; }
+    .guide-nav .icon { width: 15px; height: 15px; }
+    .guide-topic-head { gap: 9px; }
+    .guide-symbol { width: 36px; height: 36px; flex-basis: 36px; }
+    .guide-symbol .icon { width: 18px; height: 18px; }
+}

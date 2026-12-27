@@ -1,0 +1,12 @@
+{% load static %}
+<nav class="guide-nav" aria-label="Guide sections">
+    <a href="{% if dialog_navigation %}{% url 'site_guide' %}{% endif %}#faq" {% if dialog_navigation %}data-guide-topic="faq"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-alert"></use></svg><span>FAQ</span>
+    </a>
+    <a href="{% if dialog_navigation %}{% url 'site_guide' %}{% endif %}#privacy" {% if dialog_navigation %}data-guide-topic="privacy"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg><span>Privacy</span>
+    </a>
+    <a href="{% if dialog_navigation %}{% url 'site_guide' %}{% endif %}#terms" {% if dialog_navigation %}data-guide-topic="terms"{% endif %}>
+        <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clipboard-list"></use></svg><span>Terms of use</span>
+    </a>
+</nav>

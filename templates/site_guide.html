@@ -1,23 +1,19 @@
 {% extends 'base.html' %}
-{% block title %}Help and public data — CivicConnect{% endblock %}
+{% block title %}CivicConnect guide{% endblock %}
+{% block description %}Learn how to file and follow reports and what CivicConnect shares in the public record.{% endblock %}
 {% block content %}
-<div class="shell-narrow page">
-    <header class="page-header">
-        <div><span class="eyebrow">CivicConnect</span><h1>Help and public data</h1></div>
+<div class="shell civic-guide guide-page">
+    <header class="guide-hero">
+        <h1>CivicConnect guide</h1>
+        <p>Find answers about reporting an issue, following the work, and what appears in Civic Pulse.</p>
     </header>
-    <div class="stack">
-        <section class="panel" id="faq">
-            <div class="panel-head"><h2>Frequently asked questions</h2></div>
-            <div class="panel-body">{% include '_civic_help_content.html' with section='faq' %}</div>
-        </section>
-        <section class="panel" id="privacy">
-            <div class="panel-head"><h2>Privacy in the public record</h2></div>
-            <div class="panel-body">{% include '_civic_help_content.html' with section='privacy' %}</div>
-        </section>
-        <section class="panel" id="terms">
-            <div class="panel-head"><h2>Using CivicConnect</h2></div>
-            <div class="panel-body">{% include '_civic_help_content.html' with section='terms' %}</div>
-        </section>
+    <div class="guide-page-layout">
+        <aside class="guide-page-rail">{% include '_civic_guide_nav.html' %}</aside>
+        <div class="guide-page-topics">
+            {% include '_civic_help_content.html' with section='faq' %}
+            {% include '_civic_help_content.html' with section='privacy' %}
+            {% include '_civic_help_content.html' with section='terms' %}
+        </div>
     </div>
 </div>
 {% endblock %}

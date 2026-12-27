@@ -1,9 +1,61 @@
-{% if section == 'faq' %}
-    <details><summary>How do I file a report?</summary><p>Open the <a href="{% url 'new' %}">report form</a>, choose a category, describe the issue, and mark its location.</p></details>
-    <details><summary>Where can I follow my report?</summary><p><a href="{% url 'mine' %}">My reports</a> shows the status and history of reports you submitted.</p></details>
-{% elif section == 'privacy' %}
-    <p>Civic Pulse publishes selected report fields and rounded locations. Reporter contact details, private staff notes, and exact coordinates stay private. Public photos are shown only when their blurred version is ready.</p>
-    <p><a href="{% url 'public_reports' %}#method">Read how Civic Pulse works</a>.</p>
-{% elif section == 'terms' %}
-    <p>Use CivicConnect to report local infrastructure issues. Include relevant details and avoid posting private information. Public reports reflect recorded activity and are not independent audits of service quality.</p>
-{% endif %}
+{% load static %}
+<section class="guide-topic guide-topic-{{ section }}" {% if in_dialog %}data-guide-panel="{{ section }}" hidden{% else %}id="{{ section }}"{% endif %}>
+    {% if section == 'faq' %}
+    <header class="guide-topic-head">
+        <span class="guide-symbol"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-alert"></use></svg></span>
+        <div><h2 tabindex="-1">Frequently asked questions</h2><p>File a report, follow its progress, and tell us if the issue is still there.</p></div>
+    </header>
+    <div class="guide-accordion">
+        <details>
+            <summary>How do I file a report?</summary>
+            <p>Sign in and open the <a href="{% url 'new' %}">report form</a>. Choose a category, describe what you see, and mark the location. A recent photo can help staff see what needs fixing.</p>
+        </details>
+        <details>
+            <summary>Do I need to upload a photo?</summary>
+            <p>No. You can submit without a photo, but you still need a valid location. If you add a photo, use a clear image of the issue and avoid including faces, number plates, or private details.</p>
+        </details>
+        <details>
+            <summary>Where can I see what happened after I reported it?</summary>
+            <p>Open the issue from <a href="{% url 'mine' %}">My reports</a>. Its timeline shows recorded status changes, including when staff assign the report or mark it resolved.</p>
+        </details>
+        <details>
+            <summary>What if it says resolved but the problem is still there?</summary>
+            <p>Open your report and choose the option to reopen it. Add a short note about what still needs work so staff know what to check.</p>
+        </details>
+    </div>
+    <div class="guide-actions">
+        <a class="city-button" href="{% url 'new' %}">Report an issue <span aria-hidden="true">→</span></a>
+        <a class="guide-text-link" href="{% url 'home' %}#how-it-works">See how reporting works <span aria-hidden="true">→</span></a>
+    </div>
+    {% elif section == 'privacy' %}
+    <header class="guide-topic-head">
+        <span class="guide-symbol"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg></span>
+        <div><h2 tabindex="-1">Privacy in the public record</h2><p>See what appears in Civic Pulse and what stays with your report.</p></div>
+    </header>
+    <div class="guide-privacy-grid">
+        <article>
+            <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#eye"></use></svg>
+            <h3>Visible in Civic Pulse</h3>
+            <ul><li>Selected fields such as the title, category, and status</li><li>Rounded locations on the public map</li><li>Public photos after the blurred copy is ready</li></ul>
+        </article>
+        <article>
+            <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#lock"></use></svg>
+            <h3>Kept out of Civic Pulse</h3>
+            <ul><li>Reporter names and contact details</li><li>Exact coordinates and private staff notes</li><li>Original photo files</li></ul>
+        </article>
+    </div>
+    <p class="guide-note"><strong>Before you submit</strong> Keep names, phone numbers, and other personal details out of the title and description.</p>
+    <div class="guide-actions"><a class="guide-text-link" href="{% url 'public_reports' %}#method">Read how Civic Pulse data is published <span aria-hidden="true">→</span></a></div>
+    {% elif section == 'terms' %}
+    <header class="guide-topic-head">
+        <span class="guide-symbol"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clipboard-list"></use></svg></span>
+        <div><h2 tabindex="-1">Using CivicConnect</h2><p>What to report, what to include, and how to read a recorded status.</p></div>
+    </header>
+    <ol class="guide-rules">
+        <li><div><h3>Report a public infrastructure issue</h3><p>Use CivicConnect for issues such as potholes, leaking pipes, broken streetlights, or overflowing public bins.</p></div></li>
+        <li><div><h3>Describe what you observed</h3><p>Choose the closest category and mark the issue on the map. Include details that help staff find and assess the problem.</p></div></li>
+        <li><div><h3>Check the recorded outcome</h3><p>A resolved status means staff recorded a resolution. If your report is marked resolved and the issue remains, you can reopen it from My reports.</p></div></li>
+    </ol>
+    <div class="guide-actions"><a class="guide-text-link" href="{% url 'mine' %}">Go to My reports <span aria-hidden="true">→</span></a></div>
+    {% endif %}
+</section>
