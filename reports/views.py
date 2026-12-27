@@ -1341,6 +1341,24 @@ def _apply_common_filters(qs, request):
     return qs
 
 
+def _queue_attention_filters(now):
+    return {
+        "overdue": Q(sla_due__lt=now) & ~Q(status__in=("resolved", "confirmed")),
+        "review": Q(needs_review=True),
+        "escalated": Q(
+            priority__in=("high", "critical"),
+            status__in=("reported", "acknowledged"),
+            created_at__lt=now - timedelta(hours=ESCALATION_HOURS),
+        ),
+    }
+
+
+def _filtered_staff_queue(request, profile):
+    qs = _apply_common_filters(perm.staff_scope(profile), request)
+    attention = _queue_attention_filters(timezone.now()).get(request.GET.get("attention"))
+    return qs.filter(attention) if attention is not None else qs
+
+
 @login_required
 def dashboard(request):
     profile = get_profile(request.user)
@@ -1359,20 +1377,23 @@ def dashboard(request):
     risk_enabled = feature_enabled("PREDICTION")
     risk_filter = risk_enabled and request.GET.get("risk") == "high"
     risk_tables = prediction.PredictionTables.load() if risk_enabled else None
-    escalation_cutoff = timezone.now() - timedelta(hours=ESCALATION_HOURS)
+    attention_filters = _queue_attention_filters(timezone.now())
+    selected_attention = request.GET.get("attention")
+    if selected_attention not in attention_filters:
+        selected_attention = ""
+    attention_counts = qs.aggregate(
+        **{name: Count("id", filter=condition) for name, condition in attention_filters.items()}
+    )
+    if selected_attention:
+        qs = qs.filter(attention_filters[selected_attention])
     counts = qs.aggregate(
         total=Count("id"),
         reported=Count("id", filter=Q(status="reported")),
         progress=Count("id", filter=Q(status="progress")),
         resolved=Count("id", filter=Q(status__in=("resolved", "confirmed"))),
-        review=Count("id", filter=Q(needs_review=True)),
-        overdue=Count("id", filter=Q(sla_due__lt=timezone.now()) & ~Q(status__in=("resolved", "confirmed"))),
+        review=Count("id", filter=attention_filters["review"]),
+        overdue=Count("id", filter=attention_filters["overdue"]),
     )
-    escalated_count = qs.filter(
-        priority__in=("high", "critical"),
-        status__in=("reported", "acknowledged"),
-        created_at__lt=escalation_cutoff,
-    ).count()
     page_qs = (
         qs.select_related("citizen", "assigned_to", "duplicate_of")
         .prefetch_related("votes")
@@ -1418,14 +1439,12 @@ def dashboard(request):
             "statuses": Report.STATUS,
             "profile": profile,
             "escalation_hours": ESCALATION_HOURS,
-            "escalation_cutoff": escalation_cutoff,
-            "escalated_count": escalated_count,
+            "attention_counts": attention_counts,
+            "selected_attention": selected_attention,
             "risk_enabled": risk_enabled,
             "risk_filter": risk_filter,
             "safety_enabled": safety_enabled,
             "safety_unacked_count": safety_unacked_count,
-            "needs_review_count": counts["review"],
-            "overdue_count": counts["overdue"],
             "briefing": _daily_briefing(qs),
             "clustering_enabled": clustering_enabled,
             "groups": groups,
@@ -1451,7 +1470,7 @@ def dashboard_map_data(request):
     profile = get_profile(request.user)
     if profile.role == "citizen":
         return JsonResponse({"reports": []}, status=403)
-    qs = _apply_common_filters(perm.staff_scope(profile), request)
+    qs = _filtered_staff_queue(request, profile)
     return JsonResponse({"reports": _report_geo_payload(qs)})
 
 
@@ -2753,7 +2772,7 @@ def export_csv(request):
         messages.error(request, "CSV export is limited to state administrators.")
         return redirect("dashboard")
     qs = (
-        _apply_common_filters(perm.staff_scope(profile), request)
+        _filtered_staff_queue(request, profile)
         .select_related("citizen", "assigned_to")
         .order_by("-created_at")[:CSV_MAX_ROWS]
     )

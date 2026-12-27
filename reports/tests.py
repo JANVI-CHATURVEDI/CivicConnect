@@ -1194,6 +1194,51 @@ class PageRenderingTests(TestCase):
         for url in ("/dashboard/", "/analytics/", f"/reports/{self.report.id}/", "/notifications/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
+    def test_queue_attention_filters_match_counts_and_respect_staff_scope(self):
+        overdue = self.report
+        overdue.sla_due = timezone.now() - timedelta(hours=1)
+        overdue.save(update_fields=["sla_due"])
+        review = Report.objects.create(
+            citizen=self.citizen,
+            title="Flagged report",
+            category="road",
+            state="UP",
+            latitude=26.85,
+            longitude=80.95,
+            needs_review=True,
+        )
+        escalated = Report.objects.create(
+            citizen=self.citizen,
+            title="Escalation candidate",
+            category="road",
+            state="UP",
+            latitude=26.85,
+            longitude=80.95,
+            priority="high",
+        )
+        Report.objects.filter(pk=escalated.pk).update(created_at=timezone.now() - timedelta(hours=49))
+        Report.objects.create(
+            citizen=self.citizen,
+            title="Out of scope flagged report",
+            category="road",
+            state="DL",
+            latitude=28.61,
+            longitude=77.21,
+            needs_review=True,
+        )
+        self.client.force_login(self.admin)
+        for key, report in (("overdue", overdue), ("review", review), ("escalated", escalated)):
+            with self.subTest(attention=key):
+                response = self.client.get("/dashboard/", {"attention": key})
+                self.assertEqual(response.context["attention_counts"][key], 1)
+                self.assertEqual(list(response.context["reports"]), [report])
+                self.assertContains(response, f'?attention={key}#bulkForm')
+
+        response = self.client.get("/dashboard/export/", {"attention": "review"})
+        self.assertContains(response, "Flagged report")
+        self.assertNotContains(response, "Out of scope flagged report")
+        self.assertNotContains(response, "Escalation candidate")
+
     def test_analytics_renders_values_and_groups_legacy_telangana_codes(self):
         for state in ("TG", "TS"):
             Report.objects.create(

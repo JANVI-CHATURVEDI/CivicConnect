@@ -47,12 +47,18 @@
         <div class="stat"><span class="stat-label">Resolved</span><strong class="stat-value">{{ stats.resolved }}</strong><span class="stat-detail">Resolved or confirmed</span></div>
     </div>
 
-    {% if overdue_count or needs_review_count or escalated_count %}
-        <div class="alert-strip">
-            {% if overdue_count %}<span class="alert-item danger">{{ overdue_count }} report{{ overdue_count|pluralize }} past the SLA target</span>{% endif %}
-            {% if needs_review_count %}<span class="alert-item">{{ needs_review_count }} report{{ needs_review_count|pluralize }} flagged for triage review</span>{% endif %}
-            {% if escalated_count %}<span class="alert-item danger">Escalated: {{ escalated_count }} high-priority report{{ escalated_count|pluralize }} unresolved for over {{ escalation_hours }}h</span>{% endif %}
-        </div>
+    {% if attention_counts.overdue or attention_counts.review or attention_counts.escalated or selected_attention %}
+        <nav class="queue-attention" aria-labelledby="queue-attention-title">
+            <div class="queue-attention-heading">
+                <h2 id="queue-attention-title">Needs attention</h2>
+                {% if selected_attention %}<a href="{% querystring attention=None page=None %}#bulkForm">Clear alert filter</a>{% endif %}
+            </div>
+            <div class="queue-attention-grid">
+                {% include '_queue_attention_card.html' with key='overdue' title='Overdue' description='Past the SLA target' icon='clock' count=attention_counts.overdue %}
+                {% include '_queue_attention_card.html' with key='review' title='Triage review' description='Flagged for staff review' icon='flag' count=attention_counts.review %}
+                {% with hours=escalation_hours|stringformat:"d" %}{% include '_queue_attention_card.html' with key='escalated' title='Needs escalation' description="High or critical · filed over "|add:hours|add:"h ago" icon='triangle-alert' count=attention_counts.escalated %}{% endwith %}
+            </div>
+        </nav>
     {% endif %}
 
     <div class="briefing">
@@ -69,6 +75,7 @@
     </div>
 
     <form class="filter-bar queue-filters" id="queue-filters" method="get" aria-label="Filter reports">
+        {% if selected_attention %}<input type="hidden" name="attention" value="{{ selected_attention }}">{% endif %}
         <div class="queue-filter-fields">
             <input type="search" name="q" value="{{ request.GET.q|default:'' }}" placeholder="Search reports" aria-label="Search reports">
             {% if profile.role == 'superadmin' %}
@@ -117,7 +124,7 @@
         {% csrf_token %}
         <div class="queue-table-toolbar">
             <div>
-                <h2 id="queue-results-title">Matching reports</h2>
+                <h2 id="queue-results-title">{% if selected_attention == 'overdue' %}Overdue reports{% elif selected_attention == 'review' %}Reports flagged for triage{% elif selected_attention == 'escalated' %}Reports needing escalation{% else %}Matching reports{% endif %}</h2>
                 <p>{% if reports %}Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ page_obj.paginator.count }}{% else %}No matches{% endif %}</p>
             </div>
             {% if reports %}<label class="queue-select-all"><input type="checkbox" id="checkAll" aria-label="Select all reports on this page"><span>Select page</span></label>{% endif %}
