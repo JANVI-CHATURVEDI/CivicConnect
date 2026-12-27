@@ -1,50 +1,37 @@
 {% extends 'base.html' %}
 {% block title %}My reports — CivicConnect{% endblock %}
-
 {% block content %}
-<div class="shell page">
+<div class="shell page workspace-page">
     <div class="page-header">
         <div>
             <span class="eyebrow">Your record</span>
             <h1>My reports</h1>
-            <p>Everything you have filed, with the current status. Only you and authorised staff can open the full report.</p>
+            <p>Follow your reports from the first update through to resolution.</p>
         </div>
         <a class="btn-primary" href="{% url 'new' %}">Report another issue</a>
     </div>
 
-    {% if reports %}
-        <div class="report-list">
-            {% for report in reports %}
-                <a class="report-row" href="{% url 'detail' report.id %}">
-                    <span class="report-row-main">
-                        <span class="report-row-title">#{{ report.id }} · {{ report.title }}</span>
-                        <span class="report-row-meta">
-                            {{ report.get_category_display }} · {{ report.created_at|date:"d M Y" }}
-                            {% if report.get_state_display %} · {{ report.get_state_display }}{% endif %}
-                            {% if report.address %} · {{ report.address|truncatechars:44 }}{% endif %}
-                        </span>
-                    </span>
-                    <span class="cluster">
-                        {% if report.needs_review %}<span class="tag">In review</span>{% endif %}
-                        <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
-                    </span>
-                </a>
-            {% endfor %}
-        </div>
+    <nav class="workspace-nav" aria-label="Filter my reports">
+        <a href="{% url 'mine' %}" {% if selected_view == 'all' %}aria-current="page"{% endif %}>All reports <span class="workspace-count">{{ counts.total }}</span></a>
+        <a href="?view=open" {% if selected_view == 'open' %}aria-current="page"{% endif %}>Open <span class="workspace-count">{{ counts.open }}</span></a>
+        <a href="?view=completed" {% if selected_view == 'completed' %}aria-current="page"{% endif %}>Resolved or confirmed <span class="workspace-count">{{ counts.completed }}</span></a>
+    </nav>
 
-        {% if page_obj.has_other_pages %}
-            <nav class="pagination" aria-label="Report pages">
-                {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
-                <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-                {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Next</a>{% endif %}
-            </nav>
-        {% endif %}
-    {% else %}
-        <div class="empty-state">
-            <h2>No reports yet</h2>
-            <p>When you report a public issue, it will appear here with a full status history.</p>
-            <a class="btn-primary" href="{% url 'new' %}">Report an issue</a>
-        </div>
-    {% endif %}
+    <div class="report-list">
+        {% for report in reports %}
+            {% include '_workspace_report_row.html' with assigned=False %}
+        {% empty %}
+            <div class="empty-state">
+                <h2>{% if counts.total %}No reports in this view{% else %}No reports yet{% endif %}</h2>
+                {% if counts.total %}
+                    <p><a href="{% url 'mine' %}">View all your reports</a>.</p>
+                {% else %}
+                    <p>When you report a public issue, it will appear here with its status history.</p>
+                    <a class="btn-primary" href="{% url 'new' %}">Report an issue</a>
+                {% endif %}
+            </div>
+        {% endfor %}
+    </div>
+    {% include '_workspace_pagination.html' with label='Report pages' %}
 </div>
 {% endblock %}

@@ -1,0 +1,9 @@
+<nav class="workspace-nav" aria-label="Staff workspace">
+    {% include '_workspace_link.html' with route='dashboard' label='Work queue' icon='layout-dashboard' %}
+    {% if user_profile.role == 'officer' %}{% include '_workspace_link.html' with route='my_tasks' label='My assigned work' icon='clipboard-list' %}{% endif %}
+    {% include '_workspace_link.html' with route='analytics' label='Analytics' icon='chart-bar' %}
+    {% if user_profile.role == 'superadmin' %}
+        {% include '_workspace_link.html' with route='console' label='National console' icon='buildings' %}
+        {% include '_workspace_link.html' with route='manage_admins' label='Staff accounts' icon='users' active_on='edit_admin' %}
+    {% endif %}
+</nav>

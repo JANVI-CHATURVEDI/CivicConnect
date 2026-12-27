@@ -1,0 +1,171 @@
+.workspace-nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 clamp(17px, 2.2vw, 28px);
+    padding: 7px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--civic-panel-shadow);
+}
+.workspace-nav a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 42px;
+    padding: 7px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--ink-2);
+    font-size: var(--civic-type-caption);
+    font-weight: 680;
+    line-height: 1.3;
+    text-decoration: none;
+}
+.workspace-nav a:is(:hover, [aria-current="page"]) {
+    border-color: var(--line);
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+.workspace-nav .icon { flex: none; width: 16px; height: 16px; }
+.workspace-count {
+    padding: 2px 6px;
+    border-radius: 20px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+.workspace-nav [aria-current="page"] .workspace-count { color: var(--accent-strong); }
+
+.workspace-item-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 41px;
+    height: 41px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+}
+.workspace-item-icon .icon { width: 21px; height: 21px; }
+.workspace-item-icon svg:has(use[href*="civic-home.svg"]) { stroke: none; fill: none; }
+.interior-page .workspace-report-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+    gap: 12px;
+    align-items: center;
+    padding: clamp(13px, 2vw, 23px);
+}
+.workspace-report-row:hover {
+    transform: none;
+}
+.workspace-report-row :is(.workspace-reference, .report-row-meta) {
+    color: var(--muted);
+    font-size: var(--civic-type-caption);
+}
+.workspace-reference { font-weight: 630; }
+.workspace-report-row .report-row-title { font-size: var(--civic-type-panel); letter-spacing: -.022em; }
+.workspace-row-status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.workspace-row-arrow { color: var(--accent-strong); }
+
+.workspace-inbox {
+    display: grid;
+    gap: 9px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    list-style: none;
+}
+.interior-page .workspace-inbox .notification-item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 12px;
+    align-items: start;
+    margin: 0;
+    padding: clamp(13px, 2vw, 23px);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--civic-panel-shadow);
+}
+.interior-page .workspace-inbox .notification-item.is-unread {
+    border-inline-start: 3px solid var(--accent);
+    background: color-mix(in srgb, var(--accent-soft) 42%, var(--surface));
+}
+.workspace-inbox .notification-message { margin: 0 0 5px; color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
+.workspace-inbox .notification-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; }
+.workspace-inbox .notification-unread { padding: 2px 6px; border-radius: 20px; background: var(--accent-soft); color: var(--accent-strong); }
+.notification-report-link { display: flex; align-items: center; gap: 5px; min-height: 40px; color: var(--accent-strong); font-size: var(--civic-type-caption); font-weight: 680; }
+
+.profile-workspace {
+    display: grid;
+    grid-template-columns: minmax(225px, .36fr) minmax(0, 1fr);
+    gap: clamp(14px, 2.7vw, 34px);
+    align-items: start;
+}
+.profile-identity, .profile-settings .panel { overflow: hidden; }
+.profile-identity-head {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    padding: clamp(17px, 2.5vw, 25px);
+    background: linear-gradient(125deg, var(--accent-soft), var(--surface));
+}
+.profile-initial {
+    display: grid;
+    place-items: center;
+    width: 53px;
+    height: 53px;
+    border-radius: 17px;
+    background: linear-gradient(150deg, #1a75dd, #113a83);
+    color: #fff;
+    font-size: 1.4rem;
+    font-weight: 790;
+}
+.profile-identity-head h2 {
+    margin: 0;
+    color: var(--ink);
+    font-size: var(--civic-type-section);
+    line-height: 1.15;
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+}
+.profile-role, .profile-connection {
+    padding: 3px 8px;
+    border-radius: 20px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: var(--civic-type-caption);
+    font-weight: 670;
+}
+.profile-identity dl { margin: 0; padding: 6px clamp(15px, 2vw, 22px); }
+.profile-identity dl > div { padding-block: 10px; }
+.profile-identity dl > div + div { border-top: 1px solid var(--line); }
+.profile-identity dt { color: var(--muted); font-size: var(--civic-type-caption); }
+.profile-identity dd { margin: 0; color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
+.workspace-panel-head { display: flex; align-items: center; justify-content: flex-start; gap: 10px; }
+.workspace-panel-head .workspace-item-icon { width: 35px; height: 35px; border-radius: 9px; }
+.workspace-panel-head .icon { width: 17px; height: 17px; }
+.profile-settings .form-row, .profile-privacy p { margin: 0; }
+.profile-connection { margin-left: auto; white-space: nowrap; }
+.profile-connection.is-connected { background: #dbf4ea; color: #075c46; }
+.profile-privacy a { display: inline-block; margin-top: 10px; color: var(--accent-strong); font-weight: 670; }
+
+@media (max-width: 760px) {
+    .profile-workspace { grid-template-columns: minmax(0, 1fr); }
+    .profile-identity dl { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+    .profile-identity dl > div + div { border-top: 0; }
+}
+@media (max-width: 560px) {
+    .workspace-nav { gap: 4px; }
+    .workspace-nav a { min-height: 44px; padding-inline: 8px; }
+    .interior-page .workspace-report-row { grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 7px 9px; }
+    .workspace-report-row .workspace-row-status { grid-column: 2 / -1; justify-content: flex-start; }
+    .workspace-row-arrow { grid-column: 3; grid-row: 1; margin-top: 10px; }
+    .interior-page .workspace-inbox .notification-item { grid-template-columns: auto minmax(0, 1fr); }
+    .notification-report-link { grid-column: 2; min-height: 44px; }
+}

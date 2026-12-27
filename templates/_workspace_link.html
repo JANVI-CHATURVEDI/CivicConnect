@@ -1,0 +1,6 @@
+{% load static %}
+<a href="{% url route %}" {% if request.resolver_match.url_name == route or active_on and request.resolver_match.url_name == active_on %}aria-current="page"{% endif %}>
+    <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#{{ icon }}"></use></svg>
+    <span>{{ label }}</span>
+    {% if count %}<span class="civic-unread" aria-label="{{ count }} unread">{{ count }}</span>{% endif %}
+</a>

@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="{% static 'css/workflow.css' %}?v=4">
     <link rel="stylesheet" href="{% static 'css/civic-theme.css' %}">
     <link rel="stylesheet" href="{% static 'css/civic-shell.css' %}">
+    <link rel="stylesheet" href="{% static 'css/workspace.css' %}">
     {% block skin_css %}{% endblock %}
 </head>
 <body class="{% if request.resolver_match.url_name == 'home' %}home-page{% else %}interior-page{% endif %}">

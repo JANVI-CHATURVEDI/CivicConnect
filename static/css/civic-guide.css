@@ -26,11 +26,12 @@ html[data-city-theme="dark"] .civic-guide {
     margin: 0;
     color: var(--guide-ink);
     font-family: var(--font-sans);
-    font-weight: 770;
-    letter-spacing: -.045em;
+    font-weight: 790;
+    letter-spacing: -.055em;
 }
-.civic-guide h1 { font-size: clamp(2.3rem, 5.4vw, 4.7rem); line-height: 1; }
-.civic-guide h2 { font-size: clamp(1.3rem, 2.6vw, 2rem); line-height: 1.18; }
+.civic-guide h1 { font-size: var(--civic-type-title); line-height: 1.07; }
+.civic-guide h2 { font-size: var(--civic-type-section); line-height: 1.18; letter-spacing: -.035em; }
+.civic-guide :is(.faq-hero-copy, .privacy-hero-copy, .terms-hero) > p { font-size: var(--civic-type-intro); line-height: 1.55; }
 .civic-guide p { color: var(--guide-muted); }
 .guide-action, .civic-guide details p a {
     color: var(--guide-link);
@@ -50,7 +51,6 @@ html[data-city-theme="dark"] .civic-guide {
     box-shadow: var(--guide-shadow);
 }
 .faq-hero-copy { align-self: center; padding: clamp(25px, 4.25vw, 64px); }
-.civic-guide .faq-hero h1 { font-size: clamp(2.2rem, 4.4vw, 3.65rem); }
 .faq-hero-copy > p { margin: 16px 0 0; max-width: 33ch; }
 .faq-hero-photo { position: relative; min-height: 260px; }
 .faq-hero-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 53% 55%; }
@@ -159,7 +159,7 @@ html[data-city-theme="dark"] .civic-guide {
 .faq-questions details[open] summary::after { transform: translateY(2px) rotate(225deg); }
 .faq-questions p { max-width: 66ch; margin: 0; padding: 0 17px 15px; }
 .faq-shortcuts, .faq-no-results { padding: clamp(16px, 2vw, 24px); border-radius: 17px; }
-.faq-shortcuts h2 { margin-bottom: 8px; font-size: 1.15rem; letter-spacing: -.02em; }
+.faq-shortcuts h2 { margin-bottom: 8px; font-size: var(--civic-type-panel); letter-spacing: -.02em; }
 .faq-shortcuts a {
     display: flex;
     justify-content: space-between;
@@ -174,7 +174,7 @@ html[data-city-theme="dark"] .civic-guide {
 .faq-shortcuts small { display: block; margin-top: 1px; color: var(--guide-muted); }
 .faq-aside { display: grid; gap: 16px; }
 .faq-status-card { padding: clamp(16px, 2vw, 24px); border: 1px solid var(--guide-rule); border-radius: 17px; background: var(--guide-tint); }
-.faq-status-card h2 { font-size: 1.14rem; letter-spacing: -.025em; }
+.faq-status-card h2 { font-size: var(--civic-type-panel); letter-spacing: -.025em; }
 .faq-status-card dl { margin: 14px 0 0; }
 .faq-status-card dl > div { position: relative; padding: 0 0 13px 17px; border-left: 1px solid var(--guide-rule); }
 .faq-status-card dl > div:last-child { padding-bottom: 0; border-color: transparent; }
@@ -222,7 +222,7 @@ html[data-city-theme="dark"] .civic-guide {
 .privacy-record > h2 { margin-bottom: 15px; }
 .privacy-record-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(13px, 2.4vw, 28px); }
 .privacy-record-card { padding: clamp(17px, 2.7vw, 33px); border-radius: 19px; box-shadow: var(--guide-shadow); }
-.privacy-record-card h3 { margin: 10px 0 12px; font-size: clamp(1.1rem, 2vw, 1.5rem); }
+.privacy-record-card h3 { margin: 10px 0 12px; font-size: var(--civic-type-panel); }
 .privacy-record-private { background: var(--guide-tint); }
 .privacy-icon { display: grid; width: 43px; height: 43px; place-items: center; border: 1px solid var(--guide-rule); border-radius: 12px; color: var(--guide-link); background: var(--guide-surface); }
 .privacy-icon .icon { width: 21px; height: 21px; }
@@ -242,7 +242,7 @@ html[data-city-theme="dark"] .civic-guide {
 .privacy-photo-flow li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; padding-block: 13px; }
 .privacy-photo-flow li + li { border-top: 1px solid var(--guide-rule); }
 .privacy-photo-flow .icon { width: 20px; height: 20px; margin-top: 2px; color: var(--guide-link); }
-.privacy-photo-flow h3, .privacy-service h3 { font-size: 1.03rem; letter-spacing: -.023em; }
+.privacy-photo-flow h3, .privacy-service h3 { font-size: var(--civic-type-panel); letter-spacing: -.023em; }
 .privacy-photo-flow p, .privacy-service p { margin: 4px 0 0; }
 .privacy-service-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 3vw, 33px); margin-top: 14px; }
 .privacy-service-rows article { padding: 13px 0; border-top: 2px solid var(--guide-rule); }
@@ -255,7 +255,7 @@ html[data-city-theme="dark"] .civic-guide {
     padding: clamp(16px, 2.8vw, 30px);
     border-radius: 15px;
 }
-.privacy-note h2 { font-size: 1.14rem; }
+.privacy-note h2 { font-size: var(--civic-type-panel); }
 .privacy-note p { margin: 4px 0 0; }
 
 /* Terms and legacy guide index */
@@ -317,7 +317,7 @@ html[data-city-theme="dark"] .civic-guide {
     background: var(--guide-tint);
     scroll-margin-top: 18px;
 }
-.terms-example h2 { font-size: 1.22rem; }
+.terms-example h2 { font-size: var(--civic-type-panel); }
 .terms-example:target h2 { color: var(--guide-link); }
 .terms-example dl { display: grid; gap: 7px; margin: 13px 0 0; }
 .terms-example dl > div { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 4px 14px; }

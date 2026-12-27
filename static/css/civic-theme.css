@@ -31,6 +31,12 @@
   --civic-ink: #0a1632;
   --civic-blue: #004ce5;
   --civic-navy: #090f1d;
+  --civic-type-title: clamp(1.95rem, 4vw, 3.25rem);
+  --civic-type-section: clamp(1.3rem, 2.1vw, 1.8rem);
+  --civic-type-panel: clamp(1.05rem, 1.45vw, 1.25rem);
+  --civic-type-intro: clamp(.96rem, 1.25vw, 1.075rem);
+  --civic-type-body: .9375rem;
+  --civic-type-caption: .8125rem;
 }
 
 .civic-brand { text-decoration: none; }
@@ -54,6 +60,7 @@ body.interior-page {
   --font-display: var(--font-sans);
   background: radial-gradient(ellipse 80% 360px at 98% 0, #dceaff, transparent 95%), var(--paper);
   color: var(--ink);
+  font-size: var(--civic-type-body);
 }
 
 .interior-page ::selection {
@@ -81,7 +88,7 @@ body.interior-page {
 .interior-page :is(.page-header, .dash-head, .pulse-head, .auth-aside) h1 {
   color: var(--ink);
   font-family: var(--font-sans);
-  font-size: clamp(1.9rem, 4vw, 3.25rem);
+  font-size: var(--civic-type-title);
   font-weight: 790;
   line-height: 1.07;
   letter-spacing: -.055em;
@@ -90,6 +97,8 @@ body.interior-page {
 .interior-page :is(.page-header, .dash-head, .pulse-head, .auth-aside) p {
   max-width: 64ch;
   color: var(--muted);
+  font-size: var(--civic-type-intro);
+  line-height: 1.55;
 }
 
 .interior-page :is(.page-header, .dash-head, .pulse-head, .auth-aside, .error-page) .eyebrow {
@@ -152,11 +161,19 @@ body.interior-page {
   background: linear-gradient(106deg, #f9fbff, #f0f6ff);
 }
 
-.interior-page :is(.panel-head h2, .panel-head h3, .form-section-head h2, .auth-card h2, .detail-title h2) {
+.interior-page :is(.panel-head h2, .panel-head h3, .form-section-head h2, .auth-card h2, .detail-title h2, .detail-section h2) {
   font-family: var(--font-sans);
   color: var(--ink);
   font-weight: 740;
+  font-size: var(--civic-type-panel);
+  line-height: 1.25;
   letter-spacing: -.03em;
+}
+
+.interior-page .empty-state :is(h2, h3) {
+  font-size: var(--civic-type-section);
+  font-weight: 740;
+  letter-spacing: -.035em;
 }
 
 .interior-page .metric-cards .stat {

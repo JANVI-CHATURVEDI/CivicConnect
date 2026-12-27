@@ -1,63 +1,85 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Profile — CivicConnect{% endblock %}
 {% block content %}
-<div class="shell page">
+<div class="shell page workspace-page">
     <div class="page-header">
         <div>
             <span class="eyebrow">Account</span>
             <h1>Profile</h1>
-            <p>Signed in as <strong>{{ request.user.username }}</strong>{% if user_profile %} · {{ user_profile.get_role_display }}{% endif %}.</p>
+            <p>Manage your language preference{% if telegram_enabled %} and Telegram connection{% endif %}.</p>
         </div>
-        <a class="btn-secondary" href="{% if user_profile.role == 'citizen' %}{% url 'mine' %}{% else %}{% url 'dashboard' %}{% endif %}">Back</a>
+        <a class="btn-secondary" href="{% url 'notifications' %}">Notifications</a>
     </div>
 
-    <div class="report-layout">
-        <div class="stack">
-        <section class="panel">
-            <div class="panel-head"><h2>Language preference</h2></div>
-            <div class="panel-body">
-                <p class="small muted">Choose the language for translated reports, replies, and notifications.</p>
-                {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
-                <form method="post" class="stack" id="profileForm">
-                    {% csrf_token %}
-                    <div class="form-row" style="margin:0">
-                        <label class="form-label" for="{{ form.preferred_language.id_for_label }}">Preferred language</label>
-                        <select class="form-control" name="{{ form.preferred_language.html_name }}" id="{{ form.preferred_language.id_for_label }}" required>
-                            {% for value, label in form.preferred_language.field.choices %}
-                                <option value="{{ value }}"{% if form.preferred_language.value == value %} selected{% endif %}>{{ label }} ({{ value }})</option>
-                            {% endfor %}
-                        </select>
-                        {% if form.preferred_language.errors %}<div class="errorlist">{{ form.preferred_language.errors }}</div>{% endif %}
-                        <p class="field-help">Translations appear when enabled. You can always read the original text.</p>
-                    </div>
-                    <div><button class="btn-primary btn-sm" type="submit">Save language</button></div>
-                </form>
+    <div class="profile-workspace">
+        <section class="panel profile-identity" aria-labelledby="profile-identity-title">
+            <div class="profile-identity-head">
+                <span class="profile-initial" aria-hidden="true">{{ request.user.username|first|upper }}</span>
+                <h2 id="profile-identity-title">{{ request.user.username }}</h2>
+                <span class="profile-role">{{ profile.get_role_display }}</span>
             </div>
+            <dl>
+                {% if request.user.email %}<div><dt>Email</dt><dd>{{ request.user.email }}</dd></div>{% endif %}
+                {% if profile.state %}<div><dt>State</dt><dd>{{ profile.get_state_display }}</dd></div>{% endif %}
+                {% if profile.department %}<div><dt>Department</dt><dd>{{ profile.department }}</dd></div>{% endif %}
+                <div><dt>Member since</dt><dd><time datetime="{{ request.user.date_joined|date:'Y-m-d' }}">{{ request.user.date_joined|date:"F Y" }}</time></dd></div>
+            </dl>
         </section>
-        {% if telegram_enabled %}
-        <section class="panel" id="telegramConnect">
-            <div class="panel-head"><h2>Telegram bot</h2></div>
-            <div class="panel-body stack">
-                {% if telegram_linked %}
-                    <p class="small muted">Telegram is connected to your account. You can file reports and receive updates from the bot.</p>
-                {% else %}
-                    <p class="small muted">Connect your Telegram account to file reports and receive updates from the CivicConnect bot.</p>
-                {% endif %}
-                <form method="post" action="{% url 'connect_telegram' %}" class="cluster">
-                    {% csrf_token %}
-                    <button class="btn-primary btn-sm" type="submit">Connect Telegram</button>
-                </form>
-            </div>
-        </section>
-        {% endif %}
-        </div>
 
-        <aside class="sticky-note">
-            <div class="note-panel">
-                <h3>Privacy</h3>
-                <p class="small muted" style="margin:0">When you request a translation, the report or comment text is sent to the translation model. Unlike other AI helpers, translation does not strip phone numbers, emails or names from your own words because they are the content being translated. Your account username and email are not included in the translation prompt.</p>
-            </div>
-        </aside>
+        <div class="stack profile-settings">
+            <section class="panel">
+                <div class="panel-head workspace-panel-head">
+                    <span class="workspace-item-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#settings"></use></svg></span>
+                    <h2>Language preference</h2>
+                </div>
+                <div class="panel-body">
+                    {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+                    <form method="post" class="stack" id="profileForm">
+                        {% csrf_token %}
+                        <div class="form-row">
+                            <label class="form-label" for="{{ form.preferred_language.id_for_label }}">Preferred language</label>
+                            <select class="form-control" name="{{ form.preferred_language.html_name }}" id="{{ form.preferred_language.id_for_label }}" required aria-describedby="profile-language-help">
+                                {% for value, label in form.preferred_language.field.choices %}
+                                    <option value="{{ value }}"{% if form.preferred_language.value == value %} selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                            {% if form.preferred_language.errors %}<div class="errorlist">{{ form.preferred_language.errors }}</div>{% endif %}
+                            <p class="field-help" id="profile-language-help">Used for notifications and translations when available. You can still read the original text.</p>
+                        </div>
+                        <div><button class="btn-primary" type="submit">Save language</button></div>
+                    </form>
+                </div>
+            </section>
+
+            {% if telegram_enabled %}
+            <section class="panel" id="telegramConnect">
+                <div class="panel-head workspace-panel-head">
+                    <span class="workspace-item-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#send"></use></svg></span>
+                    <h2>Telegram</h2>
+                    <span class="profile-connection{% if telegram_linked %} is-connected{% endif %}">{% if telegram_linked %}Connected{% else %}Not connected{% endif %}</span>
+                </div>
+                <div class="panel-body stack">
+                    <p class="field-help">{% if telegram_linked %}You can file reports and receive updates through the CivicConnect bot.{% else %}Connect to the CivicConnect bot to file reports and receive status updates in Telegram.{% endif %}</p>
+                    <form method="post" action="{% url 'connect_telegram' %}">
+                        {% csrf_token %}
+                        <button class="btn-secondary" type="submit">{% if telegram_linked %}Get a new connection link{% else %}Connect Telegram{% endif %}</button>
+                    </form>
+                </div>
+            </section>
+            {% endif %}
+
+            <aside class="panel profile-privacy">
+                <div class="panel-head workspace-panel-head">
+                    <span class="workspace-item-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg></span>
+                    <h2>Translation and your data</h2>
+                </div>
+                <div class="panel-body">
+                    <p>When you request a translation, the report or comment text is sent to the translation service as written. This can include personal details someone typed into the text. Your account username and email are kept separate.</p>
+                    <a href="{% url 'site_privacy' %}#privacy-service-title">Read about translation privacy <span aria-hidden="true">→</span></a>
+                </div>
+            </aside>
+        </div>
     </div>
 </div>
 {% endblock %}

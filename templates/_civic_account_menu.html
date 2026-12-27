@@ -1,0 +1,34 @@
+{% load static %}
+<details class="civic-account-menu">
+    <summary aria-label="Account{% if unread_notifications %}, {{ unread_notifications }} unread notifications{% endif %}">
+        <span class="civic-account-initial" aria-hidden="true">{{ user.username|first|upper }}</span>
+        {% if unread_notifications %}<span class="civic-account-alert" aria-hidden="true"></span>{% endif %}
+    </summary>
+    <div class="civic-account-links">
+        <div class="civic-account-identity">
+            <span class="civic-account-initial" aria-hidden="true">{{ user.username|first|upper }}</span>
+            <div><strong>{{ user.username }}</strong><small>{{ user_profile.get_role_display }}{% if user_profile.state %} · {{ user_profile.get_state_display }}{% endif %}</small></div>
+        </div>
+        <div class="civic-account-group">
+            {% include '_workspace_link.html' with route='profile' label='Profile' icon='user' %}
+            {% include '_workspace_link.html' with route='notifications' label='Notifications' icon='bell' count=unread_notifications %}
+            {% include '_workspace_link.html' with route='mine' label='My reports' icon='file-text' %}
+        </div>
+        {% if user_profile.role != 'citizen' %}
+            <div class="civic-account-group">
+                <p>Staff workspace</p>
+                {% include '_workspace_link.html' with route='dashboard' label='Operations' icon='layout-dashboard' %}
+                {% if user_profile.role == 'officer' %}{% include '_workspace_link.html' with route='my_tasks' label='My assigned work' icon='clipboard-list' %}{% endif %}
+                {% include '_workspace_link.html' with route='analytics' label='Service analytics' icon='chart-bar' %}
+                {% if user_profile.role == 'superadmin' %}
+                    {% include '_workspace_link.html' with route='console' label='National console' icon='buildings' %}
+                    {% include '_workspace_link.html' with route='manage_admins' label='Staff accounts' icon='users' active_on='edit_admin' %}
+                {% endif %}
+            </div>
+        {% endif %}
+        <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#log-out"></use></svg><span>Sign out</span></button>
+        </form>
+    </div>
+</details>

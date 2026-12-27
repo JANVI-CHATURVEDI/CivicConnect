@@ -11,6 +11,8 @@
         <a class="btn-secondary" href="{% url 'dashboard' %}">All operations</a>
     </div>
 
+    {% include '_staff_workspace_nav.html' %}
+
     {% if prediction_enabled %}
     <form class="filter-bar" method="get" aria-label="Filter assigned reports">
         <label class="checkbox-row"><input type="checkbox" name="risk" value="high" {% if risk_filter %}checked{% endif %}> High risk</label>
@@ -36,27 +38,7 @@
 
     <div class="stack">
         {% for report in reports %}
-            <a class="report-row" href="{% url 'detail' report.id %}">
-                <span class="report-row-main">
-                    <span class="report-row-title">#{{ report.id }} · {{ report.title }}</span>
-                    <span class="report-row-meta">
-                        {{ report.get_category_display }} · {{ report.get_priority_display }} priority
-                        {% if report.sla_due %} · Target {{ report.sla_due|date:"d M, H:i" }}{% endif %}
-                        {% if report.address %} · {{ report.address|truncatechars:44 }}{% endif %}
-                    </span>
-                </span>
-                <span class="cluster">
-                    {% if prediction_enabled %}
-                        {% if report.sla_risk %}
-                            <span class="tag{% if report.sla_risk.label == 'High' or report.sla_risk.label == 'Breached' %} tag-warning{% endif %}">SLA risk: {{ report.sla_risk.label }} {{ report.sla_risk.percent|floatformat:"-1" }}%</span>
-                        {% else %}
-                            <span class="tag">SLA risk: not enough data</span>
-                        {% endif %}
-                    {% endif %}
-                    {% if report.is_overdue %}<span class="tag" style="color:var(--danger);border-color:#dcb2ad">Overdue</span>{% endif %}
-                    <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
-                </span>
-            </a>
+            {% include '_workspace_report_row.html' with assigned=True %}
         {% empty %}
             <div class="empty-state">
                 <h2>No assigned reports</h2>

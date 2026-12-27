@@ -13,6 +13,8 @@
         <a class="btn-secondary" href="{% url 'dashboard' %}">Back to work queue</a>
     </div>
 
+    {% include '_staff_workspace_nav.html' %}
+
     <div class="stat-grid metric-cards">
         <div class="stat"><span class="stat-label">Reports in scope</span><strong class="stat-value">{{ total }}</strong><span class="stat-detail">Visible to your role</span></div>
         <div class="stat"><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved or confirmed reports</span></div>

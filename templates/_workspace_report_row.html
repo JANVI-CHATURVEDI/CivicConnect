@@ -1,0 +1,32 @@
+{% load static %}
+<a class="report-row workspace-report-row" href="{% url 'detail' report.id %}">
+    <span class="workspace-item-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#file-text"></use></svg></span>
+    <span class="report-row-main">
+        <span class="workspace-reference">Report #{{ report.id }}</span>
+        <span class="report-row-title">{{ report.title }}</span>
+        <span class="report-row-meta">
+            {{ report.get_category_display }}
+            {% if assigned %}
+                · {{ report.get_priority_display }} priority
+                {% if report.sla_due %} · Target {{ report.sla_due|date:"d M, H:i" }}{% endif %}
+            {% else %}
+                · {{ report.created_at|date:"d M Y" }}
+                {% if report.state %} · {{ report.get_state_display }}{% endif %}
+            {% endif %}
+            {% if report.address %} · {{ report.address|truncatechars:44 }}{% endif %}
+        </span>
+    </span>
+    <span class="workspace-row-status">
+        {% if report.needs_review and not assigned %}<span class="tag">In review</span>{% endif %}
+        {% if assigned and prediction_enabled %}
+            {% if report.sla_risk %}
+                <span class="tag{% if report.sla_risk.label == 'High' or report.sla_risk.label == 'Breached' %} tag-warning{% endif %}">SLA risk: {{ report.sla_risk.label }} {{ report.sla_risk.percent|floatformat:"-1" }}%</span>
+            {% else %}
+                <span class="tag">SLA risk: not enough data</span>
+            {% endif %}
+        {% endif %}
+        {% if assigned and report.is_overdue %}<span class="tag tag-warning">Overdue</span>{% endif %}
+        <span class="status-badge status-{{ report.status }}">{{ report.get_status_display }}</span>
+    </span>
+    <svg class="icon workspace-row-arrow" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#chevron-right"></use></svg>
+</a>

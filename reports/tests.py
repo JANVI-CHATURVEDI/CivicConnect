@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from .ai import duplicates, gemini_client, rule_engine, service
-from .models import Comment, Profile, Report, StatusEvent, Vote
+from .models import Comment, Notification, Profile, Report, StatusEvent, Vote
 from .roles import get_profile
 
 
@@ -1151,6 +1151,43 @@ class PageRenderingTests(TestCase):
         self.client.login(username="page_cit", password="Pass12345")
         for url in ("/", "/reports/", f"/reports/{self.report.id}/", "/report/new/", "/notifications/"):
             self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_my_reports_filters_are_scoped_to_the_signed_in_resident(self):
+        completed = Report.objects.create(
+            citizen=self.citizen,
+            title="Completed report",
+            category="road",
+            status="resolved",
+            latitude=26.85,
+            longitude=80.95,
+        )
+        Report.objects.create(
+            citizen=self.admin,
+            title="Another person's report",
+            category="road",
+            status="resolved",
+            latitude=26.85,
+            longitude=80.95,
+        )
+        self.client.force_login(self.citizen)
+        response = self.client.get("/reports/?view=completed")
+        self.assertEqual(list(response.context["reports"]), [completed])
+        self.assertEqual(response.context["counts"], {"total": 2, "open": 1, "completed": 1})
+        self.assertEqual(list(self.client.get("/reports/?view=open").context["reports"]), [self.report])
+
+    def test_unread_notification_filter_and_pagination_links(self):
+        Notification.objects.bulk_create(
+            [Notification(user=self.citizen, message=f"Update {index}") for index in range(21)]
+            + [Notification(user=self.citizen, message="Read update", read=True)]
+            + [Notification(user=self.admin, message="Private staff update")]
+        )
+        self.client.force_login(self.citizen)
+        response = self.client.get("/notifications/?view=unread")
+        self.assertEqual(response.context["unread"], 21)
+        self.assertEqual(len(response.context["notifications"]), 20)
+        self.assertContains(response, 'href="?view=unread&amp;page=2"')
+        self.assertNotContains(response, "Read update")
+        self.assertNotContains(response, "Private staff update")
 
     def test_staff_pages_render(self):
         self.client.login(username="page_admin", password="Pass12345")

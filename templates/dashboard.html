@@ -20,10 +20,11 @@
             </p>
         </div>
         <div class="cluster">
-            <a class="btn-secondary btn-sm" href="{% url 'analytics' %}">Analytics</a>
             <a class="btn-secondary btn-sm" href="{% url 'export_csv' %}?{{ request.GET.urlencode }}">Export CSV</a>
         </div>
     </div>
+
+    {% include '_staff_workspace_nav.html' %}
 
     <nav class="field-section-links field-form-index" aria-label="Work queue sections">
         <a href="#queue-filters">Filter reports</a>

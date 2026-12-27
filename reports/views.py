@@ -474,8 +474,23 @@ def mine(request):
         .prefetch_related("votes", "comments")
         .order_by("-created_at")
     )
+    completed_statuses = ("resolved", "confirmed")
+    counts = reports.aggregate(
+        total=Count("pk"),
+        completed=Count("pk", filter=Q(status__in=completed_statuses)),
+    )
+    counts["open"] = counts["total"] - counts["completed"]
+    selected_view = request.GET.get("view")
+    if selected_view == "open":
+        reports = reports.exclude(status__in=completed_statuses)
+    elif selected_view == "completed":
+        reports = reports.filter(status__in=completed_statuses)
+    else:
+        selected_view = "all"
     page = Paginator(reports, 20).get_page(request.GET.get("page"))
-    return render(request, "mine.html", {"reports": page, "page_obj": page})
+    return render(
+        request, "mine.html", {"reports": page, "page_obj": page, "counts": counts, "selected_view": selected_view}
+    )
 
 
 def assign_reason(report):
@@ -2266,9 +2281,15 @@ def my_tasks(request):
 
 @login_required
 def notifications(request):
-    items = request.user.notifications.select_related("report").order_by("-created_at")[:50]
-    unread = request.user.notifications.filter(read=False).count()
-    return render(request, "notifications.html", {"notifications": items, "unread": unread})
+    items = request.user.notifications.select_related("report").order_by("-created_at", "-pk")
+    unread_items = items.filter(read=False)
+    show_unread = request.GET.get("view") == "unread"
+    page = Paginator(unread_items if show_unread else items, 20).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "notifications.html",
+        {"notifications": page, "page_obj": page, "unread": unread_items.count(), "show_unread": show_unread},
+    )
 
 
 @login_required

@@ -11,6 +11,8 @@
         <a class="btn-secondary" href="{% url 'manage_admins' %}">Manage staff</a>
     </div>
 
+    {% include '_staff_workspace_nav.html' %}
+
     <div class="stat-grid metric-cards">
         <div class="stat"><span class="stat-label">Awaiting triage</span><strong class="stat-value">{{ queue.reported }}</strong><span class="stat-detail">Status: reported</span></div>
         <div class="stat"><span class="stat-label">Active work</span><strong class="stat-value">{{ queue.active }}</strong><span class="stat-detail">Acknowledged, assigned, in progress</span></div>
