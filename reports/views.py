@@ -1297,7 +1297,7 @@ def _redirect_after_action(request, report):
 @login_required
 def dashboard(request):
     profile = get_profile(request.user)
-    if profile.role == "citizen":
+    if profile.role not in ("admin", "officer", "superadmin"):
         return redirect("mine")
     qs = work_queue.filter_reports(perm.staff_scope(profile), request.GET)
     safety_enabled = feature_enabled("SAFETY_LANE")
@@ -1389,7 +1389,7 @@ def _report_geo_payload(qs):
 @require_GET
 def dashboard_map_data(request):
     profile = get_profile(request.user)
-    if profile.role == "citizen":
+    if profile.role not in ("admin", "officer", "superadmin"):
         return JsonResponse({"reports": []}, status=403)
     qs = work_queue.filtered_staff_reports(profile, request.GET)
     return JsonResponse({"reports": _report_geo_payload(qs)})
@@ -1516,7 +1516,7 @@ def public_report_preview(request, pk):
 @login_required
 def analytics(request):
     profile = get_profile(request.user)
-    if profile.role == "citizen":
+    if profile.role not in ("admin", "officer", "superadmin"):
         return redirect("mine")
     scoped_reports = perm.staff_scope(profile)
     metrics = analytics_data.service_metrics(scoped_reports, include_states=profile.role == "superadmin")

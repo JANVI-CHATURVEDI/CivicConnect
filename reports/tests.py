@@ -351,6 +351,14 @@ class PermissionMatrixTests(TestCase):
                 profile = Profile(user=self.other, role=role, state="UP")
                 self.assertFalse(staff_scope(profile).exists())
 
+    def test_unknown_role_cannot_open_staff_pages(self):
+        Profile.objects.filter(user=self.other).update(role="unknown", state="UP")
+        self.client.force_login(self.other)
+        for path in ("/dashboard/", "/analytics/"):
+            with self.subTest(path=path):
+                self.assertRedirects(self.client.get(path), "/reports/")
+        self.assertEqual(self.client.get("/dashboard/map-data/").status_code, 403)
+
     def test_staff_scope_without_state_exposes_only_officer_assignments(self):
         Report.objects.filter(pk=self.rep.pk).update(state="")
         assignment = Report.objects.create(
