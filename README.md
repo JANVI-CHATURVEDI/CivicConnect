@@ -1,12 +1,22 @@
 # CivicConnect
 
-**Civic reporting that shows its work.** Citizens report public infrastructure problems, staff resolve them through an auditable lifecycle, and everyone can explore the same non-sensitive data in Civic Pulse. AI triage is an optional assistant — never a verdict.
+**Report it. Follow it. See it fixed.**
 
-Built with Django 5.2, server-rendered templates, a small vanilla-JS layer, Leaflet, and optional Gemini analysis.
+CivicConnect is a college project built around a practical problem: residents can report damaged public infrastructure, but they rarely get a clear view of what happens next. The application connects reporting, staff action, and public accountability in one workflow. Residents follow each status change, staff work from a scoped operations queue, and anyone can explore non-sensitive results in Civic Pulse.
 
-Use the [local setup](#local-setup) to run the portfolio demo. Seeded accounts share the
-local demo password `DemoPass123!`. Use `demo_citizen1` to follow a report,
-`demo_admin_up` to review the Uttar Pradesh queue, or `demo_off_up` to work assigned reports.
+**Live site** [civicconnect-z7u1.onrender.com](https://civicconnect-z7u1.onrender.com/) · **Stack** Django 5.2, PostgreSQL or SQLite, server-rendered templates, vanilla JavaScript, Leaflet, optional Gemini, Redis and RQ.
+
+The live site is a hosted demonstration. Features that need external services depend on its environment configuration. The source includes a local demo dataset for exploring every role.
+
+## Start here
+
+- [Features](#what-is-in-the-build) and [screenshots](#screenshots) show the resident, staff, and public experiences.
+- [Demo walkthrough](#demo-walkthrough) gives a short route through the product.
+- [Architecture](#architecture) explains the Django modules and data flow.
+- [Local setup](#local-setup) and [configuration](#configuration) cover development.
+- [Deployment](#deployment), [quality gates](#quality-gates), and [known limitations](#known-limitations) cover operation and verification.
+
+For a local tour, follow [local setup](#local-setup) and seed the demo data.
 
 ![CivicConnect home page](docs/screenshots/home.jpeg)
 
@@ -14,13 +24,13 @@ local demo password `DemoPass123!`. Use `demo_citizen1` to follow a report,
 
 | Area | Behaviour |
 |---|---|
-| Reporting | Multi-photo upload (first photo stored as `Report.image`, extras as `ReportPhoto`), category, description, map pin or verified typed address, duplicate hints, AI suggestions shown *before* submission; a valid location is mandatory and every photo is AI-checked before submission |
-| Tracking | Citizen dashboard, status timeline, comments, upvotes, resolution photo with optional automated verification, confirm/reopen with rating, expected fix-time range from past similar reports |
-| Staff workflow | Scoped dashboard, assignment, status transitions, bulk actions, CSV export, internal notes, SLA alerts, SLA risk column/high-risk filter, early-warning command, service analytics, national seasonal hotspot snapshots |
-| Safety lane | Rule- and AI-hazard detection promotes a report to critical with a short SLA, alerts the right officers in-app/email plus optional Telegram/SMS, records acknowledgement, escalates unacknowledged reports and supports an audited false-alarm downgrade |
-| Civic Pulse | Public map with marker clustering and density, filters, summary metrics, period-aligned trend, paginated public reports, public preview dialog |
-| Transparency | Every public field is deliberately chosen; exact coordinates, reporter identity and internal notes never leave the server; public photos are blurred versions only when ready; optional fix-time equity audit by state and coarse grid cell |
-| Operations | Docker entrypoint with DB wait, `/healthz` + `/readyz`, CI lint/test/migration gates (SQLite + PostgreSQL jobs), structured logging, CSP and security headers, configurable rate limits |
+| Resident reporting | Guided report form, category and description, map pin or verified address, multi-photo upload, duplicate hints, text-only rule fallback, optional AI draft and photo checks |
+| Follow-up | Personal report list, status timeline, comments, upvotes, after photo, resolution confirmation or reopening, rating, and an optional estimate based on past fixes |
+| Staff operations | State and department scoped queues, assignment, status transitions, bulk actions, internal notes, CSV export, SLA alerts, high-risk filter, route planning, and service analytics |
+| Public accountability | Civic Pulse map, location/category/status filters, trends, public previews, optional natural-language questions, and a fix-time equity audit |
+| Safety and quality | Safety-critical escalation, acknowledgement and audit trail, optional resolution-photo verification, proposed issue clusters, and optional translation |
+| Channels | In-app and email updates, optional Telegram reporting and staff alerts, optional SMS integration |
+| Production foundations | PostgreSQL support, Docker and Render configuration, health and readiness checks, role permissions, rate limits, security headers, and CI on SQLite and PostgreSQL |
 
 ### Screenshots
 
@@ -36,7 +46,7 @@ local demo password `DemoPass123!`. Use `demo_citizen1` to follow a report,
 |---|
 | ![My reports](docs/screenshots/my-reports.jpeg) |
 
-The screenshots show an earlier interface with seeded demo data. The current homepage shows live public statistics, recent reports, and resident feedback. Page navigation includes a light and dark theme switch, a compact menu on smaller screens, and an account menu with links for each role. The shared footer opens a keyboard-accessible walkthrough of filing, assignment, and repair.
+These repository screenshots were captured with seeded demo data and may differ from the current live interface. The shared navigation supports light and dark themes, smaller screens, and role-specific account links. The homepage presents public statistics, recent reports, and a keyboard-accessible walkthrough.
 
 ## Demo walkthrough
 
@@ -115,20 +125,21 @@ The transition table lives in `reports/lifecycle.py`; the role rules are layered
 
 ```mermaid
 flowchart LR
-    Citizen --> Web[Django views + templates]
-    Web --> Lifecycle[reports.lifecycle]
-    Web --> Perms[reports.permissions]
-    Web --> AI[reports.ai.service]
-    AI -->|key configured| Gemini[Gemini API]
-    AI -->|missing key / error / bad JSON| Rules[Deterministic rule engine]
-    AI --> Report[(Report + AIAnalysis + StatusEvent)]
-    Web --> Public[reports.public]
-    Public --> Cache[(Django cache, CACHE_TIMEOUT)]
-    Public --> Pulse[Civic Pulse map + metrics]
-    Staff --> Web
-    API[REST API /api] --> Lifecycle
-    API --> AI
-    API --> Perms
+    Residents[Residents] --> Web[Django views and templates]
+    Staff[Staff] --> Web
+    Web --> Scope[Role permissions and scoped queries]
+    Web --> Services[Shared report services]
+    API[Session-authenticated REST API] --> Scope
+    API --> Services
+    Services --> Lifecycle[Atomic lifecycle and audit events]
+    Services --> Triage[Rules and optional Gemini]
+    Services --> DB[(SQLite or PostgreSQL)]
+    Lifecycle --> DB
+    Web --> Media[Permission-checked media]
+    Web --> Pulse[Civic Pulse public data]
+    Pulse --> DB
+    Pulse --> Cache[(Local or shared cache)]
+    Services --> Jobs[Inline work or Redis and RQ]
 ```
 
 - `reports/views.py` — HTML workflows, staff surfaces, public endpoints, exports, health checks.
@@ -344,6 +355,8 @@ python manage.py runserver
 
 `--offline` skips live Gemini calls during seeding. Seeding is deterministic and skips automatically when demo reports already exist, so restarting the app never piles up duplicates. To rebuild only demo data, use `seed_demo_data --reset`; this deletes `demo_*` users and their reports, not other data.
 
+The local seed creates `demo_citizen1`, `demo_admin_up`, and `demo_off_up`, all with the password `DemoPass123!`. They demonstrate the resident, state-admin, and officer workflows. These accounts are for local development and are not credentials for the live site.
+
 `requirements.txt` holds runtime dependencies only (used by the Docker image). `requirements-dev.txt` includes it and adds the pinned development/lint tool (`ruff`); `run_project.sh` / `run_project.bat` wrap the same runtime steps for a quick first run, and their seed step becomes a no-op once demo reports exist. Optional production error reporting is not installed by default: `pip install sentry-sdk` separately when `SENTRY_DSN` is set, otherwise startup logs a warning and continues without it.
 
 ## Configuration
@@ -409,6 +422,14 @@ Copy `.env.example` to `.env`. The example enables local debug mode. Without a `
 Security defaults: HSTS, secure cookies and SSL redirect activate when `DEBUG=False`; CSP (no inline scripts), `Permissions-Policy`, `X_FRAME_OPTIONS=DENY`, `nosniff`, same-origin referrer and opener policies are always on. File uploads are capped at 6 MB at the request layer and 5 MB in validation. Passwords require at least 8 characters and are checked against common/numeric/similarity validators.
 
 ## Deployment
+
+### Hosted demonstration on Render
+
+The repository includes `render.yaml` for a Docker-based web service with `/healthz` as its health check. Set `DATABASE_URL` to a persistent PostgreSQL database, `GEOCODER_CONTACT_EMAIL` to a real contact address, and `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, and `SITE_URL` to the deployed domain. The blueprint generates `DJANGO_SECRET_KEY` and sets `DJANGO_DEBUG=False`. The Docker entrypoint waits for the database and applies migrations. Verify database connectivity with `/readyz` after deployment.
+
+The Render blueprint provisions the web service only. It does not provision PostgreSQL, Redis, a worker, or persistent upload storage. `MEDIA_ROOT` currently uses a local filesystem, so uploaded evidence needs a persistent private volume or a storage integration before relying on it across redeploys. Keep media behind the permission-checked route. Photo checks require `GEMINI_API_KEY`, and `BACKGROUND_TASKS=False` in this blueprint runs background work inline. Scheduled escalation and snapshot commands need a scheduler when those features are enabled. Do not seed public demo accounts into a real deployment.
+
+### Local Docker stack
 
 ```bash
 docker compose up --build
@@ -490,7 +511,7 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, concurrency on PostgreSQL (`select_for_update` transitions and vote toggles), upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, quick draft, copilot, analyst, prediction percentiles/fallbacks/risk boundaries/hotspots, clustering, equity, safety detection tables/OR logic/alerts/escalation, auto-translation cache/allowlist/permissions/fallback, Telegram channels, notification routing, rate limits, production config guards, CSP and page rendering for every role. The full suite passes locally on SQLite; CI runs the same suite against SQLite and Postgres.
+The CI workflow (`.github/workflows/ci.yml`) runs the same steps, with **no `|| true` escape hatches**, on both SQLite and PostgreSQL 16. The suite covers the transition matrix, cross-state/cross-department access, assignment eligibility, POST-only mutations, bulk actions/audit events, concurrency on PostgreSQL (`select_for_update` transitions and vote toggles), upload limits and cleanup, media access control, public-field privacy, coordinate rounding, caching, API validation/pagination/triage, AI normalisation/fallback, quick draft, copilot, analyst, prediction percentiles/fallbacks/risk boundaries/hotspots, clustering, equity, safety detection tables/OR logic/alerts/escalation, auto-translation cache/allowlist/permissions/fallback, Telegram channels, notification routing, rate limits, production config guards, CSP and page rendering for every role. The latest local verification ran **491 tests on SQLite** (two PostgreSQL-only concurrency tests skipped) and **491 on PostgreSQL** (both concurrency tests passed). CI runs the same suite against SQLite and PostgreSQL.
 
 `Makefile` shortcuts: `make install` (installs `requirements-dev.txt`), `make migrate`, `make seed`, `make lint`, `make check`, `make migrations-check`, `make test`, `make ci`.
 
@@ -538,6 +559,8 @@ reports/
   api.py               DRF viewset (paginated, scoped) and stats
   lifecycle.py         transition matrix + atomic audit events
   permissions.py       role scope and eligibility
+  work_queue.py        shared staff queue filters and attention rules
+  analytics.py         service metrics and report breakdowns
   public.py            public-safe data, metrics, trends, caching, shared filter validation
   prediction.py        plain-statistics SLA estimates, breach risk, ETA and hotspots
   clustering.py        duplicate group detection, optional naming, staff accept/reject/apply actions
@@ -562,5 +585,6 @@ scripts/               optional headless-Chrome QA probe and icon sprite generat
 Dockerfile             python:3.12-slim, non-root app user, Gunicorn
 docker-entrypoint.sh   DB wait, migrate, opt-in seed, exec
 docker-compose.yml     Postgres + Redis + web + worker + media volume + health checks
+render.yaml             hosted web service blueprint and required environment settings
 .github/workflows/     lint, checks, migration drift, tests on SQLite + PostgreSQL
 ```
