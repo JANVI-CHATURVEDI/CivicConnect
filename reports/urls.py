@@ -1,4 +1,5 @@
 from django.urls import include, path
+from django.views.generic import TemplateView
 from rest_framework.routers import DefaultRouter
 
 from . import views
@@ -10,6 +11,7 @@ router.register(r"reports", ReportViewSet, basename="api-reports")
 
 urlpatterns = [
     path("", views.home, name="home"),
+    path("guide/", TemplateView.as_view(template_name="site_guide.html"), name="site_guide"),
     path("healthz", views.healthz, name="healthz"),
     path("health", views.healthz, name="health"),
     path("readyz", views.readyz, name="readyz"),

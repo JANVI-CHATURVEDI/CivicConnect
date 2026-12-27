@@ -20,6 +20,11 @@
         <a class="btn-secondary" href="{% if user_profile.role == 'citizen' %}{% url 'mine' %}{% else %}{% url 'dashboard' %}{% endif %}">Back</a>
     </div>
 
+    <nav class="field-section-links field-form-index" aria-label="Report sections">
+        <a href="#status-history">Status history</a>
+        <a href="#comments">Discussion</a>
+    </nav>
+
     <div class="detail-layout">
         <div class="detail-main">
             <article class="panel">
@@ -211,7 +216,7 @@
                     </div>
                 {% endif %}
 
-                <div class="detail-section">
+                <div class="detail-section" id="status-history">
                     <h2>Status history</h2>
                     <ol class="timeline">
                         {% for event in report.timeline.all %}

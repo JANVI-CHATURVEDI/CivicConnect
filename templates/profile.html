@@ -16,7 +16,7 @@
         <section class="panel">
             <div class="panel-head"><h2>Language preference</h2></div>
             <div class="panel-body">
-                <p class="small muted">Choose the language you prefer to read reports and comments in. Staff replies translated for you and status notification translations use this setting. The original text is always kept and can be shown with “Show original”.</p>
+                <p class="small muted">Choose the language for translated reports, replies, and notifications.</p>
                 {% if form.non_field_errors %}<div class="form-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
                 <form method="post" class="stack" id="profileForm">
                     {% csrf_token %}
@@ -28,7 +28,7 @@
                             {% endfor %}
                         </select>
                         {% if form.preferred_language.errors %}<div class="errorlist">{{ form.preferred_language.errors }}</div>{% endif %}
-                        <p class="field-help">Translation is optional and only available when an administrator enables it. Without AI, the original text is shown with a notice.</p>
+                        <p class="field-help">Translations appear when enabled. You can always read the original text.</p>
                     </div>
                     <div><button class="btn-primary btn-sm" type="submit">Save language</button></div>
                 </form>

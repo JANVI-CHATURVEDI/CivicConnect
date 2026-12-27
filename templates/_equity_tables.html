@@ -1,6 +1,6 @@
 {% if states %}
 <div class="table-wrap">
-    <table class="data-table data-table--compact">
+    <table class="data-table data-table--compact stack-table">
         <caption class="small muted" style="text-align:left;padding:6px 0">State-level comparison</caption>
         <thead>
             <tr>
@@ -14,11 +14,11 @@
         <tbody>
             {% for row in states %}
                 <tr>
-                    <td><strong>{{ row.state_label }}</strong></td>
-                    <td>{{ row.n_reports }}</td>
-                    <td>{{ row.ratio|floatformat:2 }}&times;</td>
-                    <td>{% if row.ci_low is not None %}{{ row.ci_low|floatformat:2 }} to {{ row.ci_high|floatformat:2 }}{% else %}Not available{% endif %}</td>
-                    <td><span class="equity-label equity-label--{{ row.label }}">{{ row.label_display }}</span></td>
+                    <td class="cell-issue"><strong>{{ row.state_label }}</strong></td>
+                    <td data-label="Reports">{{ row.n_reports }}</td>
+                    <td data-label="Median ratio">{{ row.ratio|floatformat:2 }}&times;</td>
+                    <td data-label="95% interval">{% if row.ci_low is not None %}{{ row.ci_low|floatformat:2 }} to {{ row.ci_high|floatformat:2 }}{% else %}Not available{% endif %}</td>
+                    <td data-label="Result"><span class="equity-label equity-label--{{ row.label }}">{{ row.label_display }}</span></td>
                 </tr>
             {% endfor %}
         </tbody>
@@ -30,7 +30,7 @@
 
 {% if cells %}
 <div class="table-wrap" style="margin-top:16px">
-    <table class="data-table data-table--compact">
+    <table class="data-table data-table--compact stack-table">
         <caption class="small muted" style="text-align:left;padding:6px 0">Grid-cell comparison (0.05-degree cells)</caption>
         <thead>
             <tr>
@@ -44,11 +44,11 @@
         <tbody>
             {% for row in cells %}
                 <tr>
-                    <td><strong>{{ row.state_label }}</strong> cell {{ row.cell_lat|floatformat:2 }}, {{ row.cell_lng|floatformat:2 }}</td>
-                    <td>{{ row.n_reports }}</td>
-                    <td>{{ row.ratio|floatformat:2 }}&times;</td>
-                    <td>{% if row.ci_low is not None %}{{ row.ci_low|floatformat:2 }} to {{ row.ci_high|floatformat:2 }}{% else %}Not available{% endif %}</td>
-                    <td><span class="equity-label equity-label--{{ row.label }}">{{ row.label_display }}</span></td>
+                    <td class="cell-issue"><strong>{{ row.state_label }}</strong> cell {{ row.cell_lat|floatformat:2 }}, {{ row.cell_lng|floatformat:2 }}</td>
+                    <td data-label="Reports">{{ row.n_reports }}</td>
+                    <td data-label="Median ratio">{{ row.ratio|floatformat:2 }}&times;</td>
+                    <td data-label="95% interval">{% if row.ci_low is not None %}{{ row.ci_low|floatformat:2 }} to {{ row.ci_high|floatformat:2 }}{% else %}Not available{% endif %}</td>
+                    <td data-label="Result"><span class="equity-label equity-label--{{ row.label }}">{{ row.label_display }}</span></td>
                 </tr>
             {% endfor %}
         </tbody>

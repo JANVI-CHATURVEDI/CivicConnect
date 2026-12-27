@@ -1,0 +1,24 @@
+<section class="atlas-trace" id="{{ trace_id|default:'how-it-works' }}" aria-labelledby="trace-title" data-field-trace>
+    <div class="shell atlas-trace-layout">
+        <header class="atlas-trace-intro">
+            <span class="eyebrow">How it works</span>
+            <h2 id="trace-title">From report to repair.</h2>
+            <p>Follow an example pothole report from the first filing to the recorded fix.</p>
+            <div class="trace-controls" role="group" aria-label="Report stages" hidden>
+                <button type="button" data-trace-step="0" aria-controls="trace-filed" aria-pressed="true">Filed</button>
+                <button type="button" data-trace-step="1" aria-controls="trace-assigned" aria-pressed="false">Assigned</button>
+                <button type="button" data-trace-step="2" aria-controls="trace-repaired" aria-pressed="false">Repaired</button>
+            </div>
+        </header>
+        <div class="trace-visual" data-trace-stage="0">
+            <div class="trace-map" aria-hidden="true">
+                <span class="trace-route"></span><span class="trace-node trace-node--start"></span><span class="trace-node trace-node--middle"></span><span class="trace-node trace-node--end"></span><span class="trace-marker"></span>
+            </div>
+            <div class="trace-record" aria-live="polite">
+                <article id="trace-filed" data-trace-panel><h3>Pothole reported</h3><p>A resident adds a short description and marks the location on the map.</p></article>
+                <article id="trace-assigned" data-trace-panel><h3>Road crew assigned</h3><p>Staff review the report, assign it to an officer, and record the change on the timeline.</p></article>
+                <article id="trace-repaired" data-trace-panel><h3>Repair recorded</h3><p>Staff can attach an after photo. The resident can confirm the fix or reopen the report.</p></article>
+            </div>
+        </div>
+    </div>
+</section>

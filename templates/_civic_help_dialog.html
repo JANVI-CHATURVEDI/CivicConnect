@@ -1,0 +1,7 @@
+<dialog class="public-preview city-info-dialog" id="{{ dialog_id }}" aria-labelledby="{{ dialog_id }}-title">
+    <div class="preview-body">
+        <button class="btn-secondary btn-sm preview-close" type="button" data-city-close>Close</button>
+        <h2 id="{{ dialog_id }}-title">{{ heading }}</h2>
+        {% include '_civic_help_content.html' with section=section %}
+    </div>
+</dialog>

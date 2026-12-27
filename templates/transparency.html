@@ -14,7 +14,12 @@
         <span class="eyebrow">Public data explorer</span>
         <h1>Civic Pulse</h1>
         <p>Explore reported issues and see how they’re progressing. Filter by location, category, or status to see what’s happening in your area.</p>
-        {% if equity_enabled %}<p><a class="btn-secondary btn-sm" href="{% url 'equity_transparency' %}">Fix-time equity audit</a></p>{% endif %}
+        <nav class="field-section-links" aria-label="Explore Civic Pulse">
+            <a href="#report-map">Report map</a>
+            <a href="#public-reports">Public reports</a>
+            {% if analyst_enabled %}<a href="#pulseAnalyst">Ask Civic Pulse</a>{% endif %}
+            {% if equity_enabled %}<a href="{% url 'equity_transparency' %}">Fix-time equity audit</a>{% endif %}
+        </nav>
     </div>
 
     <form class="pulse-filters" method="get" aria-label="Filter Civic Pulse">
@@ -45,27 +50,32 @@
 
     <div class="stat-grid metric-cards pulse-metrics">
         <div class="stat">
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#file-text"></use></svg>
             <span class="stat-label">Public reports</span>
             <strong class="stat-value">{{ summary.total }}</strong>
             <span class="stat-detail">Reports matching these filters</span>
         </div>
         <div class="stat">
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#circle-check"></use></svg>
             <span class="stat-label">Marked resolved</span>
             <strong class="stat-value">{% if summary.resolved_share is not None %}{{ summary.resolved_share }}%{% else %}—{% endif %}</strong>
             <span class="stat-detail">{{ summary.resolved }} reports resolved or confirmed{% if summary.verified_share is not None %} · ✓ {{ summary.verified_share }}% passed a verified check{% endif %}</span>
         </div>
         <div class="stat">
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#clock"></use></svg>
             <span class="stat-label">Median resolution</span>
             <strong class="stat-value">{% if summary.median_resolution_hours is not None %}{{ summary.median_resolution_hours }}h{% else %}—{% endif %}</strong>
             <span class="stat-detail">Between filing and resolution timestamp</span>
         </div>
         <div class="stat">
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#triangle-alert"></use></svg>
             <span class="stat-label">Open past target</span>
             <strong class="stat-value">{{ summary.overdue }}</strong>
             <span class="stat-detail">{% if summary.overdue_share is not None %}{{ summary.overdue_share }}% of open reports{% else %}No open reports{% endif %}</span>
         </div>
         {% if clustering_enabled %}
         <div class="stat">
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#chart-bar"></use></svg>
             <span class="stat-label">Grouped issues</span>
             <strong class="stat-value">{{ summary.grouped_issues }}</strong>
             <span class="stat-detail">{{ summary.grouped_issues }} grouped issue{{ summary.grouped_issues|pluralize }}</span>
@@ -73,6 +83,7 @@
         {% endif %}
         {% if safety_enabled %}
         <div class="stat">
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg>
             <span class="stat-label">Safety-critical resolved in SLA</span>
             <strong class="stat-value">{{ summary.safety_resolved_within_sla }}</strong>
             <span class="stat-detail">Count only; no locations shown</span>
@@ -80,52 +91,7 @@
         {% endif %}
     </div>
 
-    {% if analyst_enabled %}
-    <section class="panel analyst-panel" id="pulseAnalyst" style="margin-bottom:20px"
-             data-analyst-url="{% url 'analyst_api' %}">
-        <div class="panel-head">
-            <h2>Ask Civic Pulse</h2>
-            <span class="small muted">Public aggregate data only</span>
-        </div>
-        <div class="panel-body">
-            <form id="analystForm" class="analyst-form" method="post" action="{% url 'analyst_api' %}" novalidate>
-                {% csrf_token %}
-                <label class="sr-only" for="analystQuestion">Ask a question about public report data</label>
-                <input id="analystQuestion" name="question" type="text" maxlength="300"
-                       placeholder="e.g. Which category is slowest in the last 90 days?"
-                       autocomplete="off" required>
-                <button class="btn-primary btn-sm" type="submit">Ask</button>
-            </form>
-            <div class="analyst-examples" role="group" aria-label="Example questions">
-                <button type="button" class="chip" data-analyst-example="Which category is slowest in the last 90 days?">Slowest category (90 days)</button>
-                <button type="button" class="chip" data-analyst-example="Show reports by state in the last 12 months">Reports by state (12 months)</button>
-                <button type="button" class="chip" data-analyst-example="What is the resolution rate by category in the last 90 days?">Resolution rate by category</button>
-            </div>
-            <p class="field-help">Answers are computed from public aggregate data only. No individual report text is sent to the AI, and small groups under 5 reports are not shown.</p>
-            <div id="analystStatus" class="small muted" aria-live="polite"></div>
-            <div id="analystResult" class="analyst-result" hidden>
-                <p id="analystAnswer" class="analyst-answer"></p>
-                <div id="analystChart" class="analyst-chart" role="img" aria-label="Chart of public aggregate results"></div>
-                <div id="analystTable" class="analyst-table"></div>
-                <p id="analystMeta" class="field-help"></p>
-            </div>
-        </div>
-    </section>
-    {% if latest_briefing %}
-    <section class="panel weekly-briefing" id="weeklyBriefing" style="margin-bottom:20px">
-        <div class="panel-head">
-            <h2>Weekly public briefing</h2>
-            <span class="small muted">Week of {{ latest_briefing.week_start|date:"d M Y" }}</span>
-        </div>
-        <div class="panel-body">
-            <p>{{ latest_briefing.text }}</p>
-            <p class="field-help">{% if latest_briefing.source == "gemini" %}AI-assisted summary of public aggregate numbers (numbers checked).{% else %}Template summary of public aggregate numbers.{% endif %} Operational data only; not an audit of service quality.</p>
-        </div>
-    </section>
-    {% endif %}
-    {% endif %}
-
-    <div class="pulse-grid">
+    <div class="pulse-grid" id="report-map">
         <div>
             <div class="panel">
                 <div class="panel-head">
@@ -242,6 +208,51 @@
         </aside>
     </div>
 
+    {% if analyst_enabled %}
+    <section class="panel analyst-panel" id="pulseAnalyst" style="margin-bottom:20px"
+             data-analyst-url="{% url 'analyst_api' %}">
+        <div class="panel-head">
+            <h2>Ask Civic Pulse</h2>
+            <span class="small muted">Public aggregate data only</span>
+        </div>
+        <div class="panel-body">
+            <form id="analystForm" class="analyst-form" method="post" action="{% url 'analyst_api' %}" novalidate>
+                {% csrf_token %}
+                <label class="sr-only" for="analystQuestion">Ask a question about public report data</label>
+                <input id="analystQuestion" name="question" type="text" maxlength="300"
+                       placeholder="e.g. Which category is slowest in the last 90 days?"
+                       autocomplete="off" required>
+                <button class="btn-primary btn-sm" type="submit">Ask</button>
+            </form>
+            <div class="analyst-examples" role="group" aria-label="Example questions">
+                <button type="button" class="chip" data-analyst-example="Which category is slowest in the last 90 days?">Slowest category (90 days)</button>
+                <button type="button" class="chip" data-analyst-example="Show reports by state in the last 12 months">Reports by state (12 months)</button>
+                <button type="button" class="chip" data-analyst-example="What is the resolution rate by category in the last 90 days?">Resolution rate by category</button>
+            </div>
+            <p class="field-help">Answers are computed from public aggregate data only. No individual report text is sent to the AI, and small groups under 5 reports are not shown.</p>
+            <div id="analystStatus" class="small muted" aria-live="polite"></div>
+            <div id="analystResult" class="analyst-result" hidden>
+                <p id="analystAnswer" class="analyst-answer"></p>
+                <div id="analystChart" class="analyst-chart" role="img" aria-label="Chart of public aggregate results"></div>
+                <div id="analystTable" class="analyst-table"></div>
+                <p id="analystMeta" class="field-help"></p>
+            </div>
+        </div>
+    </section>
+    {% if latest_briefing %}
+    <section class="panel weekly-briefing" id="weeklyBriefing" style="margin-bottom:20px">
+        <div class="panel-head">
+            <h2>Weekly public briefing</h2>
+            <span class="small muted">Week of {{ latest_briefing.week_start|date:"d M Y" }}</span>
+        </div>
+        <div class="panel-body">
+            <p>{{ latest_briefing.text }}</p>
+            <p class="field-help">{% if latest_briefing.source == "gemini" %}AI-assisted summary of public aggregate numbers (numbers checked).{% else %}Template summary of public aggregate numbers.{% endif %} Operational data only; not an audit of service quality.</p>
+        </div>
+    </section>
+    {% endif %}
+    {% endif %}
+
     <section class="public-note" id="method">
         <h2 style="font-size:1.1rem;font-family:var(--font-sans);letter-spacing:0">What this data is — and is not</h2>
         <p><strong>Public-safe by design.</strong> Civic Pulse excludes reports flagged for triage review or spam. It never returns reporter names, contact details, private staff notes, or exact coordinates. Locations are rounded to three decimal places before publication.</p>
@@ -250,18 +261,7 @@
     </section>
 </div>
 
-<dialog class="public-preview" id="reportPreview" aria-labelledby="previewTitle">
-    <div class="preview-body">
-        <button class="btn-secondary btn-sm preview-close" type="button" data-close-preview>Close</button>
-        <span class="eyebrow">Public preview</span>
-        <h2 id="previewTitle">Report</h2>
-        <div id="previewMeta" class="small muted"></div>
-        <img id="previewImage" class="preview-image" alt="" hidden>
-        <p id="previewPrivacyNote" class="field-help" hidden>Photo is blurred for privacy.</p>
-        <p id="previewText" class="small" style="margin-top:14px"></p>
-        <p class="field-help">Only public-safe fields are shown. Reporter identity, contact details, private notes and exact coordinates are never exposed.</p>
-    </div>
-</dialog>
+{% include '_public_report_preview.html' %}
 
 {{ points|json_script:"pulse-points" }}
 {% endblock %}

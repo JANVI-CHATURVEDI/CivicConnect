@@ -16,6 +16,13 @@
         <a class="btn-secondary" href="{% if editing %}{% url 'detail' report.id %}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
     </div>
 
+    <nav class="field-section-links field-form-index" aria-label="Report form sections">
+        <a href="#report-problem">The problem</a>
+        <a href="#report-photo">Photo</a>
+        <a href="#report-location">Location</a>
+        <a href="#report-assessment">Urgency</a>
+    </nav>
+
     <form method="post" enctype="multipart/form-data" class="report-layout" id="reportForm"
           data-ai-url="{% url 'ai_suggest' %}" data-geocode-url="{% url 'get_address' %}"{% if not editing %} data-draft="on"{% endif %}>
         {% csrf_token %}
@@ -74,9 +81,9 @@
                 </details>
             {% endif %}
 
-            <section class="form-section">
+            <section class="form-section" id="report-problem" aria-labelledby="report-problem-title">
                 <div class="form-section-head">
-                    <h2>1. The problem</h2>
+                    <h2 id="report-problem-title">1. The problem</h2>
                     <span>Required</span>
                 </div>
 
@@ -124,9 +131,9 @@
                 </div>
             </section>
 
-            <section class="form-section">
+            <section class="form-section" id="report-photo" aria-labelledby="report-photo-title">
                 <div class="form-section-head">
-                    <h2>2. A photograph</h2>
+                    <h2 id="report-photo-title">2. A photograph</h2>
                     <span>Optional</span>
                 </div>
 
@@ -148,9 +155,9 @@
                 </div>
             </section>
 
-            <section class="form-section">
+            <section class="form-section" id="report-location" aria-labelledby="report-location-title">
                 <div class="form-section-head">
-                    <h2>3. Location</h2>
+                    <h2 id="report-location-title">3. Location</h2>
                     <span>Required</span>
                 </div>
                 <div class="location-row">
@@ -183,9 +190,9 @@
                 <p class="field-help">Exact coordinates are visible only to you and authorised staff. Civic Pulse publishes a coarse point, rounded to roughly a city block.</p>
             </section>
 
-            <section class="form-section">
+            <section class="form-section" id="report-assessment" aria-labelledby="report-assessment-title">
                 <div class="form-section-head">
-                    <h2>4. Your assessment</h2>
+                    <h2 id="report-assessment-title">4. Your assessment</h2>
                     <span>Staff decide the response</span>
                 </div>
                 <span class="form-label" id="priorityLabel">How urgent does it feel?</span>

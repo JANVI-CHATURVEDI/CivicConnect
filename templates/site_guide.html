@@ -1,0 +1,23 @@
+{% extends 'base.html' %}
+{% block title %}Help and public data — CivicConnect{% endblock %}
+{% block content %}
+<div class="shell-narrow page">
+    <header class="page-header">
+        <div><span class="eyebrow">CivicConnect</span><h1>Help and public data</h1></div>
+    </header>
+    <div class="stack">
+        <section class="panel" id="faq">
+            <div class="panel-head"><h2>Frequently asked questions</h2></div>
+            <div class="panel-body">{% include '_civic_help_content.html' with section='faq' %}</div>
+        </section>
+        <section class="panel" id="privacy">
+            <div class="panel-head"><h2>Privacy in the public record</h2></div>
+            <div class="panel-body">{% include '_civic_help_content.html' with section='privacy' %}</div>
+        </section>
+        <section class="panel" id="terms">
+            <div class="panel-head"><h2>Using CivicConnect</h2></div>
+            <div class="panel-body">{% include '_civic_help_content.html' with section='terms' %}</div>
+        </section>
+    </div>
+</div>
+{% endblock %}

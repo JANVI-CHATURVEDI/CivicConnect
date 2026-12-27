@@ -16,24 +16,25 @@
         {% endif %}
     </div>
 
-    <div class="stack">
-        {% for notification in notifications %}
-            <article class="panel">
-                <div class="panel-body" style="{% if not notification.read %}border-left:3px solid var(--accent){% endif %}">
-                    <div class="cluster" style="justify-content:space-between;align-items:flex-start">
-                        <p style="margin:0">{{ notification.message }}</p>
-                        <span class="small muted">{{ notification.created_at|date:"d M Y, H:i" }}{% if not notification.read %} · Unread{% endif %}</span>
+    {% if notifications %}
+        <ul class="notification-list">
+            {% for notification in notifications %}
+                <li class="notification-item{% if not notification.read %} is-unread{% endif %}">
+                    <p class="notification-message">{{ notification.message }}</p>
+                    <div class="notification-meta small muted">
+                        <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d M Y, H:i" }}</time>
+                        {% if not notification.read %}<span class="notification-unread">Unread</span>{% endif %}
                     </div>
-                    {% if notification.report_id %}<p class="small" style="margin:8px 0 0"><a href="{% url 'detail' notification.report_id %}">Open report #{{ notification.report_id }}</a></p>{% endif %}
-                </div>
-            </article>
-        {% empty %}
-            <div class="empty-state">
-                <h2>No notifications yet</h2>
-                <p>Status changes on your reports will appear here.</p>
-                <a class="btn-secondary" href="{% url 'mine' %}">My reports</a>
-            </div>
-        {% endfor %}
-    </div>
+                    {% if notification.report_id %}<a class="small" href="{% url 'detail' notification.report_id %}">Open report #{{ notification.report_id }}</a>{% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        <div class="empty-state">
+            <h2>No notifications yet</h2>
+            <p>Status changes on your reports will appear here.</p>
+            <a class="btn-secondary" href="{% url 'mine' %}">My reports</a>
+        </div>
+    {% endif %}
 </div>
 {% endblock %}

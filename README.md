@@ -36,13 +36,13 @@ local demo password `DemoPass123!`. Use `demo_citizen1` to follow a report,
 |---|
 | ![My reports](docs/screenshots/my-reports.jpeg) |
 
-Screenshots show seeded demo data at desktop widths. The shared navigation uses a keyboard-operable menu at 1100 px and below.
+The screenshots show an earlier interface with seeded demo data. The current homepage shows live public statistics, recent reports, and resident feedback. Page navigation includes a light and dark theme switch, a compact menu on smaller screens, and an account menu with links for each role. The shared footer opens a keyboard-accessible walkthrough of filing, assignment, and repair.
 
 ## Demo walkthrough
 
 A short tour using the seeded demo data:
 
-1. **Home** — live aggregates from the database (no invented numbers), role-aware navigation.
+1. **Home** — browse live reports or use “How it works” to trace an example filing through to repair.
 2. **File a report as a citizen** — upload a photo, write in English/Hindi/Hinglish, pick the map pin; the AI panel suggests a category, priority score and reasons (rules-only when no Gemini key is configured).
 3. **Duplicate hint** — similar nearby reports appear with an upvote shortcut instead of auto-merging.
 4. **Report detail** — priority score, hazards, timeline, comments, map and resolution actions; the AI block is labelled "Suggestion only".

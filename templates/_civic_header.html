@@ -1,0 +1,58 @@
+{% load static %}
+<header class="site-header city-header">
+    <div class="shell header-inner">
+        {% include '_civic_brand.html' %}
+        <nav id="mainNav" class="main-nav city-nav" aria-label="Main navigation">
+            <a href="{% url 'home' %}#about">About</a>
+            <a href="{% url 'public_reports' %}" {% if request.resolver_match.url_name == 'public_reports' or request.resolver_match.url_name == 'equity_transparency' %}aria-current="page"{% endif %}>Civic Pulse</a>
+            <a href="{% url 'site_guide' %}#faq" data-city-dialog="city-faq">FAQ</a>
+            <a href="{% url 'site_guide' %}#privacy" data-city-dialog="city-privacy">Privacy</a>
+            <a href="{% url 'site_guide' %}#terms" data-city-dialog="city-use">Terms</a>
+            <a class="city-mobile-only" href="{% url 'new' %}">Report an issue</a>
+            {% if not user.is_authenticated %}
+                <a class="city-mobile-only" href="{% url 'login' %}">Sign in</a>
+            {% endif %}
+        </nav>
+        <div class="city-nav-tools">
+            {% if user.is_authenticated %}
+                {% if user_profile.role != 'citizen' %}
+                    <a class="city-workspace" href="{% url 'dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Operations</a>
+                {% else %}
+                    <a class="city-workspace" href="{% url 'mine' %}" {% if request.resolver_match.url_name == 'mine' %}aria-current="page"{% endif %}>My reports</a>
+                {% endif %}
+                <details class="civic-account-menu">
+                    <summary aria-label="Account{% if unread_notifications %}, {{ unread_notifications }} unread notifications{% endif %}">
+                        <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#user"></use></svg>
+                        {% if unread_notifications %}<span class="civic-account-alert" aria-hidden="true"></span>{% endif %}
+                    </summary>
+                    <div class="civic-account-links">
+                        <a href="{% url 'profile' %}" {% if request.resolver_match.url_name == 'profile' %}aria-current="page"{% endif %}>Profile</a>
+                        <a href="{% url 'notifications' %}" {% if request.resolver_match.url_name == 'notifications' %}aria-current="page"{% endif %}>Notifications{% if unread_notifications %}<span class="civic-unread">{{ unread_notifications }}</span>{% endif %}</a>
+                        <a href="{% url 'mine' %}" {% if request.resolver_match.url_name == 'mine' %}aria-current="page"{% endif %}>My reports</a>
+                        {% if user_profile.role != 'citizen' %}
+                            <a href="{% url 'dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Operations</a>
+                            <a href="{% url 'analytics' %}">Service analytics</a>
+                            {% if user_profile.role == 'officer' %}<a href="{% url 'my_tasks' %}">My tasks</a>{% endif %}
+                            {% if user_profile.role == 'superadmin' %}
+                                <a href="{% url 'console' %}">National console</a>
+                                <a href="{% url 'manage_admins' %}">Staff accounts</a>
+                            {% endif %}
+                        {% endif %}
+                        <form method="post" action="{% url 'logout' %}">
+                            {% csrf_token %}
+                            <button type="submit">Sign out</button>
+                        </form>
+                    </div>
+                </details>
+            {% else %}
+                <a class="city-workspace" href="{% url 'login' %}" {% if request.resolver_match.url_name == 'login' %}aria-current="page"{% endif %}>Sign in</a>
+            {% endif %}
+            <button class="city-theme" type="button" aria-label="Dark theme" aria-pressed="false" data-city-theme-toggle hidden>
+                <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#sun"></use></svg>
+                <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#moon"></use></svg>
+            </button>
+            <a class="city-button city-header-report" href="{% url 'new' %}" {% if request.resolver_match.url_name == 'new' %}aria-current="page"{% endif %}>Report an Issue <span aria-hidden="true">→</span></a>
+            <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Open navigation"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#menu"></use></svg></button>
+        </div>
+    </div>
+</header>

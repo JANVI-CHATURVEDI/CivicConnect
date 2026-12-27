@@ -1,0 +1,15 @@
+<dialog class="public-preview" id="reportPreview" aria-labelledby="previewTitle">
+    <div class="preview-body">
+        <header class="preview-header">
+            <span class="eyebrow">Public preview</span>
+            <button class="btn-secondary btn-sm preview-close" type="button" data-close-preview>Close</button>
+        </header>
+        <h2 id="previewTitle">Report</h2>
+        <div id="previewMeta" class="small muted"></div>
+        <img id="previewImage" class="preview-image" alt="" hidden>
+        <p id="previewPrivacyNote" class="field-help" hidden>{% if not lazy_photo_note %}Photo is blurred for privacy.{% endif %}</p>
+        <p id="previewText" class="small preview-description" role="status"></p>
+        <button type="button" class="btn-secondary btn-sm" id="previewRetry" hidden>Try again</button>
+        <p class="field-help">Reporter contact details, private notes and exact coordinates stay private.</p>
+    </div>
+</dialog>

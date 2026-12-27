@@ -1,0 +1,2 @@
+{% load static %}
+<span class="city-report-image">{% if issue.public_image_status == 'ready' and issue.public_image %}<img src="{{ issue.public_image.url }}" alt="Photo is blurred for privacy" title="Photo is blurred for privacy" loading="lazy" width="96" height="56">{% else %}<svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg>{% endif %}</span>

@@ -11,7 +11,7 @@
         <a class="btn-secondary" href="{% url 'dashboard' %}">Back to work queue</a>
     </div>
 
-    <div class="stat-grid" style="margin-bottom:20px">
+    <div class="stat-grid metric-cards">
         <div class="stat"><span class="stat-label">Reports in scope</span><strong class="stat-value">{{ total }}</strong><span class="stat-detail">Visible to your role</span></div>
         <div class="stat"><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved reports only</span></div>
         <div class="stat"><span class="stat-label">Statuses recorded</span><strong class="stat-value">{{ by_status|length }}</strong><span class="stat-detail">Distinct recorded statuses</span></div>
@@ -74,7 +74,17 @@
                         <div class="trend" aria-hidden="true">
                             {% for row in trend %}<div class="trend-bar" style="height:{% widthratio row.count trend_peak 100 %}%" title="{{ row.day }}: {{ row.count }}"></div>{% endfor %}
                         </div>
-                        <p class="small muted" style="margin-top:10px">Last 30 days · {{ trend|length }} active day{{ trend|length|pluralize }} shown.</p>
+                        <details class="pulse-trend-counts">
+                            <summary>View daily report counts</summary>
+                            <table class="data-table data-table--compact stack-table" aria-label="New reports by day">
+                                <thead><tr><th scope="col">Date</th><th scope="col">Reports</th></tr></thead>
+                                <tbody>
+                                    {% for row in trend %}
+                                        <tr><td data-label="Date">{{ row.day|date:"d M Y" }}</td><td data-label="Reports">{{ row.count }}</td></tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </details>
                     {% else %}
                         <p class="small muted">No reports in the last 30 days.</p>
                     {% endif %}

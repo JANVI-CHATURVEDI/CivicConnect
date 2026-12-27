@@ -38,15 +38,6 @@
 
   var menuToggle = $("#menuToggle");
   var mainNav = $("#mainNav");
-  var siteHeader = $(".site-header");
-  
-  if (siteHeader && document.body.classList.contains("home-page")) {
-    var syncHomeHeader = function () {
-      siteHeader.classList.toggle("is-scrolled", window.scrollY > 24);
-    };
-    window.addEventListener("scroll", syncHomeHeader, { passive: true });
-    syncHomeHeader();
-  }
 
   if (menuToggle && mainNav) {
     var setMenu = function (open) {
@@ -54,13 +45,6 @@
       menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
       menuToggle.setAttribute("aria-label", open ? "Close navigation" : "Open navigation");
     };
-
-    $all("[data-menu-cancel]").forEach(function (button) {
-      button.addEventListener("click", function () {
-        setMenu(false);
-        menuToggle.focus();
-      });
-    });
 
     menuToggle.addEventListener("click", function () {
       var open = !mainNav.classList.contains("is-open");
@@ -87,12 +71,15 @@
       }
     });
 
-    var desktopNavigation = window.matchMedia("(width > 1100px)");
+    var desktopNavigation = window.matchMedia("(width > 960px)");
     desktopNavigation.addEventListener("change", function (event) {
       if (event.matches && mainNav.classList.contains("is-open")) setMenu(false);
     });
 
     document.addEventListener("click", function (event) {
+      if (mainNav.contains(event.target) && event.target.closest("a")) {
+        setMenu(false);
+      }
       if (mainNav.classList.contains("is-open") && 
           !mainNav.contains(event.target) && 
           !menuToggle.contains(event.target)) {
@@ -102,8 +89,11 @@
   }
 
   /* Staff dropdown (<details>) should dismiss like a menu, not stay pinned open. */
-  $all("details.staff-menu").forEach(function (menu) {
+  $all("details.civic-account-menu").forEach(function (menu) {
     document.addEventListener("click", function (event) {
+      if (menu.open && !menu.contains(event.target)) menu.open = false;
+    });
+    document.addEventListener("focusin", function (event) {
       if (menu.open && !menu.contains(event.target)) menu.open = false;
     });
     menu.addEventListener("keydown", function (event) {
@@ -1181,111 +1171,87 @@
   }
 
   var previewDialog = $("#reportPreview");
-  
-  if (previewDialog) {
-    var previewRequest = 0;
 
-    function closePreview() {
-      if (typeof previewDialog.close === "function") previewDialog.close();
+  if (previewDialog && typeof previewDialog.showModal === "function") {
+    var previewTitle = $("#previewTitle", previewDialog);
+    var previewMeta = $("#previewMeta", previewDialog);
+    var previewText = $("#previewText", previewDialog);
+    var previewImage = $("#previewImage", previewDialog);
+    var previewPrivacyNote = $("#previewPrivacyNote", previewDialog);
+    var previewRetry = $("#previewRetry", previewDialog);
+    var previewClose = $("[data-close-preview]", previewDialog);
+    var previewTrigger;
+    var previewRequest;
+
+    function loadPreview() {
+      if (previewRequest) previewRequest.abort();
+      previewRequest = new AbortController();
+      var signal = previewRequest.signal;
+      previewTitle.textContent = "Loading report…";
+      previewMeta.textContent = "";
+      previewText.textContent = "";
+      previewImage.hidden = true;
+      previewImage.removeAttribute("src");
+      previewImage.alt = "";
+      previewPrivacyNote.hidden = true;
+      previewRetry.hidden = true;
+
+      fetch(previewTrigger.getAttribute("data-preview-url"), {
+        headers: { Accept: "application/json" },
+        signal: signal
+      }).then(function (response) {
+        if (response.status === 404 || response.status === 403) return null;
+        if (!response.ok) throw new Error("Preview request failed");
+        return response.json();
+      }).then(function (data) {
+        if (signal.aborted) return;
+        if (!data) {
+          previewTitle.textContent = "Preview unavailable";
+          previewText.textContent = "This report is no longer available in the public record.";
+          return;
+        }
+        previewTitle.textContent = data.title || "Report";
+        previewMeta.textContent = [data.category_label, data.status_label, data.state].filter(Boolean).join(" · ");
+        if (data.image) {
+          previewImage.src = data.image;
+          previewImage.alt = "Blurred public photo for report #" + data.id;
+          previewImage.hidden = false;
+          previewPrivacyNote.textContent = "Photo is blurred for privacy.";
+          previewPrivacyNote.hidden = false;
+        }
+        previewText.textContent = "Filed " + (data.created || "on an unknown date") + ". " +
+          (data.has_resolution ? "A resolution has been recorded." : "No resolution has been recorded yet.");
+      }).catch(function () {
+        if (signal.aborted) return;
+        previewTitle.textContent = "Could not load report";
+        previewText.textContent = "Check your connection and try again.";
+        previewRetry.hidden = false;
+      });
     }
-    
-    $all("[data-close-preview]", previewDialog).forEach(function (button) {
-      button.addEventListener("click", closePreview);
+
+    previewClose.addEventListener("click", function () { previewDialog.close(); });
+    previewRetry.addEventListener("click", function () {
+      previewClose.focus();
+      loadPreview();
     });
-    
     previewDialog.addEventListener("click", function (event) {
-      if (event.target === previewDialog) closePreview();
+      if (event.target === previewDialog) previewDialog.close();
     });
-    
-    document.addEventListener("keydown", function(event) {
-      if (event.key === "Escape" && previewDialog.open) {
-        closePreview();
-      }
+    previewDialog.addEventListener("close", function () {
+      if (previewRequest) previewRequest.abort();
+      if (previewTrigger && previewTrigger.isConnected) previewTrigger.focus({ preventScroll: true });
     });
 
     document.addEventListener("click", function (event) {
-      var trigger = event.target.closest("[data-preview-id]");
-      if (!trigger) return;
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var trigger = event.target.closest("[data-preview-id][data-preview-url]");
+      if (!trigger || previewDialog.open) return;
       event.preventDefault();
-      
-      var url = trigger.getAttribute("data-preview-url");
-      if (!url) return;
-      
-      var title = $("#previewTitle");
-      var meta = $("#previewMeta");
-      var body = $("#previewText");
-      var image = $("#previewImage");
-      var privacyNote = $("#previewPrivacyNote");
-      var requestId = ++previewRequest;
-      
-      if (title) title.innerHTML = '<span class="loading-spinner" style="vertical-align: middle;"></span> Loading…';
-      if (meta) meta.textContent = "";
-      if (body) body.textContent = "";
-      if (image) {
-        image.hidden = true;
-        image.removeAttribute("src");
-        image.alt = "";
-      }
-      if (privacyNote) privacyNote.hidden = true;
-      
-      if (typeof previewDialog.showModal === "function") previewDialog.showModal();
-      else previewDialog.setAttribute("open", "");
-
-      fetch(url, { headers: { Accept: "application/json" } })
-        .then(function (response) {
-          if (!response.ok) throw new Error("not public");
-          return response.json();
-        })
-        .then(function (data) {
-          if (requestId !== previewRequest) return;
-          if (title) title.textContent = data.title || "Report";
-          if (meta) {
-            meta.textContent =
-              (data.category_label || "Uncategorised") +
-              " · " +
-              (data.status_label || "") +
-              (data.state ? " · " + data.state : "");
-          }
-          if (image && data.image) {
-            image.src = data.image;
-            image.alt = "Blurred public photo for report #" + (data.id || "") + ": " + (data.title || "");
-            image.hidden = false;
-            if (privacyNote) privacyNote.hidden = false;
-          }
-          if (body) {
-            body.textContent =
-              "Filed " +
-              (data.created || "unknown") +
-              ". " +
-              (data.has_resolution ? "A resolution has been recorded." : "No resolution has been recorded yet.") +
-              " Reporter identity and exact coordinates are not part of this preview.";
-          }
-        })
-        .catch(function () {
-          if (requestId !== previewRequest) return;
-          if (title) title.textContent = "Preview unavailable";
-          if (body) body.textContent = "This report is not available as a public preview.";
-        });
+      previewTrigger = trigger;
+      loadPreview();
+      previewDialog.showModal();
     });
   }
-
-  $all('a[href^="#"]').forEach(function(link) {
-    link.addEventListener("click", function(event) {
-      var targetId = link.getAttribute("href");
-      if (targetId === "#") return;
-      
-      var target = $(targetId);
-      if (target) {
-        event.preventDefault();
-        var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-        if (!target.hasAttribute("tabindex") && !/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) {
-          target.setAttribute("tabindex", "-1");
-        }
-        target.focus({ preventScroll: true });
-      }
-    });
-  });
 
   function validationGroup(field) {
     if (field.type === "radio" && field.name) {
@@ -1301,9 +1267,23 @@
     return field.parentNode;
   }
 
+  var pendingInvalidForms = new WeakSet();
+  var validationErrorCount = 0;
+
   $all("input[required], textarea[required], select[required]").forEach(function(field) {
     field.addEventListener("invalid", function(event) {
-      event.preventDefault();
+      if (field.form) {
+        event.preventDefault();
+        if (!pendingInvalidForms.has(field.form)) {
+          pendingInvalidForms.add(field.form);
+          requestAnimationFrame(function () {
+            pendingInvalidForms.delete(field.form);
+            field.focus({ preventScroll: true });
+            field.scrollIntoView({ block: "center" });
+          });
+        }
+      }
+
       var group = validationGroup(field);
       var host = validationHost(field);
       group.forEach(function (member) {
@@ -1314,9 +1294,13 @@
       if (!host || host.querySelector(".field-error")) return;
       var error = document.createElement("p");
       error.className = "field-error errorlist";
-      error.style.marginTop = "6px";
+      error.id = "field-validation-" + (++validationErrorCount);
       error.textContent = field.validationMessage;
       host.appendChild(error);
+      group.forEach(function (member) {
+        var description = member.getAttribute("aria-describedby");
+        member.setAttribute("aria-describedby", description ? description + " " + error.id : error.id);
+      });
     });
 
     function clearValidationError() {
@@ -1330,7 +1314,16 @@
       });
       var host = validationHost(field);
       var error = host ? host.querySelector(".field-error") : null;
-      if (error) error.remove();
+      if (error) {
+        group.forEach(function (member) {
+          var ids = (member.getAttribute("aria-describedby") || "").split(/\s+/).filter(function (id) {
+            return id && id !== error.id;
+          });
+          if (ids.length) member.setAttribute("aria-describedby", ids.join(" "));
+          else member.removeAttribute("aria-describedby");
+        });
+        error.remove();
+      }
     }
 
     field.addEventListener("input", clearValidationError);
@@ -1424,124 +1417,6 @@
       });
     }
   }
-
-  (function () {
-    var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var canObserve = "IntersectionObserver" in window;
-
-    if (reduceMotion) {
-      $all(".reveal, .rl").forEach(function (element) {
-        element.classList.add("is-in");
-      });
-      return;
-    }
-
-    var toObserve = [];
-
-    function register(element) {
-      if (toObserve.indexOf(element) !== -1) return;
-      toObserve.push(element);
-    }
-
-    /* Split a heading on its <br> breaks into masked lines. */
-    function splitLines(element) {
-      if (element.dataset.lines === "done") return;
-      var lines = [[]];
-      Array.prototype.forEach.call(element.childNodes, function (node) {
-        if (node.nodeType === 1 && node.tagName === "BR") {
-          lines.push([]);
-        } else {
-          lines[lines.length - 1].push(node);
-        }
-      });
-
-      var hasContent = lines.some(function (nodes) {
-        return nodes.some(function (node) {
-          return node.nodeType === 1 || String(node.nodeValue || "").trim() !== "";
-        });
-      });
-      if (!hasContent) return;
-
-      var fragment = document.createDocumentFragment();
-      var lineIndex = 0;
-      lines.forEach(function (nodes) {
-        var meaningful = nodes.some(function (node) {
-          return node.nodeType === 1 || String(node.nodeValue || "").trim() !== "";
-        });
-        if (!meaningful) return;
-        var line = document.createElement("span");
-        line.className = "rl-line";
-        var inner = document.createElement("span");
-        inner.className = "rl-in";
-        inner.style.setProperty("--i", lineIndex);
-        nodes.forEach(function (node) {
-          inner.appendChild(node.cloneNode(true));
-        });
-        line.appendChild(inner);
-        fragment.appendChild(line);
-        lineIndex += 1;
-      });
-
-      element.textContent = "";
-      element.appendChild(fragment);
-      element.classList.add("rl");
-      element.dataset.lines = "done";
-    }
-
-    if (!canObserve) {
-      return;
-    }
-
-    /* Reading-order reveal inside copy columns: label, heading lines, text, link. */
-    $all(".section-copy, .pulse-copy").forEach(function (group) {
-      Array.prototype.forEach.call(group.children, function (child, index) {
-        child.style.setProperty("--i", index);
-        if (child.tagName === "H2" || child.tagName === "H3") {
-          splitLines(child);
-          child.style.setProperty("--d", (index * 70) + "ms");
-          register(child);
-        } else {
-          child.classList.add("reveal");
-          register(child);
-        }
-      });
-    });
-
-    /* Grouped cards rise in a soft wave. */
-    [".steps", ".issue-grid", ".voices-grid", ".impact-panel"].forEach(function (selector) {
-      $all(selector).forEach(function (group) {
-        Array.prototype.forEach.call(group.children, function (child, index) {
-          child.style.setProperty("--i", index);
-        });
-      });
-    });
-
-    $all(".section-head, .steps .step, .issue-card, .showcase-card, .impact-metric, .voice-card, .cta-band").forEach(function (element) {
-      if (element.classList.contains("reveal")) return;
-      element.classList.add("reveal");
-      register(element);
-    });
-
-    if (!toObserve.length) return;
-
-    var observer = new IntersectionObserver(
-      function (entries) {
-        entries.forEach(function (entry) {
-          /* Also reveal items already scrolled past (anchor jumps, fast flicks). */
-          var skipped = !entry.isIntersecting && entry.boundingClientRect.top < 0;
-          if (!entry.isIntersecting && !skipped) return;
-          entry.target.classList.add("is-in");
-          observer.unobserve(entry.target);
-        });
-      },
-      { rootMargin: "0px 0px -6% 0px", threshold: 0.06 }
-    );
-
-    toObserve.forEach(function (element) {
-      observer.observe(element);
-    });
-  })();
-
 
   window.addEventListener("beforeprint", function() {
     $all("details").forEach(function(detail) {

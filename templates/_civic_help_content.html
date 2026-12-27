@@ -1,0 +1,9 @@
+{% if section == 'faq' %}
+    <details><summary>How do I file a report?</summary><p>Open the <a href="{% url 'new' %}">report form</a>, choose a category, describe the issue, and mark its location.</p></details>
+    <details><summary>Where can I follow my report?</summary><p><a href="{% url 'mine' %}">My reports</a> shows the status and history of reports you submitted.</p></details>
+{% elif section == 'privacy' %}
+    <p>Civic Pulse publishes selected report fields and rounded locations. Reporter contact details, private staff notes, and exact coordinates stay private. Public photos are shown only when their blurred version is ready.</p>
+    <p><a href="{% url 'public_reports' %}#method">Read how Civic Pulse works</a>.</p>
+{% elif section == 'terms' %}
+    <p>Use CivicConnect to report local infrastructure issues. Include relevant details and avoid posting private information. Public reports reflect recorded activity and are not independent audits of service quality.</p>
+{% endif %}

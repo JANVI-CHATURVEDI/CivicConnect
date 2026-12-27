@@ -11,7 +11,7 @@
         <a class="btn-secondary" href="{% url 'manage_admins' %}">Manage staff</a>
     </div>
 
-    <div class="stat-grid">
+    <div class="stat-grid metric-cards">
         <div class="stat"><span class="stat-label">Awaiting triage</span><strong class="stat-value">{{ queue.reported }}</strong><span class="stat-detail">Status: reported</span></div>
         <div class="stat"><span class="stat-label">Active work</span><strong class="stat-value">{{ queue.active }}</strong><span class="stat-detail">Acknowledged, assigned, in progress</span></div>
         <div class="stat"><span class="stat-label">Reopened</span><strong class="stat-value">{{ queue.reopened }}</strong><span class="stat-detail">Resident disputed a resolution</span></div>
@@ -23,17 +23,17 @@
             <section class="panel">
                 <div class="panel-head"><h2>State leaderboard</h2><span class="small muted">Ordered by SLA compliance, then resolutions</span></div>
                 <div class="table-wrap" style="border:0">
-                    <table class="data-table">
+                    <table class="data-table data-table--compact stack-table">
                         <thead><tr><th>State</th><th>Total</th><th>Resolved</th><th>SLA compliance</th><th>Avg rating</th><th>Open</th></tr></thead>
                         <tbody>
                             {% for row in rows %}
                                 <tr>
-                                    <td><strong>{{ row.state|upper }}</strong></td>
-                                    <td>{{ row.total }}</td>
-                                    <td>{{ row.resolved }}</td>
-                                    <td>{{ row.sla_ok }}%</td>
-                                    <td>{{ row.avg_rating|default:"—" }}</td>
-                                    <td>{{ row.open }}</td>
+                                    <td class="cell-issue"><strong>{{ row.state|upper }}</strong></td>
+                                    <td data-label="Total">{{ row.total }}</td>
+                                    <td data-label="Resolved">{{ row.resolved }}</td>
+                                    <td data-label="SLA compliance">{{ row.sla_ok }}%</td>
+                                    <td data-label="Average rating">{{ row.avg_rating|default:"—" }}</td>
+                                    <td data-label="Open">{{ row.open }}</td>
                                 </tr>
                             {% empty %}
                                 <tr><td colspan="6">No state data recorded.</td></tr>
@@ -52,14 +52,14 @@
                 <div class="panel-body">
                     {% if hotspots %}
                         <div class="table-wrap">
-                            <table class="data-table data-table--compact">
+                            <table class="data-table data-table--compact stack-table">
                                 <thead><tr><th>Month</th><th>Grid cell (0.01°)</th><th>Reports</th></tr></thead>
                                 <tbody>
                                     {% for spot in hotspots %}
                                         <tr>
-                                            <td>{{ spot.month|date:"M Y" }}</td>
-                                            <td>{{ spot.cell_lat|floatformat:2 }}, {{ spot.cell_lng|floatformat:2 }}</td>
-                                            <td>{{ spot.count }}</td>
+                                            <td data-label="Month">{{ spot.month|date:"M Y" }}</td>
+                                            <td data-label="Grid cell">{{ spot.cell_lat|floatformat:2 }}, {{ spot.cell_lng|floatformat:2 }}</td>
+                                            <td data-label="Reports">{{ spot.count }}</td>
                                         </tr>
                                     {% endfor %}
                                 </tbody>

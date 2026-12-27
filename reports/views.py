@@ -246,8 +246,12 @@ def _mark_progress(profile, amount=10):
 
 def home(request):
     qs = public.public_reports()
+    month_start = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     stats = qs.aggregate(
         total=Count("id"),
+        resolved_this_month=Count(
+            "id", filter=Q(status__in=("resolved", "confirmed"), resolved_at__gte=month_start)
+        ),
         resolved=Count("id", filter=Q(status__in=("resolved", "confirmed"))),
         in_progress=Count("id", filter=Q(status__in=("progress", "assigned", "acknowledged"))),
         avg=Avg(
@@ -276,15 +280,23 @@ def home(request):
         .exclude(rating_feedback="")
         .order_by("-rating", "-resolved_at")[:3]
     )
+    latest_resolution = (
+        qs.filter(status__in=("resolved", "confirmed"), resolved_at__isnull=False)
+        .order_by("-resolved_at", "-pk")
+        .first()
+    )
     return render(
         request,
         "home.html",
         {
             "live_issues": live_issues,
+            "latest_resolution": latest_resolution,
+            "live_update": latest_resolution or (live_issues[0] if live_issues else None),
             "voices": voices,
             "stats": {
                 "total": total,
                 "resolved": resolved,
+                "resolved_this_month": stats["resolved_this_month"],
                 "in_progress": stats["in_progress"],
                 "avg_h": avg_hours,
                 "states": stats["states"],

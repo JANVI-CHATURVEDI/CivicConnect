@@ -1,0 +1,9 @@
+<dialog class="public-preview city-info-dialog" id="city-walkthrough" aria-labelledby="trace-title">
+    <div class="preview-body">
+        <button class="btn-secondary btn-sm" type="button" data-city-close>Close</button>
+        {% include '_field_trace.html' with trace_id='walkthrough-stages' %}
+    </div>
+</dialog>
+{% include '_civic_help_dialog.html' with dialog_id='city-faq' heading='Frequently asked questions' section='faq' %}
+{% include '_civic_help_dialog.html' with dialog_id='city-privacy' heading='Privacy in the public record' section='privacy' %}
+{% include '_civic_help_dialog.html' with dialog_id='city-use' heading='Using CivicConnect' section='terms' %}

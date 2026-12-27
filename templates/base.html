@@ -10,97 +10,24 @@
     <link rel="icon" href="{% static 'images/civicconnect-mark.png' %}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400..700&display=swap" rel="stylesheet">
-    {% if request.resolver_match.url_name == 'home' %}<link rel="preload" as="image" href="{% static 'images/hero-city.jpg' %}" fetchpriority="high">{% endif %}
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400..900&display=swap" rel="stylesheet">
+    {% if request.resolver_match.url_name == 'home' %}<link rel="preload" as="image" type="image/webp" href="{% static 'images/better-city-hero.webp' %}" fetchpriority="high">{% endif %}
     <link rel="stylesheet" href="{% static 'tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
     <link rel="stylesheet" href="{% static 'css/refine.css' %}?v=8">
-    <script src="{% static 'js-init.js' %}"></script>
+    <script src="{% static 'js-init.js' %}?v=2"></script>
     {% block extra_css %}{% endblock %}
     <link rel="stylesheet" href="{% static 'css/premium.css' %}">
     <link rel="stylesheet" href="{% static 'css/color-contrast.css' %}?v=5">
-    {% if request.resolver_match.url_name == 'home' %}<link rel="stylesheet" href="{% static 'css/hero-reference.css' %}?v=11">{% endif %}
+    <link rel="stylesheet" href="{% static 'css/workflow.css' %}?v=4">
+    <link rel="stylesheet" href="{% static 'css/civic-theme.css' %}">
+    <link rel="stylesheet" href="{% static 'css/civic-shell.css' %}">
+    {% block skin_css %}{% endblock %}
 </head>
-<body class="{% if request.resolver_match.url_name == 'home' %}home-page{% endif %}">
+<body class="{% if request.resolver_match.url_name == 'home' %}home-page{% else %}interior-page{% endif %}">
 <a class="skip-link" href="#content">Skip to content</a>
 
-<header class="site-header">
-    <div class="shell header-inner">
-        <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect home">
-            <img src="{% static 'images/civicconnect-mark.png' %}" alt="" width="30" height="30">
-            <span>Civic<em>Connect</em></span>
-        </a>
-
-        <nav class="main-nav" id="mainNav" aria-label="Main navigation">
-            <a href="{% url 'home' %}" {% if request.resolver_match.url_name == 'home' %}aria-current="page"{% endif %}>Home</a>
-            <a href="{% url 'public_reports' %}" {% if request.resolver_match.url_name == 'public_reports' %}aria-current="page"{% endif %}>Civic Pulse</a>
-            {% if user.is_authenticated %}
-                <a href="{% url 'new' %}" {% if request.resolver_match.url_name == 'new' %}aria-current="page"{% endif %}>Report an issue</a>
-                <a href="{% url 'mine' %}" {% if request.resolver_match.url_name == 'mine' %}aria-current="page"{% endif %}>My reports</a>
-                <a href="{% url 'profile' %}" {% if request.resolver_match.url_name == 'profile' %}aria-current="page"{% endif %}>Profile</a>
-                {% if user_profile.role != 'citizen' %}
-                    <a href="{% url 'dashboard' %}" {% if request.resolver_match.url_name == 'dashboard' %}aria-current="page"{% endif %}>Operations</a>
-                {% endif %}
-            {% endif %}
-
-            <div class="nav-mobile-only">
-                <p class="nav-mobile-note">A public record of what was reported, what changed, and when.</p>
-                <div class="nav-mobile-actions">
-                    {% if user.is_authenticated %}
-                        {% if user_profile.role == 'superadmin' %}
-                            <a class="btn-secondary" href="{% url 'console' %}">National console</a>
-                            <a class="btn-secondary" href="{% url 'manage_admins' %}">Staff accounts</a>
-                            <a class="btn-secondary" href="{% url 'analytics' %}">Analytics</a>
-                        {% endif %}
-                        <form method="post" action="{% url 'logout' %}">
-                            {% csrf_token %}
-                            <button type="submit" class="btn-ghost">Sign out</button>
-                        </form>
-                    {% else %}
-                        <a class="btn-primary" href="{% url 'new' %}">Report an issue</a>
-                        <a class="btn-secondary" href="{% url 'login' %}">Sign in</a>
-                    {% endif %}
-                </div>
-                <button class="nav-cancel" type="button" data-menu-cancel>Cancel</button>
-            </div>
-        </nav>
-
-        <div class="nav-tools">
-            {% if user.is_authenticated %}
-                {% if user_profile.role != 'citizen' %}
-                    <span class="role-chip" title="{{ user_profile.get_role_display }}{% if user_profile.state %} · {{ user_profile.get_state_display }}{% endif %}">
-                        {{ user_profile.get_role_display }}{% if user_profile.state %} · {{ user_profile.get_state_display }}{% endif %}
-                    </span>
-                {% endif %}
-                <a class="bell-link" href="{% url 'notifications' %}" aria-label="Notifications{% if unread_notifications %}, {{ unread_notifications }} unread{% endif %}">
-                    <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#bell"></use></svg>
-                    {% if unread_notifications %}<span class="bell-count">{{ unread_notifications }}</span>{% endif %}
-                </a>
-                {% if user_profile.role == 'superadmin' %}
-                    <details class="staff-menu">
-                        <summary>Admin</summary>
-                        <div class="staff-menu-list">
-                            <a href="{% url 'console' %}">National console</a>
-                            <a href="{% url 'manage_admins' %}">Staff accounts</a>
-                            <a href="{% url 'analytics' %}">Analytics</a>
-                        </div>
-                    </details>
-                {% endif %}
-                <form method="post" action="{% url 'logout' %}">
-                    {% csrf_token %}
-                    <button type="submit" class="btn-ghost btn-sm">Sign out</button>
-                </form>
-            {% else %}
-                <a class="btn-ghost btn-sm" href="{% url 'login' %}">Sign in</a>
-                <a class="btn-primary btn-sm" href="{% url 'new' %}">Report an issue</a>
-            {% endif %}
-
-            <button class="menu-toggle" id="menuToggle" type="button" aria-expanded="false" aria-controls="mainNav" aria-label="Open navigation">
-                <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#menu"></use></svg>
-            </button>
-        </div>
-    </div>
-</header>
+{% include '_civic_header.html' %}
 
 {% if messages %}
     <div class="messages" role="status" aria-live="polite">
@@ -114,43 +41,12 @@
     {% block content %}{% endblock %}
 </main>
 
-{% block footer %}
-<footer class="site-footer">
-    <div class="shell footer-grid">
-        <div>
-            <a href="{% url 'home' %}" class="brand" aria-label="CivicConnect home">
-                <img src="{% static 'images/civicconnect-mark.png' %}" alt="" width="28" height="28">
-                <span>Civic<em>Connect</em></span>
-            </a>
-            <p>Report a public infrastructure problem, follow every status change, and inspect the privacy-safe open data behind it. No reporter identity is ever published.</p>
-        </div>
-        <div class="footer-col">
-            <h2>Residents</h2>
-            <a href="{% url 'new' %}">Report an issue</a>
-            <a href="{% url 'mine' %}">Track my reports</a>
-            <a href="{% url 'public_reports' %}">Civic Pulse explorer</a>
-        </div>
-        <div class="footer-col">
-            <h2>Staff</h2>
-            <a href="{% url 'dashboard' %}">Operations dashboard</a>
-            <a href="{% url 'analytics' %}">Service analytics</a>
-            <a href="{% url 'login' %}">Staff sign in</a>
-        </div>
-        <div class="footer-col">
-            <h2>Open data</h2>
-            <a href="{% url 'public_reports' %}#method">How the data works</a>
-            <a href="{% url 'public_reports' %}">Browse public reports</a>
-            <p class="small">Report text is user-submitted and unverified.</p>
-        </div>
-    </div>
-    <div class="shell footer-bottom">
-        <span>© 2026 CivicConnect</span>
-        <span>Public infrastructure, in the open.</span>
-    </div>
-</footer>
-{% endblock %}
+{% include '_civic_footer.html' %}
+{% include '_civic_dialogs.html' %}
 
-<script src="{% static 'app.js' %}?v=2" defer></script>
+<script src="{% static 'app.js' %}?v=6" defer></script>
+<script src="{% static 'better-city.js' %}" defer></script>
+<script src="{% static 'field-trace.js' %}" defer></script>
 {% block extra_js %}{% endblock %}
 </body>
 </html>

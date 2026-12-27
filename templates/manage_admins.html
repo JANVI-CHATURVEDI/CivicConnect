@@ -16,23 +16,24 @@
             <section class="panel">
                 <div class="panel-head"><h2>Current staff</h2></div>
                 <div class="table-wrap" style="border:0">
-                    <table class="data-table">
+                    <table class="data-table data-table--compact stack-table staff-table">
                         <thead><tr><th>Username</th><th>Role</th><th>Scope</th><th>Action</th></tr></thead>
                         <tbody>
                             {% for admin in admins %}
                                 <tr>
-                                    <td><strong>{{ admin.user.username }}</strong><br><span class="small muted">{{ admin.user.email }}</span></td>
-                                    <td>{{ admin.get_role_display }}</td>
-                                    <td>{{ admin.get_state_display|default:"All states" }}{% if admin.department %}<br><span class="small muted">{{ admin.department }}</span>{% endif %}</td>
-                                    <td>
+                                    <td class="cell-issue"><strong>{{ admin.user.username }}</strong><span class="small muted">{{ admin.user.email }}</span></td>
+                                    <td data-label="Role">{{ admin.get_role_display }}</td>
+                                    <td data-label="Scope"><span>{{ admin.get_state_display|default:"All states" }}{% if admin.department %}<br><span class="small muted">{{ admin.department }}</span>{% endif %}</span></td>
+                                    <td class="staff-table-actions">
                                         {% if admin.user == request.user %}
                                             <span class="small muted">This is you</span>
                                         {% else %}
+                                            <div class="cluster"><a class="btn-secondary btn-sm" href="{% url 'edit_admin' admin.user.id %}">Edit</a>
                                             <form method="post" action="{% url 'demote_admin' admin.user.id %}" data-confirm="Remove staff access for {{ admin.user.username }}?">
                                                 {% csrf_token %}
                                                 <button class="btn-ghost btn-sm" style="color:var(--danger)" type="submit">Remove access</button>
                                             </form>
-                                            <a class="btn-ghost btn-sm" href="{% url 'edit_admin' admin.user.id %}">Edit</a>
+                                            </div>
                                         {% endif %}
                                     </td>
                                 </tr>
