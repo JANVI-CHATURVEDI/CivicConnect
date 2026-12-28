@@ -4,7 +4,7 @@
 
 CivicConnect turns a civic complaint into a visible record. Residents report damaged public infrastructure and follow each update. Staff manage the work within their jurisdiction. Civic Pulse gives everyone a public view of reported issues and outcomes.
 
-[Explore the live site](https://civicconnect-z7u1.onrender.com/) · [See the screenshots and walkthrough](#see-it-in-action) · [Run it locally](#run-locally)
+[Explore the live site](https://civicconnect-z7u1.onrender.com/) · [See the screenshots](#see-it-in-action) · [Run it locally](#run-locally)
 
 ## See it in action
 
@@ -19,10 +19,6 @@ The screenshots below were captured from the current application with local samp
 | Resident report history | Staff operations |
 | --- | --- |
 | ![Resident report list with live statuses](docs/screenshots/my-reports-current.png) | ![Staff work queue with scoped counts and attention alerts](docs/screenshots/dashboard-current.png) |
-
-[![Animated preview of the CivicConnect walkthrough](docs/screenshots/walkthrough-preview.gif)](static/videos/civicconnect-walkthrough.mp4)
-
-The preview plays silently on this page. Open the [full walkthrough video](static/videos/civicconnect-walkthrough.mp4) for narration and the complete journey from filing through resolution. [English captions](static/videos/civicconnect-walkthrough.en.vtt) are included.
 
 ## What it does
 
