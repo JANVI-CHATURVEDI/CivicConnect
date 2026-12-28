@@ -20,9 +20,9 @@ The screenshots below were captured from the current application with local samp
 | --- | --- |
 | ![Resident report list with live statuses](docs/screenshots/my-reports-current.png) | ![Staff work queue with scoped counts and attention alerts](docs/screenshots/dashboard-current.png) |
 
-[![Watch the CivicConnect walkthrough](static/images/better-city-park.webp)](static/videos/civicconnect-walkthrough.mp4)
+[![Animated preview of the CivicConnect walkthrough](docs/screenshots/walkthrough-preview.gif)](static/videos/civicconnect-walkthrough.mp4)
 
-The [walkthrough video](static/videos/civicconnect-walkthrough.mp4) follows a report from filing through staff action to resolution. [English captions](static/videos/civicconnect-walkthrough.en.vtt) are included.
+The preview plays silently on this page. Open the [full walkthrough video](static/videos/civicconnect-walkthrough.mp4) for narration and the complete journey from filing through resolution. [English captions](static/videos/civicconnect-walkthrough.en.vtt) are included.
 
 ## What it does
 
