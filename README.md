@@ -2,9 +2,27 @@
 
 **Report it. Follow it. See it fixed.**
 
-CivicConnect is a college project for reporting public infrastructure problems and following the response. Residents can file a report and track its status, staff can manage work within their assigned jurisdiction, and everyone can explore public results in Civic Pulse.
+CivicConnect turns a civic complaint into a visible record. Residents report damaged public infrastructure and follow each update. Staff manage the work within their jurisdiction. Civic Pulse gives everyone a public view of reported issues and outcomes.
 
-[Explore the live site](https://civicconnect-z7u1.onrender.com/) · [Run it locally](#run-locally) · [Explore the API](#api)
+[Explore the live site](https://civicconnect-z7u1.onrender.com/) · [See the screenshots and walkthrough](#see-it-in-action) · [Run it locally](#run-locally)
+
+## See it in action
+
+[![CivicConnect homepage showing the reporting journey and live public statistics](docs/screenshots/home-current.png)](https://civicconnect-z7u1.onrender.com/)
+
+The screenshots below were captured from the current application with local sample data. Counts and report titles change with the connected database.
+
+| Public data explorer | Resident report form |
+| --- | --- |
+| ![Civic Pulse filters, public metrics and report map](docs/screenshots/pulse-current.png) | ![Guided civic issue report form](docs/screenshots/report-current.png) |
+
+| Resident report history | Staff operations |
+| --- | --- |
+| ![Resident report list with live statuses](docs/screenshots/my-reports-current.png) | ![Staff work queue with scoped counts and attention alerts](docs/screenshots/dashboard-current.png) |
+
+[![Watch the CivicConnect walkthrough](static/images/better-city-park.webp)](static/videos/civicconnect-walkthrough.mp4)
+
+The [walkthrough video](static/videos/civicconnect-walkthrough.mp4) follows a report from filing through staff action to resolution. [English captions](static/videos/civicconnect-walkthrough.en.vtt) are included.
 
 ## What it does
 
@@ -15,7 +33,7 @@ CivicConnect is a college project for reporting public infrastructure problems a
 | Public | Civic Pulse combines a report map, filters, trends, summary metrics and public previews. An optional analyst answers questions about public data, and an optional equity audit compares fix times. |
 | Additional workflows | Optional safety escalation, resolution photo checks, similar-issue clusters, translation, Telegram reporting, SMS alerts and statistical fix-time estimates. |
 
-The application uses **Django 5.2**, server-rendered templates, vanilla JavaScript, Leaflet and Django REST Framework. SQLite keeps local setup simple. PostgreSQL is supported for deployment. Redis and RQ can move email and AI work to a worker when configured. Gemini features are optional and controlled by feature flags.
+The application uses **Django 5.2**, server-rendered templates, vanilla JavaScript, Leaflet and Django REST Framework. SQLite supports local development and PostgreSQL supports deployment. Redis and RQ can move email and AI work to a worker when configured. Gemini features are controlled by feature flags.
 
 ## How a report moves
 
@@ -24,15 +42,40 @@ The application uses **Django 5.2**, server-rendered templates, vanilla JavaScri
 3. Staff can attach an after photo when the issue is resolved. The resident can confirm the fix or reopen the report. The timeline preserves the recorded actions.
 4. Civic Pulse publishes a limited view of reports and aggregate outcomes. Reporter identity, precise coordinates and internal notes stay out of public responses.
 
-Photo checks require a configured Gemini key. Text-only triage has a deterministic fallback. Automated suggestions never assign, merge or resolve reports on their own.
+Photo checks require a configured Gemini key. Text-only triage has a deterministic fallback. Automated suggestions are recorded as suggestions. Staff make assignment and resolution decisions.
 
 ## Engineering highlights
 
 - **Scoped access.** Server-side permissions apply to pages, API responses, maps, exports and mutations. Citizens see their own reports, officers see assigned work and their routing scope, state admins see their state, and superadmins see the national view.
 - **Auditable lifecycle.** Status changes use a transition table, database row locks and `StatusEvent` records in the same transaction. Bulk priority changes also leave an audit event.
 - **Controlled uploads.** Images are decoded, size-limited, re-encoded without EXIF metadata and served through a permission-checked media route. Report deletion schedules file cleanup after the database commits. Public photos appear only as derived blurred copies when ready.
+- **Public data boundary.** `reports/public.py` excludes flagged reports and exposes rounded map coordinates. Reporter identity, contact details, exact locations and internal notes stay in authenticated workflows.
 - **Operational visibility.** `/healthz` checks liveness and `/readyz` checks the database. The project includes rate limits, security headers, Docker configuration and CI checks for SQLite and PostgreSQL.
 - **Optional intelligence.** Rules provide explainable triage. Feature flags enable AI drafts, image checks, resolution verification, safety detection, translation, staff assistance, public-data questions, clustering and statistical predictions. Staff and residents remain responsible for decisions.
+
+### Roles and workflow
+
+| Role | Scope | Typical actions |
+| --- | --- | --- |
+| Resident | Own reports and public Civic Pulse data | File, follow, comment, upvote, confirm or reopen a resolution |
+| Officer | Assigned reports and state/department routing scope | Work assigned issues, update status, add an after photo |
+| State admin | Reports in their state | Triage, assign, bulk update, review alerts and export |
+| Superadmin | National staff view | Review cross-state operations and manage staff accounts |
+
+The report lifecycle moves through reported, acknowledged, assigned, in progress, resolved and citizen confirmed states. A resident can reopen a resolved issue. `reports/lifecycle.py` validates every transition and writes its audit event atomically. The same service and permission rules are used by the web UI, bulk operations and REST API.
+
+### Optional capabilities
+
+Feature flags in `.env.example` control the advanced workflows:
+
+- **Quick report and AI triage** suggest a category, priority and draft from text. Photo-assisted drafting and photo checks use Gemini. Suggestions are visible before submission.
+- **Safety lane** raises urgent hazards for staff acknowledgement, applies a short target and records escalation or a reasoned downgrade.
+- **Resolution verification** compares the original and after photos with location and optional vision signals. Suspicious results prompt staff review.
+- **Prediction and equity** use resolved-report history for fix-time ranges, SLA risk, seasonal hotspots and a coarse-area fix-time audit.
+- **Clustering and Civic Pulse analyst** propose related issue groups and answer supported questions over public report data.
+- **Translation, copilot and channels** support selected multilingual text, staff draft assistance, route planning and an optional Telegram reporting flow.
+
+These features depend on their configured providers, flags and scheduled commands. The defaults are documented in `.env.example`.
 
 ## Architecture
 
@@ -48,7 +91,7 @@ Django views and API ──► permissions and scoped queries
         └──► rules and optional Gemini ──► inline work or Redis/RQ
 ```
 
-The main boundaries are `reports/permissions.py` for access, `reports/lifecycle.py` for transitions, `reports/services.py` for shared web and API persistence, `reports/public.py` for public-safe data, and `reports/uploads.py` for image handling. `reports/work_queue.py` and `reports/analytics.py` provide staff filters and metrics.
+The main boundaries are `reports/permissions.py` for access, `reports/lifecycle.py` for transitions, `reports/services.py` for shared web and API persistence, `reports/public.py` for public-safe data, and `reports/uploads.py` for image handling. `reports/work_queue.py` and `reports/analytics.py` provide staff filters and metrics. `reports/tasks.py` dispatches optional background work after commit.
 
 ## Run locally
 
@@ -58,13 +101,13 @@ Use Python 3.12 or newer. In PowerShell, copy `.env.example` for development set
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-Copy-Item .env.example .env
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 python manage.py migrate
 python manage.py seed_demo_data --count 100 --offline
 python manage.py runserver
 ```
 
-On macOS or Linux, activate the environment with `source venv/bin/activate` and copy the settings with `cp .env.example .env`.
+On macOS or Linux, activate the environment with `source venv/bin/activate`. Copy the example settings with `cp .env.example .env` when no `.env` exists.
 
 The local seed creates `demo_citizen1`, `demo_admin_up` and `demo_off_up` with the password `DemoPass123!`. They demonstrate the resident, state-admin and officer workflows. Do not use these accounts in a public deployment.
 
@@ -86,6 +129,15 @@ The Django REST Framework API uses session authentication and the same report va
 ## Deploy
 
 `render.yaml` defines the Docker web service used for the hosted demo. Its required environment variables include `DATABASE_URL`, `GEOCODER_CONTACT_EMAIL`, `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` and `SITE_URL`. The blueprint generates `DJANGO_SECRET_KEY`, disables debug mode and applies migrations through the Docker entrypoint. See `.env.example` for the full settings list.
+
+| Setting | Production use |
+| --- | --- |
+| `DATABASE_URL` | Persistent PostgreSQL connection string |
+| `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SITE_URL` | Deployed host, HTTPS origin and public base URL |
+| `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` | Unique secret and `False` for debug mode |
+| `GEOCODER_CONTACT_EMAIL` | Real contact address required by the production configuration |
+| `GEMINI_API_KEY` | Required for photo checks; other AI workflows are enabled separately |
+| `REDIS_URL`, `BACKGROUND_TASKS` | Optional shared cache and queued background work |
 
 The blueprint creates a web service. Supply a persistent PostgreSQL database separately. Uploaded media currently uses local filesystem storage, so a public deployment needs persistent private media storage before reports with photos can be relied on across redeploys. Keep `/media/` behind the application's permission checks. Set `GEMINI_API_KEY` for photo checks, configure email delivery as needed, and schedule the escalation and snapshot commands for enabled features. The default Render blueprint runs background work inline.
 
