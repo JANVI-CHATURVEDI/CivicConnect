@@ -120,6 +120,7 @@ html[data-city-theme="dark"] .city-scene::after {
 .city-live > p { font-size: .75rem; }
 .city-report-image { display: grid; place-items: center; overflow: hidden; background: #d1e3fa; color: #0b57b6; }
 .city-report-image img, img.city-report-image { display: block; width: 100%; height: 100%; object-fit: cover; }
+.city-report-image img + .icon { display: none; }
 
 .city-metrics, .city-steps article, .city-category, .city-impact, .city-feedback-list article, .city-updates {
     border: 1px solid var(--city-line);

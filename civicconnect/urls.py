@@ -3,9 +3,9 @@ from django.contrib import admin
 from django.contrib.auth import views as av
 from django.contrib.sitemaps import Sitemap
 from django.contrib.sitemaps.views import sitemap as sitemap_view
-from django.http import Http404, HttpResponse
+from django.core.files.storage import default_storage
+from django.http import FileResponse, Http404, HttpResponse
 from django.urls import include, path, reverse
-from django.views.static import serve as static_serve
 
 from reports.public import public_reports
 from reports.uploads import is_public_media_path, media_allowed_for_user
@@ -70,15 +70,20 @@ def serve_media(request, path):
     if not clean_path:
         raise Http404("Media not found")
     if is_public_media_path(clean_path):
-        response_file = static_serve(request, clean_path, document_root=settings.MEDIA_ROOT)
-        response_file["Cache-Control"] = "public, max-age=300"
+        cache_control = "public, max-age=300"
     else:
         if not media_allowed_for_user(request.user, clean_path):
             raise Http404("Media not found")
-        response_file = static_serve(request, clean_path, document_root=settings.MEDIA_ROOT)
-        response_file["Cache-Control"] = "private, no-store"
+        cache_control = "private, no-store"
+    if not default_storage.exists(clean_path):
+        raise Http404("Media not found")
     suffix = "." + clean_path.rsplit(".", 1)[-1].lower()
-    response_file["Content-Type"] = MEDIA_CONTENT_TYPES[suffix]
+    try:
+        stored_file = default_storage.open(clean_path, "rb")
+    except FileNotFoundError as exc:
+        raise Http404("Media not found") from exc
+    response_file = FileResponse(stored_file, content_type=MEDIA_CONTENT_TYPES[suffix])
+    response_file["Cache-Control"] = cache_control
     response_file["X-Content-Type-Options"] = "nosniff"
     return response_file
 

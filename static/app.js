@@ -36,6 +36,12 @@
     return input ? input.value : "";
   }
 
+  document.addEventListener("error", function (event) {
+    if (event.target.matches && event.target.matches(".city-report-image img")) {
+      event.target.remove();
+    }
+  }, true);
+
   var menuToggle = $("#menuToggle");
   var mainNav = $("#mainNav");
 
@@ -1178,6 +1184,11 @@
     var previewClose = $("[data-close-preview]", previewDialog);
     var previewTrigger;
     var previewRequest;
+
+    previewImage.addEventListener("error", function () {
+      previewImage.hidden = true;
+      previewPrivacyNote.textContent = "Photo unavailable.";
+    });
 
     function loadPreview() {
       if (previewRequest) previewRequest.abort();

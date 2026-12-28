@@ -137,7 +137,9 @@ To configure the same deployment, create a Supabase project, obtain its PostgreS
 | `GEMINI_API_KEY` | Required for photo checks; other AI workflows are enabled separately |
 | `REDIS_URL`, `BACKGROUND_TASKS` | Optional shared cache and queued background work |
 
-Supabase holds the relational data, but uploaded photos currently use the Render service's local filesystem. Persistent private media storage is needed before reports with photos can be relied on across redeploys. Keep `/media/` behind the application's permission checks. Set `GEMINI_API_KEY` for photo checks, configure email delivery as needed, and schedule the escalation and snapshot commands for enabled features. The default Render blueprint runs background work inline.
+Supabase PostgreSQL stores reports, while Supabase Storage can hold uploaded photos. Create a **private** bucket named `civicconnect-media`, then set `SUPABASE_STORAGE_BUCKET`, `SUPABASE_STORAGE_URL` and `SUPABASE_STORAGE_SECRET_KEY` on the Render service. Get the project URL and server-only secret key from Supabase Settings. The three settings activate the storage backend together; without them, local filesystem storage remains the default. Uploaded files continue to use CivicConnect's permission-checked `/media/` route, so only approved blurred copies are public.
+
+Back up any photos still available on the current Render instance before changing storage or redeploying. Switching backends does not migrate existing files, and a database path cannot restore a lost image. Set `GEMINI_API_KEY` for photo checks, configure email delivery as needed, and schedule the escalation and snapshot commands for enabled features. The default Render blueprint runs background work inline.
 
 ## Verify
 
@@ -158,6 +160,6 @@ CI runs lint, system checks, migration checks, tests and static collection. It t
 - Public photo blurring and resolution verification are best-effort signals. Staff can withhold a public photo, and a verification result does not change the report status automatically.
 - Fix-time estimates, breach risk, hotspots and the equity audit describe historical reports. They are not guarantees or forecasts.
 - Escalation, briefings and snapshots need an external scheduler. Without Redis, optional background tasks run inline.
-- Supabase persists report data, but the hosted service still needs persistent private media storage for durable photo uploads. The repository's local Docker stack includes a media volume.
+- Existing uploads on Render's local filesystem must be backed up and moved to private Supabase Storage before the storage switch. Missing files cannot be recovered from their database paths.
 
 The project is designed to make civic work visible while keeping personal report details within the appropriate role and scope.

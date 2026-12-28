@@ -32,6 +32,10 @@ def _run_settings(env_overrides, *, block_sentry=False):
         "DATABASE_URL",
         "POSTGRES_DB",
         "REDIS_URL",
+        "SUPABASE_STORAGE_BUCKET",
+        "SUPABASE_STORAGE_URL",
+        "SUPABASE_STORAGE_SECRET_KEY",
+        "SERVE_MEDIA",
     ):
         env.pop(key, None)
     env["DJANGO_SETTINGS_MODULE"] = "civicconnect.settings"
@@ -48,7 +52,8 @@ def _run_settings(env_overrides, *, block_sentry=False):
             "from django.conf import settings",
             "import json",
             "print('SETTINGS_JSON', json.dumps({'DEBUG': settings.DEBUG, "
-            "'ALLOWED_HOSTS': settings.ALLOWED_HOSTS}))",
+            "'ALLOWED_HOSTS': settings.ALLOWED_HOSTS, "
+            "'MEDIA_BACKEND': settings.STORAGES['default']['BACKEND']}))",
         ]
     )
     return subprocess.run(  # noqa: S603 - fixed interpreter, literal script
@@ -62,6 +67,41 @@ def _run_settings(env_overrides, *, block_sentry=False):
 
 
 class ProductionConfigTests(SimpleTestCase):
+    def test_supabase_storage_requires_complete_configuration(self):
+        result = _run_settings(
+            {
+                "DJANGO_DEBUG": "True",
+                "SUPABASE_STORAGE_BUCKET": "civicconnect-media",
+            }
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Supabase Storage requires", result.stderr)
+
+    def test_supabase_storage_uses_private_backend(self):
+        result = _run_settings(
+            {
+                "DJANGO_DEBUG": "True",
+                "SUPABASE_STORAGE_BUCKET": "civicconnect-media",
+                "SUPABASE_STORAGE_URL": "https://project.supabase.co",
+                "SUPABASE_STORAGE_SECRET_KEY": "test-secret-key",
+            }
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout.split("SETTINGS_JSON", 1)[1].strip())
+        self.assertEqual(payload["MEDIA_BACKEND"], "reports.storage.PrivateSupabaseStorage")
+
+    def test_supabase_storage_rejects_non_supabase_endpoint(self):
+        result = _run_settings(
+            {
+                "DJANGO_DEBUG": "True",
+                "SUPABASE_STORAGE_BUCKET": "civicconnect-media",
+                "SUPABASE_STORAGE_URL": "https://storage.example.com",
+                "SUPABASE_STORAGE_SECRET_KEY": "test-secret-key",
+            }
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SUPABASE_STORAGE_URL", result.stderr)
+
     def test_refuses_short_secret_with_debug_false(self):
         result = _run_settings(
             {

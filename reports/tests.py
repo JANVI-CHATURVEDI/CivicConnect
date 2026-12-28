@@ -1579,6 +1579,11 @@ class MediaAndSitemapTests(TestCase):
         self.assertEqual(self.client.get(thumb_url).status_code, 404)
         self.assertEqual(self.client.get(public_url).status_code, 404)
 
+    def test_missing_public_photo_returns_not_found(self):
+        public_url = self.report.public_image.url
+        self.report.public_image.storage.delete(self.report.public_image.name)
+        self.assertEqual(self.client.get(public_url).status_code, 404)
+
     def test_deleting_report_removes_stored_files(self):
         uploads = (self.report.image, self.report.image_thumb, self.report.public_image)
         with self.captureOnCommitCallbacks(execute=True):

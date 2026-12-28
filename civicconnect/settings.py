@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -295,6 +296,31 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+SUPABASE_STORAGE_BUCKET = os.getenv("SUPABASE_STORAGE_BUCKET", "").strip()
+SUPABASE_STORAGE_URL = os.getenv("SUPABASE_STORAGE_URL", "").strip()
+SUPABASE_STORAGE_SECRET_KEY = os.getenv("SUPABASE_STORAGE_SECRET_KEY", "").strip()
+
+_supabase_storage_values = (
+    SUPABASE_STORAGE_BUCKET,
+    SUPABASE_STORAGE_URL,
+    SUPABASE_STORAGE_SECRET_KEY,
+)
+if any(_supabase_storage_values) and not all(_supabase_storage_values):
+    raise ImproperlyConfigured("Supabase Storage requires a bucket, project URL, and secret key.")
+if all(_supabase_storage_values):
+    storage_endpoint = urlsplit(SUPABASE_STORAGE_URL)
+    if (
+        storage_endpoint.scheme != "https"
+        or not storage_endpoint.hostname
+        or not storage_endpoint.hostname.endswith(".supabase.co")
+        or storage_endpoint.path not in ("", "/")
+        or storage_endpoint.query
+        or storage_endpoint.fragment
+        or storage_endpoint.username
+        or storage_endpoint.password
+    ):
+        raise ImproperlyConfigured("SUPABASE_STORAGE_URL must be the HTTPS project URL from Supabase.")
+
 STORAGES = {
     # Manifest storage needs collectstatic before every test run; the plain
     # compressed backend still serves gzip via WhiteNoise with no manifest.
@@ -305,12 +331,23 @@ STORAGES = {
     },
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
 }
+if all(_supabase_storage_values):
+    STORAGES["default"] = {
+        "BACKEND": "reports.storage.PrivateSupabaseStorage",
+        "OPTIONS": {
+            "project_url": SUPABASE_STORAGE_URL,
+            "bucket": SUPABASE_STORAGE_BUCKET,
+            "secret_key": SUPABASE_STORAGE_SECRET_KEY,
+        },
+    }
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 # Controlled media view in civicconnect/urls.py serves public thumbnails
 # anonymously and other uploads only to authorised viewers. Disable
-# SERVE_MEDIA=False when Nginx/S3 serves /media/ in front.
+# SERVE_MEDIA=False only when another permission-aware service handles /media/.
 SERVE_MEDIA = _env_bool("SERVE_MEDIA", True)
+if all(_supabase_storage_values) and not SERVE_MEDIA:
+    raise ImproperlyConfigured("SERVE_MEDIA must be enabled with private Supabase Storage.")
 # Optional in-process thread pool for outbound email. Off by default (sync);
 # forced off under the test runner so a local/production .env cannot make
 # assertions race against background threads.
