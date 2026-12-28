@@ -2,7 +2,7 @@
 
 **Report it. Follow it. See it fixed.**
 
-CivicConnect turns a civic complaint into a visible record. Residents report damaged public infrastructure and follow each update. Staff manage the work within their jurisdiction. Civic Pulse gives everyone a public view of reported issues and outcomes.
+CivicConnect turns a civic complaint into a visible record. Residents report damaged public infrastructure and follow each update. Staff manage the work within their jurisdiction. Civic Pulse gives everyone a public view of reported issues and outcomes. The live application runs on Render with Supabase PostgreSQL.
 
 [Explore the live site](https://civicconnect-z7u1.onrender.com/) · [See the screenshots](#see-it-in-action) · [Run it locally](#run-locally)
 
@@ -29,7 +29,7 @@ The screenshots below were captured from the current application with local samp
 | Public | Civic Pulse combines a report map, filters, trends, summary metrics and public previews. An optional analyst answers questions about public data, and an optional equity audit compares fix times. |
 | Additional workflows | Optional safety escalation, resolution photo checks, similar-issue clusters, translation, Telegram reporting, SMS alerts and statistical fix-time estimates. |
 
-The application uses **Django 5.2**, server-rendered templates, vanilla JavaScript, Leaflet and Django REST Framework. SQLite supports local development and PostgreSQL supports deployment. Redis and RQ can move email and AI work to a worker when configured. Gemini features are controlled by feature flags.
+The application uses **Django 5.2**, server-rendered templates, vanilla JavaScript, Leaflet and Django REST Framework. SQLite supports local development; the hosted deployment uses Supabase PostgreSQL and a Render Docker web service. Redis and RQ can move email and AI work to a worker when configured. Gemini features are controlled by feature flags.
 
 ## How a report moves
 
@@ -81,7 +81,7 @@ Browser and REST clients
         ▼
 Django views and API ──► permissions and scoped queries
         │
-        ├──► shared report services ──► lifecycle and audit events ──► database
+        ├──► shared report services ──► lifecycle and audit events ──► Supabase PostgreSQL
         ├──► public data layer ──► Civic Pulse
         ├──► upload validation ──► protected media
         └──► rules and optional Gemini ──► inline work or Redis/RQ
@@ -91,7 +91,7 @@ The main boundaries are `reports/permissions.py` for access, `reports/lifecycle.
 
 ## Run locally
 
-Use Python 3.12 or newer. In PowerShell, copy `.env.example` for development settings, then migrate and seed a sample dataset.
+Use Python 3.12 or newer. Local development uses SQLite unless `DATABASE_URL` or `POSTGRES_DB` is set. In PowerShell, copy `.env.example` for development settings, then migrate and seed a sample dataset.
 
 ```powershell
 python -m venv venv
@@ -124,18 +124,20 @@ The Django REST Framework API uses session authentication and the same report va
 
 ## Deploy
 
-`render.yaml` defines the Docker web service used for the hosted demo. Its required environment variables include `DATABASE_URL`, `GEOCODER_CONTACT_EMAIL`, `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS` and `SITE_URL`. The blueprint generates `DJANGO_SECRET_KEY`, disables debug mode and applies migrations through the Docker entrypoint. See `.env.example` for the full settings list.
+The [live application](https://civicconnect-z7u1.onrender.com/) runs as a Docker web service on Render and stores application data in Supabase PostgreSQL. `render.yaml` defines the web service and its environment variables; it does not create the Supabase database. The Render service receives the Supabase connection string through `DATABASE_URL`. The blueprint generates `DJANGO_SECRET_KEY` and sets `DJANGO_DEBUG=False`. The Docker image collects static files at build time, and its entrypoint waits for the database and applies migrations before starting Gunicorn.
+
+To configure the same deployment, create a Supabase project, obtain its PostgreSQL connection string, deploy the Render blueprint, and set the service's environment variables in Render. Keep the database URL and other secrets out of the repository. See `.env.example` for optional settings and local defaults.
 
 | Setting | Production use |
 | --- | --- |
-| `DATABASE_URL` | Persistent PostgreSQL connection string |
-| `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SITE_URL` | Deployed host, HTTPS origin and public base URL |
+| `DATABASE_URL` | Supabase PostgreSQL connection string, with TLS enabled |
+| `DJANGO_ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `SITE_URL` | Render hostname, HTTPS origin and public base URL |
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG` | Unique secret and `False` for debug mode |
 | `GEOCODER_CONTACT_EMAIL` | Real contact address required by the production configuration |
 | `GEMINI_API_KEY` | Required for photo checks; other AI workflows are enabled separately |
 | `REDIS_URL`, `BACKGROUND_TASKS` | Optional shared cache and queued background work |
 
-The blueprint creates a web service. Supply a persistent PostgreSQL database separately. Uploaded media currently uses local filesystem storage, so a public deployment needs persistent private media storage before reports with photos can be relied on across redeploys. Keep `/media/` behind the application's permission checks. Set `GEMINI_API_KEY` for photo checks, configure email delivery as needed, and schedule the escalation and snapshot commands for enabled features. The default Render blueprint runs background work inline.
+Supabase holds the relational data, but uploaded photos currently use the Render service's local filesystem. Persistent private media storage is needed before reports with photos can be relied on across redeploys. Keep `/media/` behind the application's permission checks. Set `GEMINI_API_KEY` for photo checks, configure email delivery as needed, and schedule the escalation and snapshot commands for enabled features. The default Render blueprint runs background work inline.
 
 ## Verify
 
@@ -156,6 +158,6 @@ CI runs lint, system checks, migration checks, tests and static collection. It t
 - Public photo blurring and resolution verification are best-effort signals. Staff can withhold a public photo, and a verification result does not change the report status automatically.
 - Fix-time estimates, breach risk, hotspots and the equity audit describe historical reports. They are not guarantees or forecasts.
 - Escalation, briefings and snapshots need an external scheduler. Without Redis, optional background tasks run inline.
-- The hosted service needs persistent media storage for durable photo uploads. The repository's local Docker stack includes a media volume.
+- Supabase persists report data, but the hosted service still needs persistent private media storage for durable photo uploads. The repository's local Docker stack includes a media volume.
 
 The project is designed to make civic work visible while keeping personal report details within the appropriate role and scope.
