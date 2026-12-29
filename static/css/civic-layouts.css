@@ -1,9 +1,12 @@
+#content > .shell:is(.page, .civic-guide, .auth-page, .account-recovery, .error-page) {
+    padding-top: clamp(14px, 1.6vw, 24px);
+}
 #content .civic-guide .reading-cover {
     position: relative;
     isolation: isolate;
     min-height: 0;
     margin: 0;
-    padding: clamp(24px, 4.5vw, 66px);
+    padding: clamp(18px, 2vw, 30px) clamp(24px, 4.5vw, 66px);
     border: 0;
     border-bottom: 1px solid var(--civic-rule);
     border-radius: 0;
@@ -13,8 +16,8 @@
 #content .reading-cover :is(p, .faq-hero-copy > p) { max-width: 46ch; margin-top: 14px; }
 #content .civic-guide .faq-hero.reading-cover {
     display: flex;
-    align-items: end;
-    min-height: clamp(280px, 32vw, 415px);
+    align-items: start;
+    min-height: clamp(240px, 22vw, 320px);
     overflow: hidden;
 }
 #content .faq-hero-copy { padding: 0; }
@@ -48,12 +51,12 @@
 #content .faq-layout { grid-template-columns: minmax(0, 1fr) minmax(225px, .38fr); }
 #content .civic-guide .faq-questions { border-radius: 0; box-shadow: none; }
 #content .faq-questions details[open] summary { color: var(--civic-blue); }
-#content .faq-aside { position: sticky; top: 16px; }
+#content .faq-aside { position: sticky; top: var(--city-sticky-top); }
 
 #content .privacy-hero.reading-cover {
     display: grid;
     grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr);
-    align-items: center;
+    align-items: start;
     gap: clamp(20px, 4vw, 55px);
 }
 #content .privacy-hero-copy { padding: 0; }
@@ -65,7 +68,7 @@
 #content .privacy-note { border-left: 5px solid var(--civic-blue); }
 
 #content .terms-layout { gap: clamp(22px, 5vw, 75px); }
-#content .civic-guide .terms-index { border-radius: 0; border-top: 3px solid var(--civic-blue); }
+#content .civic-guide .terms-index { top: var(--city-sticky-top); border-radius: 0; border-top: 3px solid var(--civic-blue); }
 #content .civic-guide .terms-articles { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
 #content .terms-articles > section { display: block; padding-inline: 0; border-bottom: 1px solid var(--civic-rule); }
 #content .terms-articles > section:target { padding-inline: 18px; }
@@ -98,6 +101,7 @@
     border-bottom: 1px solid var(--civic-rule);
     border-radius: 0;
     padding-inline: 0;
+    padding-block: 10px clamp(18px, 2vw, 30px);
     background: transparent;
 }
 #content :is(.resident-workspace, .report-editor, .report-record) .page-header::before { opacity: .17; }
@@ -197,7 +201,7 @@
 #content .report-editor .report-layout { min-width: 0; }
 .report-editor-index {
     position: sticky;
-    top: 0;
+    top: var(--city-header-height);
     z-index: 4;
     display: flex;
     gap: 3px;
@@ -227,7 +231,7 @@
 #content .report-editor .form-section[id] { scroll-margin-top: 78px; }
 #content .report-editor .form-section-head { padding-bottom: 12px; }
 #content .report-editor .form-section-head h2 { font-size: clamp(1.5rem, 2.5vw, 2rem); }
-#content .report-editor .sticky-note { top: 16px; }
+#content .report-editor .sticky-note { top: var(--city-sticky-top); }
 #content .report-editor .sticky-note h3 { color: var(--civic-ink); font-family: var(--civic-serif); }
 #content .report-editor .sticky-note li::before { color: var(--civic-blue); }
 #content .report-record .detail-title { border-top: 3px solid var(--civic-blue); }
@@ -245,11 +249,11 @@
 
 #content .auth-page { align-items: stretch; gap: 0; }
 #content .auth-page .auth-aside {
-    align-content: center;
+    align-content: start;
     min-height: 475px;
     border: 0;
     border-radius: 14px 0 0 14px;
-    padding: clamp(28px, 4.4vw, 60px);
+    padding: clamp(22px, 2vw, 32px) clamp(28px, 4.4vw, 60px);
     background: linear-gradient(120deg, #13291bf5 18%, #13291be5 55%, #13291bac), url("../images/civic-waterfront.webp") center / cover;
 }
 #content .auth-page .auth-aside::before { display: none; }
@@ -266,7 +270,7 @@
 @media (min-width: 1160px) {
     .report-editor { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 21px; align-items: start; }
     #content .report-editor .page-header { grid-column: 1 / -1; margin-bottom: 0; }
-    .report-editor-index { display: grid; top: 20px; margin: 0; }
+    .report-editor-index { display: grid; top: var(--city-sticky-top); margin: 0; }
     .report-editor-index a { justify-content: start; text-align: left; }
     .report-editor-index a[aria-current="location"] { box-shadow: inset 3px 0 var(--civic-blue); }
     #content .report-editor .form-section[id] { scroll-margin-top: 24px; }

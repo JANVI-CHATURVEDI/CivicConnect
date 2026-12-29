@@ -23,6 +23,36 @@
     });
     window.addEventListener('pageshow', resetLoadingState);
 
+    const trend = page.querySelector('.explorer-trend');
+    const bars = [...page.querySelectorAll('.explorer-trend-bar')];
+    if (trend && bars.length) {
+        const readout = page.querySelector('.trend-readout');
+        const scrubber = document.createElement('input');
+        scrubber.type = 'range';
+        scrubber.min = 0;
+        scrubber.max = bars.length - 1;
+        scrubber.setAttribute('aria-label', 'Reports by period');
+        trend.append(scrubber);
+        readout.hidden = false;
+        let selected;
+        function showPeriod(index) {
+            if (selected === bars[index]) return;
+            selected?.classList.remove('is-current');
+            selected = bars[index];
+            selected.classList.add('is-current');
+            scrubber.value = index;
+            scrubber.setAttribute('aria-valuetext', selected.dataset.label);
+            readout.textContent = selected.dataset.label;
+        }
+        showPeriod(bars.length - 1);
+        scrubber.addEventListener('input', () => showPeriod(scrubber.valueAsNumber));
+        scrubber.addEventListener('pointermove', event => {
+            if (event.pointerType !== 'mouse' || event.buttons) return;
+            const index = Math.floor(event.offsetX / scrubber.clientWidth * bars.length);
+            showPeriod(Math.max(0, Math.min(index, bars.length - 1)));
+        });
+    }
+
     const { gsap, ScrollTrigger } = window;
     if (!gsap || !ScrollTrigger) return;
     gsap.registerPlugin(ScrollTrigger);
@@ -41,7 +71,7 @@
         hero.append(line);
         const title = hero.querySelector('h1');
         const curtain = hero.querySelector('.explorer-hero-photo');
-        const copy = hero.querySelector('.explorer-hero-inner p:not(.explorer-kicker)');
+        const copy = hero.querySelector('.explorer-hero-inner p');
         const timeline = gsap.timeline({ defaults: { ease: motionEase }, onComplete: () => line.remove() });
         timeline
             .fromTo(line, { scaleX: 0 }, { scaleX: 1, opacity: 0, duration: .75 }, 0)
@@ -101,9 +131,16 @@
     motion.add('(prefers-reduced-motion: no-preference)', () => {
         const clearEntrance = enterExplorer();
         const metricCleanups = [...page.querySelectorAll('[data-count-up]')].map(animateMetric);
-        const trend = page.querySelector('.explorer-trend');
-        if (trend) {
-            gsap.from(trend.children, {
+        const metrics = page.querySelector('.explorer-metrics');
+        if (metrics) {
+            gsap.from(metrics.querySelectorAll('.pulse-stat-icon'), {
+                scale: .55, rotation: -18, y: 10, duration: .72, stagger: .06,
+                ease: 'back.out(1.65)', clearProps: 'transform',
+                scrollTrigger: { trigger: metrics, start: 'top 92%', once: true },
+            });
+        }
+        if (bars.length) {
+            gsap.from(bars, {
                 scaleY: 0, duration: .46, stagger: { amount: .25 }, ease: motionEase,
                 scrollTrigger: { trigger: trend, start: 'top 90%', once: true },
                 clearProps: 'transform',
@@ -116,12 +153,14 @@
                 clearProps: 'transform',
             });
         });
-        const rows = [...page.querySelectorAll('.explorer-report-row')];
+        const rows = page.querySelectorAll('.explorer-report-row');
         if (rows.length) {
-            gsap.from(rows.slice(0, 6), {
-                y: 7, opacity: .35, stagger: .045, duration: .32, ease: motionEase,
-                scrollTrigger: { trigger: rows[0], start: 'top 91%', once: true },
-                clearProps: 'opacity,transform',
+            ScrollTrigger.batch(rows, {
+                start: 'top 98%', once: true, interval: .06, batchMax: 5,
+                onEnter: group => gsap.from(group, {
+                    y: 14, opacity: .6, stagger: .055, duration: .55,
+                    ease: 'power3.out', clearProps: 'opacity,transform',
+                }),
             });
         }
         const skyline = page.querySelector('[data-skyline]');

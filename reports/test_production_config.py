@@ -56,7 +56,7 @@ def _run_settings(env_overrides, *, block_sentry=False):
             "'MEDIA_BACKEND': settings.STORAGES['default']['BACKEND']}))",
         ]
     )
-    return subprocess.run(  # noqa: S603 - fixed interpreter, literal script
+    return subprocess.run(
         [sys.executable, "-c", "\n".join(lines)],
         cwd=str(BASE_DIR),
         env=env,

@@ -26,7 +26,7 @@ class ChannelSendButtonsInput:
 
     external_id: str
     text: str
-    buttons: list[str]  # label|payload pairs, e.g. ["Confirm|yes", "Cancel|no"]
+    buttons: list[str]
 
 
 @dataclass
@@ -40,7 +40,6 @@ class ChannelDownloadPhotoInput:
 class ChannelAdapter:
     """Minimal interface that every messaging adapter must implement."""
 
-    #: Human-readable name of the channel (used for logging / metrics).
     name: str = "unknown"
 
     def send_text(self, inp: ChannelSendTextInput) -> None:

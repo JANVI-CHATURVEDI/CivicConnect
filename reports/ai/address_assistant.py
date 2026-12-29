@@ -43,8 +43,6 @@ LANDMARK_WORDS = {
     "railway station": ("railway station", "train station", "रेलवे स्टेशन"),
 }
 
-# Common spelling variants / transliterations used to widen deterministic
-# search queries when the AI model is unavailable.
 VARIANT_GROUPS = (
     ("medical", "medikal"),
     ("hospital", "haspatal"),
@@ -195,7 +193,6 @@ ADDRESS_ASSISTANT_SCHEMA = {
     },
 }
 
-# Alias kept for callers/tests that refer to the address schema by a short name.
 ADDRESS_SCHEMA = ADDRESS_ASSISTANT_SCHEMA
 
 ADDRESS_ASSISTANT_PROMPT = (
@@ -660,7 +657,7 @@ def analyze_address(text, prior_answers=None, state="", city="", allow_ai=True):
     except AIUnavailable as exc:
         log.warning("Address assistant fallback reason=%s", exc.reason)
         return _fallback_result(safe_text, safe_prior, safe_state, safe_city, reason=exc.reason)
-    except Exception as exc:  # never leave the resident without a reply
+    except Exception as exc:
         log.warning("Address assistant fallback reason=error type=%s", type(exc).__name__)
         return _fallback_result(safe_text, safe_prior, safe_state, safe_city, reason="error")
     try:
@@ -670,6 +667,5 @@ def analyze_address(text, prior_answers=None, state="", city="", allow_ai=True):
         return _fallback_result(safe_text, safe_prior, safe_state, safe_city, reason="invalid")
 
 
-# Convenience aliases for callers that prefer different entry point names.
 address_assistant = analyze_address
 fallback_address_result = _fallback_result

@@ -212,7 +212,6 @@ def _check_images_for_submission(cleaned_list, title, description, category=""):
             return retry_message, True
         check = result.get("image_check")
         if check is None:
-            # Older/mocked payloads may only include a draft.
             draft = result.get("draft") or {}
             verdict = str(draft.get("photo_match") or "").strip().lower()
             if verdict in ("mismatch", "unclear"):
@@ -417,8 +416,6 @@ def new(request):
                 form.add_error("image", check_error)
                 return render(request, "form.html", _form_context(form))
             report.image.save(cleaned_list[0].name, cleaned_list[0], save=False)
-        # Run the optional external analysis outside the write transaction so a
-        # slow model never holds a database lock.
         first_bytes, first_mime = _read_upload(cleaned_list[0]) if cleaned_list else (None, None)
         analysis = _run_analysis_and_apply(report, first_bytes, first_mime)
         try:
@@ -595,7 +592,6 @@ def connect_telegram(request):
     if not feature_enabled("CHANNELS"):
         raise Http404("Telegram linking is not enabled.")
 
-    # Rate limiting: 5 per hour per user
     rate_key = f"telegram:connect_code:{request.user.id}"
     code_count = cache.get(rate_key, 0)
     if code_count >= 5:
@@ -605,7 +601,6 @@ def connect_telegram(request):
         )
 
     if request.method == "POST":
-        # A link code grants account access, so it must come from a CSPRNG.
         import secrets
         import string
 
@@ -616,10 +611,8 @@ def connect_telegram(request):
         ChannelLinkCode.objects.filter(user=request.user, used=False).delete()
         ChannelLinkCode.objects.create(user=request.user, code=code, expires_at=expires_at)
 
-        # Increment rate limit counter
-        cache.set(rate_key, code_count + 1, 60 * 60)  # 1 hour
+        cache.set(rate_key, code_count + 1, 60 * 60)
 
-        # Build the Telegram start URL
         bot_username = getattr(settings, "TELEGRAM_BOT_USERNAME", "")
 
         if bot_username:
@@ -627,7 +620,6 @@ def connect_telegram(request):
         else:
             start_url = f"https://t.me/civicconnect_bot?start={code}"
 
-        # Return the URL (for AJAX use) or redirect
         if request.headers.get("X-Requested-With") == "XMLHttpRequest":
             return JsonResponse(
                 {
@@ -643,8 +635,6 @@ def connect_telegram(request):
             )
             return redirect("profile")
 
-    # GET request — just show the button page
-    # Rate limit already checked above for non-POST
     return redirect("profile")
 
 
@@ -709,8 +699,6 @@ def _detail_context(request, report):
     clustering_enabled = feature_enabled("CLUSTERING")
     cluster_info = None
     if clustering_enabled and report.cluster_id:
-        # Only aggregate counts leave this block; never other members' titles
-        # or ids, so a citizen response cannot leak another reporter's data.
         cluster_info = {
             "count": Report.objects.filter(cluster_id=report.cluster_id).count(),
             "combined_upvotes": Vote.objects.filter(report__cluster_id=report.cluster_id).count(),
@@ -1116,8 +1104,6 @@ def vote_report(request, pk):
     report = get_object_or_404(Report, pk=pk)
     if not perm.can_vote(request.user, report):
         return redirect("detail", pk=pk)
-    # Serialise toggles per report row so concurrent POSTs cannot insert two
-    # votes or both think they removed an existing one.
     with transaction.atomic():
         Report.objects.select_for_update().only("id").get(pk=report.pk)
         deleted, _rows = Vote.objects.filter(report=report, user=request.user).delete()
@@ -1633,7 +1619,6 @@ def edit_admin(request, user_id):
         messages.error(request, "You can't edit your own staff profile.")
         return redirect("manage_admins")
     form = EditAdminForm(request.POST or None)
-    # Pre-populate the form with the target's current profile data
     if request.method == "GET":
         form.fields["role"].initial = target_profile.role
         form.fields["state"].initial = (

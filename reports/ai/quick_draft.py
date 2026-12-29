@@ -27,7 +27,6 @@ MAX_LANGUAGE_CHARS = 16
 MAX_LOCATION_HINTS = 3
 MAX_LOCATION_HINT_CHARS = 40
 
-# Languages offered by the voice note picker and accepted from the model.
 SUPPORTED_LANGUAGES = ("en", "hi", "bn", "ta", "te", "mr", "gu", "kn", "pa", "ml", "ur")
 SUPPORTED_LANGUAGE_SET = set(SUPPORTED_LANGUAGES)
 
@@ -190,7 +189,6 @@ def _clean_location_hints(values):
     return hints
 
 
-# Public alias for callers that sanitise hints themselves (e.g. storage).
 clean_location_hints = _clean_location_hints
 
 

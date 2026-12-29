@@ -156,7 +156,6 @@ def telegram_webhook(request, webhook_path_secret: str):
 
     URL pattern: /channels/telegram/webhook/<TELEGRAM_WEBHOOK_PATH_SECRET>/
     """
-    # If no webhook secret is configured, the feature is off → 404
     expected_secret = getattr(settings, "TELEGRAM_WEBHOOK_SECRET", "")
     if (
         not feature_enabled("CHANNELS")
@@ -165,28 +164,22 @@ def telegram_webhook(request, webhook_path_secret: str):
     ):
         return HttpResponseNotFound("Telegram webhook not configured")
 
-    # Verify the secret token from the header and the one in the URL path
     header_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
     if not hmac.compare_digest(header_secret, expected_secret) or not hmac.compare_digest(
         webhook_path_secret, expected_secret
     ):
         return HttpResponseForbidden("Invalid webhook secret")
 
-    # Parse the update body
     try:
         update_body = json.loads(request.body)
     except (json.JSONDecodeError, ValueError):
         log.warning("Failed to parse Telegram webhook JSON body")
         return HttpResponse("Invalid payload", status=400)
 
-    # Check for duplicate update_id (cache for 1 day)
     update_id = update_body.get("update_id")
     if update_id is not None:
         cache_key = f"telegram:update_id:{update_id}"
         if not cache.add(cache_key, True, timeout=24 * 60 * 60):
-            # Telegram retries deliveries. The first copy was already
-            # answered, so staying silent here is the only allowed no-reply
-            # case; answering again would double every message.
             log.info("Ignoring duplicate Telegram update_id: %s", update_id)
             return HttpResponse("OK", status=200)
 
@@ -197,27 +190,20 @@ def telegram_webhook(request, webhook_path_secret: str):
         watchdog.start()
         callback = extract_callback_query(update_body)
         if callback:
-            # Stop the button spinner immediately, before any slow work.
             answer_callback_query(callback.get("id"))
         callback_message_id = ((callback or {}).get("message") or {}).get("message_id")
         if callback_message_id:
-            # The tapped message must not keep working buttons.
             edit_message_reply_markup(chat_id, callback_message_id)
         _clear_button_messages(chat_id, skip=(callback_message_id,))
         if chat_id is not None:
             send_chat_action(chat_id)
         if extract_photo(update_body) and chat_id is not None:
-            # One message per event: send the placeholder now and edit it
-            # with the result instead of adding a second bubble.
             placeholder_id = send_message(chat_id, messages.photo_checking())
             watchdog.mark_sent()
         replies = process_webhook_update(update_body)
         if not _send_replies(chat_id, replies, placeholder_id=placeholder_id, watchdog=watchdog):
-            # Every update must get a visible answer; never stay silent.
             _send_replies(chat_id, [messages.menu()], watchdog=watchdog)
-    except Exception as exc:  # the webhook must always answer with 200
-        # Log the real error type and text, with the bot token scrubbed and
-        # no user identifiers or message contents.
+    except Exception as exc:
         log.error(
             "Telegram update processing failed (%s): %s",
             type(exc).__name__,
@@ -227,9 +213,7 @@ def telegram_webhook(request, webhook_path_secret: str):
     finally:
         watchdog.cancel()
 
-    # Always return 200 immediately
     return HttpResponse("OK", status=200)
 
 
-# For backwards compatibility / alternative import path
 telegram_webhook_view = telegram_webhook

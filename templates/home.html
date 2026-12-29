@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 {% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/city-editorial.css' %}?v=12">{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/city-editorial.css' %}?v=23">{% endblock %}
 
 
 {% block content %}
@@ -66,20 +66,33 @@
         </section>
     </section>
 
-    <section class="shell city-categories" id="issues">
-        <div><p class="city-overline">Report categories</p><h2>Find what you want to <em>report.</em></h2><p>From potholes to water leaks, choose a category and make an impact.</p><a class="city-button" href="{% url 'new' %}">Browse All Categories <span aria-hidden="true">→</span></a></div>
-        <div class="city-category-grid">
-            {% for code, label, icon, hint, photo in home_categories %}
-                {% include '_city_category.html' %}
-            {% endfor %}
-        </div>
-    </section>
+    <div class="city-band city-band-linen">
+        <section class="shell city-categories" id="issues">
+            <div>
+                <h2>Find what you want to <em>report.</em></h2>
+                <p>Choose a category to start your report.</p>
+                <div class="category-actions">
+                    <a class="city-button" href="{% url 'new' %}">Browse All Categories <span aria-hidden="true">→</span></a>
+                    <button class="category-motion" type="button" hidden aria-controls="category-cards">
+                        <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#pause"></use></svg>
+                        <span>Pause motion</span>
+                    </button>
+                </div>
+            </div>
+            <div class="category-stage" id="category-cards">
+                <div class="city-category-grid">
+                    {% for code, label, icon, hint, photo in home_categories %}
+                        {% include '_city_category.html' %}
+                    {% endfor %}
+                </div>
+            </div>
+        </section>
+    </div>
 
     {% include '_city_report_journey.html' %}
 
     <section class="shell city-map-feature" id="live-map" aria-labelledby="live-map-title">
         <div class="city-map-intro">
-            <p class="city-overline">Civic Pulse</p>
             <h2 id="live-map-title">Explore the <em>live map.</em></h2>
             <p>Find recent reports and follow what’s changing. Public locations are approximate.</p>
             <a class="city-button" href="{% url 'public_reports' %}#report-map">Open Civic Pulse <span aria-hidden="true">→</span></a>
@@ -97,35 +110,57 @@
         </div>
     </section>
 
-    <section class="shell city-updates">
-        <div>
-            <p class="city-overline">Recent reports</p><h2>Latest updates.</h2>
-            <p>See what residents have reported and where work stands.</p>
-            <form class="city-search" action="{% url 'public_reports' %}#public-reports" method="get">
-                <label for="city-state">Explore reports by state</label>
-                <select name="state" id="city-state">
-                    <option value="">All states</option>
-                    {% for code, name in states %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
-                </select>
-                <input type="hidden" name="period" value="all">
-                <button class="city-button" type="submit">View reports <span aria-hidden="true">→</span></button>
-            </form>
-        </div>
-        <div class="city-update-list">
+    <div class="city-band city-band-mist">
+        <section class="shell city-updates" aria-labelledby="updates-title">
+            <div class="updates-intro">
+                <img src="{% static 'images/civic-waterfront.webp' %}" alt="" loading="lazy" decoding="async">
+                <h2 id="updates-title">Latest <em>updates.</em></h2>
+                <form class="city-search" action="{% url 'public_reports' %}#public-reports" method="get">
+                    <label for="city-state">Explore reports by state</label>
+                    <select name="state" id="city-state">
+                        <option value="">All states</option>
+                        {% for code, name in states %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+                    </select>
+                    <input type="hidden" name="period" value="all">
+                    <button class="city-button" type="submit">View reports <span aria-hidden="true">→</span></button>
+                </form>
+            </div>
+            <div class="city-update-list{% if live_issues|length <= 2 %} updates-featured{% endif %}">
                 {% for issue in live_issues %}
-                <a href="{% url 'public_reports' %}" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}">
-                    {% include '_city_report_image.html' %}
-                    <span><strong>{{ issue.title }}</strong><small>{{ issue.get_category_display }}{% if issue.state %} · {{ issue.get_state_display }}{% endif %} · <time datetime="{{ issue.created_at|date:'c' }}">{{ issue.created_at|date:"M j, Y" }}</time></small></span>
-                    <span data-status="{{ issue.status }}">{{ issue.get_status_display }}</span>
+                <a class="update-card" data-category="{{ issue.category }}" href="{% url 'public_reports' %}#public-reports"
+                   data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}">
+                    <span class="update-art" aria-hidden="true">
+                        {% for code, label, icon, hint, photo in home_categories %}
+                            {% if code == issue.category %}{% include '_category_icon.html' %}{% endif %}
+                        {% endfor %}
+                        {% if issue.public_image_status == 'ready' and issue.public_image %}
+                            <img data-home-photo src="{{ issue.public_image.url }}" alt="" loading="lazy" decoding="async">
+                        {% endif %}
+                    </span>
+                    <span class="update-status" data-status="{{ issue.status }}">{{ issue.get_status_display }}</span>
+                    <span class="update-copy">
+                        <span class="update-category">{{ issue.get_category_display }}</span>
+                        <strong>{{ issue.title }}</strong>
+                    </span>
+                    <span class="update-meta">
+                        {% if issue.state %}<span><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg>{{ issue.get_state_display }}</span>{% endif %}
+                        <time datetime="{{ issue.created_at|date:'c' }}">{{ issue.created_at|date:"M j, Y" }}</time>
+                    </span>
+                    <svg class="icon update-arrow" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-up-right"></use></svg>
                 </a>
-                {% empty %}<p>No public reports yet.</p>{% endfor %}
-        </div>
-    </section>
+                {% empty %}
+                <div class="updates-empty">
+                    <h3>No public reports yet.</h3>
+                    <a class="city-button" href="{% url 'new' %}">Report an issue <span aria-hidden="true">→</span></a>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
 
     <section class="shell city-impact-band" aria-labelledby="city-impact-title">
         <img src="{% static 'images/mumbai-terminus-mobile.webp' %}" alt="" loading="lazy" decoding="async">
         <div>
-            <p class="city-overline">The public record</p>
             <h2 id="city-impact-title">The difference <em>we make.</em></h2>
             <p>Every public report adds to a record of what was reported, what changed and when.</p>
             <a href="{% url 'public_reports' %}">See how Civic Pulse measures progress <span aria-hidden="true">↗</span></a>
@@ -139,7 +174,7 @@
 
     {% if voices %}
     <section class="shell city-feedback" id="feedback">
-        <div><p class="city-overline">Resident feedback</p><h2>Real people. <br>Real <em>impact.</em></h2><p>Your reports help build a safer, cleaner and more accountable city.</p><a class="city-button city-button-outline" href="{% url 'public_report_directory' %}">Browse Public Reports <span aria-hidden="true">→</span></a></div>
+        <div><h2>Real people. <br>Real <em>impact.</em></h2><p>Your reports help build a safer, cleaner and more accountable city.</p><a class="city-button city-button-outline" href="{% url 'public_report_directory' %}">Browse Public Reports <span aria-hidden="true">→</span></a></div>
         <div class="city-feedback-content" data-feedback>
             <div class="feedback-viewport">
                 <div class="city-feedback-list">
@@ -209,8 +244,7 @@
 <script src="{% static 'vendor/gsap-3.13.0/gsap.min.js' %}" defer></script>
 <script src="{% static 'vendor/gsap-3.13.0/ScrollTrigger.min.js' %}" defer></script>
 <script src="{% static 'vendor/gsap-3.13.0/SplitText.min.js' %}" defer></script>
-<script src="{% static 'vendor/gsap-3.13.0/MotionPathPlugin.min.js' %}" defer></script>
 <script src="{% static 'vendor/gsap-3.13.0/Flip.min.js' %}" defer></script>
 <script src="{% static 'city-sections.js' %}?v=3" defer></script>
-<script src="{% static 'city-editorial-motion.js' %}?v=6" defer></script>
+<script src="{% static 'city-editorial-motion.js' %}?v=12" defer></script>
 {% endblock %}

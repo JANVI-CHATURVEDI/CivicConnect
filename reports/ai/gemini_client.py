@@ -109,7 +109,6 @@ def gemini_analyze(title="", description="", image_bytes=None, image_mime_type=N
         "model": _model(),
         "attempts": _attempts(),
         "timeout": _timeout(),
-        # Keep the legacy patch target reports.ai.gemini_client.requests.post working.
         "requester": requests,
     }
     try:

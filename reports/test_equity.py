@@ -206,7 +206,6 @@ class EquityCalculationTests(TestCase):
             title="Fallback target report",
         )
         tables = prediction.PredictionTables.load()
-        # MH group has 11 reports (<20), so category/priority median across 36 is 8h.
         self.assertEqual(equity.expected_hours(tables, "MH", "garbage", "low"), 8.0)
 
         rows = equity.build_ratios(tables=tables, now=self.now)
@@ -478,7 +477,6 @@ class EquitySummaryTests(TestCase):
         self.assertEqual(source, "template")
         self.assertEqual(text, template)
 
-        # With an empty key the real gateway raises AIUnavailable("no_key").
         text, source = equity.explain_summary(self.snapshots)
         self.assertEqual(source, "template")
         self.assertEqual(text, template)
@@ -509,7 +507,6 @@ class EquityCommandTests(TestCase):
         self.typical_key = "UP:26.45:80.30"
         self.slow_key = "UP:26.55:80.40"
         self.noisy_key = "UP:26.65:80.50"
-        # 100 typical reports (10h) keep the group median at 10h.
         _resolved_reports(
             self.citizen,
             count=100,
@@ -522,7 +519,6 @@ class EquityCommandTests(TestCase):
             created_at=created_at,
             title="Typical street report",
         )
-        # One clearly slower cell: 30 reports all taking 40h (ratio 4.0).
         _resolved_reports(
             self.citizen,
             count=30,
@@ -535,7 +531,6 @@ class EquityCommandTests(TestCase):
             created_at=created_at,
             title="Slow cell report",
         )
-        # A noisy cell with only 10 reports: must stay hidden.
         _resolved_reports(
             self.citizen,
             count=10,
@@ -717,7 +712,6 @@ class EquityPageAndConsoleTests(TestCase):
         self.assertIn("32", body)
         self.assertIn("45", body)
         self.assertIn("UP:26.45:80.30", body)
-        # Areas below the 30-report minimum are hidden from the page, map JSON and tables.
         self.assertNotIn(self.state_labels["MH"], body)
         self.assertNotIn("UP:26.55:80.40", body)
         self.assertNotIn("26.55", body)
@@ -725,7 +719,6 @@ class EquityPageAndConsoleTests(TestCase):
         cells_context = [row["key"] for row in response.context["cells"]]
         self.assertEqual(states_context, ["UP"])
         self.assertEqual(cells_context, ["UP:26.45:80.30"])
-        # No report-level or staff-level data is present.
         self.assertNotIn("Secret individual report title unique", body)
         self.assertNotIn("Secret individual description that must not appear.", body)
         self.assertNotIn("secret_officer_username", body)

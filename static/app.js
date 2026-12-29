@@ -1,6 +1,14 @@
-/* CivicConnect interface behaviour. No frameworks, no hidden state. */
 (function () {
   "use strict";
+
+  var siteHeader = document.querySelector(".site-header.city-header");
+  if (siteHeader) {
+    function updateHeaderSurface() {
+      siteHeader.classList.toggle("is-scrolled", window.scrollY > 0);
+    }
+    updateHeaderSurface();
+    window.addEventListener("scroll", updateHeaderSurface, { passive: true });
+  }
 
   function $(selector, root) {
     return (root || document).querySelector(selector);
@@ -86,15 +94,14 @@
       if (mainNav.contains(event.target) && event.target.closest("a")) {
         setMenu(false);
       }
-      if (mainNav.classList.contains("is-open") && 
-          !mainNav.contains(event.target) && 
+      if (mainNav.classList.contains("is-open") &&
+          !mainNav.contains(event.target) &&
           !menuToggle.contains(event.target)) {
         setMenu(false);
       }
     });
   }
 
-  /* Staff dropdown (<details>) should dismiss like a menu, not stay pinned open. */
   $all("details.civic-account-menu").forEach(function (menu) {
     document.addEventListener("click", function (event) {
       if (menu.open && !menu.contains(event.target)) menu.open = false;
@@ -112,23 +119,22 @@
     });
   });
 
-  /* Keep important confirmations and errors visible until dismissed. */
   $all(".messages .message").forEach(function (message) {
-    
+
     var closeButton = document.createElement("button");
     closeButton.textContent = "×";
     closeButton.className = "btn-ghost btn-sm";
     closeButton.type = "button";
     closeButton.style.cssText = "min-height: 24px; padding: 2px 8px; margin-left: auto;";
     closeButton.setAttribute("aria-label", "Dismiss message");
-    
+
     closeButton.addEventListener("click", function() {
       dismissMessage(message);
     });
-    
+
     message.appendChild(closeButton);
   });
-  
+
   function dismissMessage(message) {
     message.style.opacity = "0";
     message.style.transform = "translateX(100%) scale(0.9)";
@@ -140,11 +146,11 @@
   $all(".timeline li").forEach(function(item, index) {
     item.style.setProperty("--index", index);
   });
-  
+
   $all(".live-list li").forEach(function(item, index) {
     item.style.setProperty("--index", index);
   });
-  
+
   $all(".auth-points li").forEach(function(item, index) {
     item.style.setProperty("--index", index);
   });
@@ -152,17 +158,17 @@
   $all(".trend-bar").forEach(function(bar, index) {
     bar.style.setProperty("--index", index);
   });
-  
+
   $all(".breakdown-bar span").forEach(function(fill, index) {
     fill.style.setProperty("--index", index);
   });
-  
+
   $all("[data-copy-url]").forEach(function (button) {
     button.addEventListener("click", async function (event) {
       event.preventDefault();
       var text = window.location.href;
       var originalText = button.textContent;
-      
+
       try {
         await navigator.clipboard.writeText(text);
         button.textContent = "✓ Copied";
@@ -198,24 +204,24 @@
     var range = $("input[type=range]", comparison);
     var after = $(".after", comparison);
     if (!range || !after) return;
-    
+
     function update() {
       comparison.style.setProperty("--split", range.value + "%");
       range.setAttribute("aria-valuenow", range.value);
     }
-    
+
     range.addEventListener("input", update);
     range.addEventListener("change", update);
-    
+
     range.setAttribute("aria-valuemin", "0");
     range.setAttribute("aria-valuemax", "100");
-    
+
     update();
   });
 
   var photoInput = $("#id_image");
   var photoPreview = $("#photoPreview");
-  
+
   if (photoInput && photoPreview) {
     var previewList = $(".photo-preview-list", photoPreview) || photoPreview;
     var previewUrls = [];
@@ -272,24 +278,24 @@
         clearPreviews();
       });
     }
-    
+
     if (uploadZone) {
       uploadZone.addEventListener("dragover", function(e) {
         e.preventDefault();
         uploadZone.style.borderColor = "var(--accent)";
         uploadZone.style.background = "var(--accent-soft)";
       });
-      
+
       uploadZone.addEventListener("dragleave", function() {
         uploadZone.style.borderColor = "";
         uploadZone.style.background = "";
       });
-      
+
       uploadZone.addEventListener("drop", function(e) {
         e.preventDefault();
         uploadZone.style.borderColor = "";
         uploadZone.style.background = "";
-        
+
         if (e.dataTransfer.files.length > 0) {
           photoInput.files = e.dataTransfer.files;
           photoInput.dispatchEvent(new Event("change"));
@@ -300,7 +306,7 @@
 
   var reportForm = $("#reportForm");
   var saveFormDraftNow = null;
-  
+
   if (reportForm) {
     var categoryInputs = $all('input[name="category"]', reportForm);
     var otherIssueRow = $("#otherIssueRow");
@@ -312,7 +318,7 @@
       })[0];
       otherIssueRow.hidden = !selected || selected.value !== "other";
     }
-    
+
     categoryInputs.forEach(function (input) {
       input.addEventListener("change", syncOtherIssue);
     });
@@ -321,7 +327,7 @@
     initReportMap(reportForm);
     initTriagePanel(reportForm);
     initQuickDraft(reportForm);
-    
+
     reportForm.addEventListener("submit", function(event) {
       var latInput = $('input[name="latitude"]', reportForm);
       var lonInput = $('input[name="longitude"]', reportForm);
@@ -346,7 +352,7 @@
         submitButton.disabled = true;
         submitButton.dataset.originalText = submitButton.textContent;
         submitButton.innerHTML = '<span class="loading-spinner"></span> Submitting…';
-        
+
         setTimeout(function() {
           if (submitButton.disabled) {
             submitButton.disabled = false;
@@ -386,11 +392,11 @@
 
     var marker = null;
     var geocodeAbortController = null;
-    
+
     function applyPoint(lat, lng, zoom) {
       if (latInput) latInput.value = Number(lat).toFixed(6);
       if (lonInput) lonInput.value = Number(lng).toFixed(6);
-      
+
       if (marker) {
         marker.setLatLng([lat, lng]);
       } else {
@@ -401,7 +407,7 @@
           reverseGeocode(position.lat, position.lng);
         });
       }
-      
+
       if (zoom !== false) map.setView([lat, lng], Math.max(map.getZoom(), 15));
       if (status) {
         status.style.color = "";
@@ -421,16 +427,16 @@
     function reverseGeocode(lat, lng) {
       var url = form.getAttribute("data-geocode-url");
       if (!url) return;
-      
+
       if (geocodeAbortController) {
         geocodeAbortController.abort();
       }
       geocodeAbortController = new AbortController();
-      
+
       if (status) {
         status.innerHTML = '<span class="loading-spinner" style="vertical-align: middle;"></span> Finding address…';
       }
-      
+
       fetch(url + "?lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lng), {
         headers: { Accept: "application/json" },
         signal: geocodeAbortController.signal
@@ -459,13 +465,13 @@
           if (status) status.textContent = "This browser does not offer location access. Choose a point on the map.";
           return;
         }
-        
+
         detectButton.disabled = true;
         var originalText = detectButton.textContent;
         detectButton.innerHTML = '<span class="loading-spinner"></span> Detecting…';
-        
+
         if (status) status.innerHTML = '<span class="loading-spinner" style="vertical-align: middle;"></span> Requesting your location…';
-        
+
         navigator.geolocation.getCurrentPosition(
           function (position) {
             detectButton.disabled = false;
@@ -513,19 +519,19 @@
       var selected = categoryInputs.filter(function (input) {
         return input.checked;
       })[0];
-      
+
       if (!title && !description) {
         panel.classList.remove("is-visible");
         return;
       }
-      
+
       var current = ++requestNumber;
-      
+
       if (currentAbortController) {
         currentAbortController.abort();
       }
       currentAbortController = new AbortController();
-      
+
       content.innerHTML = '<p class="small muted"><span class="loading-spinner" style="vertical-align: middle;"></span> Analyzing your report…</p>';
       panel.classList.add("is-visible");
 
@@ -538,7 +544,7 @@
       if (latInput && latInput.value) params.set("lat", latInput.value);
       if (lonInput && lonInput.value) params.set("lon", lonInput.value);
 
-      fetch(url + "?" + params.toString(), { 
+      fetch(url + "?" + params.toString(), {
         headers: { Accept: "application/json" },
         signal: currentAbortController.signal
       })
@@ -567,13 +573,13 @@
       if (data.suggested_priority) rows.push(["Suggested priority", data.suggested_priority]);
       if (data.department) rows.push(["Suggested department", data.department]);
       if (data.ai_source) rows.push(["Source", data.ai_source === "gemini" ? "AI + rules" : "Deterministic rules"]);
-      
+
       var html = rows
         .map(function (row) {
           return '<div class="suggestion-row"><span>' + escapeText(row[0]) + "</span><strong>" + escapeText(row[1]) + "</strong></div>";
         })
         .join("");
-      
+
       if (data.duplicates && data.duplicates.length) {
         html +=
           '<p class="duplicate">⚠ Possible nearby duplicate: #' +
@@ -807,7 +813,7 @@
           listening = false;
           micButton.textContent = "Start microphone";
           if (recognition) {
-            try { recognition.stop(); } catch (e) { /* already stopped */ }
+            try { recognition.stop(); } catch (e) {  }
           }
           return;
         }
@@ -854,19 +860,19 @@
   }
 
   var suggestAssignee = $("#suggestAssignee");
-  
+
   if (suggestAssignee) {
     suggestAssignee.addEventListener("click", function () {
       var output = $("#suggestOut");
       var url = suggestAssignee.getAttribute("data-url");
       if (!output || !url) return;
-      
+
       suggestAssignee.disabled = true;
       var originalText = suggestAssignee.textContent;
       suggestAssignee.innerHTML = '<span class="loading-spinner"></span> Loading…';
-      
+
       output.innerHTML = '<p class="small muted"><span class="loading-spinner" style="vertical-align: middle;"></span> Finding available officers…</p>';
-      
+
       fetch(url, { headers: { Accept: "application/json" } })
         .then(function (response) {
           if (!response.ok) throw new Error("unavailable");
@@ -875,13 +881,13 @@
         .then(function (data) {
           suggestAssignee.disabled = false;
           suggestAssignee.textContent = originalText;
-          
+
           if (!data.officers || !data.officers.length) {
             output.textContent =
               data.reason || "No eligible officers found for this state and department.";
             return;
           }
-          
+
           output.innerHTML = data.officers
             .map(function (officer) {
               return (
@@ -905,11 +911,11 @@
   }
 
   var checkAll = $("#checkAll");
-  
+
   if (checkAll) {
     var bulkBar = $("#bulkBar");
     var bulkCount = $("#bulkCount");
-    
+
     function refreshSelection() {
       var checked = $all(".rowcheck:checked");
       var total = $all(".rowcheck").length;
@@ -920,23 +926,23 @@
         checkAll.indeterminate = checked.length > 0 && checked.length < total;
       }
     }
-    
+
     checkAll.addEventListener("change", function () {
       $all(".rowcheck").forEach(function (checkbox) {
         checkbox.checked = checkAll.checked;
       });
       refreshSelection();
     });
-    
+
     $all(".rowcheck").forEach(function (checkbox) {
       checkbox.addEventListener("change", refreshSelection);
     });
-    
+
     refreshSelection();
   }
 
   var dashboardMap = $("#dashboardMap");
-  
+
   if (dashboardMap && typeof L === "undefined") {
     dashboardMap.insertAdjacentHTML(
       "afterend",
@@ -950,10 +956,10 @@
       maxZoom: 19,
       attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
     }).addTo(dashboard);
-    
+
     var dashboardUrl = dashboardMap.getAttribute("data-url");
     var dashboardPoints = [];
-    
+
     fetch(dashboardUrl + window.location.search, { headers: { Accept: "application/json" } })
       .then(function (response) {
         if (!response.ok) throw new Error("map unavailable");
@@ -984,7 +990,7 @@
                 '/">Open report</a>'
             );
         });
-        
+
         if (dashboardPoints.length) {
           dashboard.fitBounds(
             dashboardPoints.map(function (point) {
@@ -1003,20 +1009,20 @@
   }
 
   var pulseMap = $("#pulseMap");
-  
+
   function initializePulseMap() {
     var pointsNode = $("#pulse-points");
     var points = [];
-    
+
     try {
       points = pointsNode ? JSON.parse(pointsNode.textContent) : [];
     } catch (error) {
       points = [];
     }
-    
+
     var mapStatus = $("#mapStatus");
     var isHomeMap = pulseMap.hasAttribute("data-home-map");
-    
+
     if (typeof L === "undefined") {
       if (mapStatus) mapStatus.textContent = "The map library did not load. Use the report list below.";
     } else {
@@ -1027,22 +1033,58 @@
       }).addTo(pulse);
 
       var mapSection = pulseMap.closest(".explorer-map");
+      if (mapSection) {
+        var tools = $(".map-tools", mapSection);
+        tools.hidden = false;
+        var styles = $all("[data-map-style]", tools);
+        styles.forEach(function (button) {
+          button.addEventListener("click", function () {
+            pulseMap.classList.toggle("street-colors", button.dataset.mapStyle === "street");
+            styles.forEach(function (option) {
+              option.setAttribute("aria-pressed", String(option === button));
+            });
+          });
+        });
+        var counts = new Map();
+        points.forEach(function (point) {
+          var key = point.status === "acknowledged" ? "assigned" : point.status;
+          counts.set(key, (counts.get(key) || 0) + 1);
+        });
+        $all(".legend-dot", mapSection).forEach(function (dot) {
+          var count = counts.get(dot.dataset.status);
+          if (!count) dot.parentElement.remove();
+          else dot.parentElement.append(" · " + count);
+        });
+      }
       var expandMap = mapSection && $("[data-expand-map]", mapSection);
       if (expandMap) {
         expandMap.hidden = false;
         expandMap.addEventListener("click", function () {
           var expanded = mapSection.classList.toggle("is-expanded");
           expandMap.setAttribute("aria-expanded", String(expanded));
-          expandMap.textContent = expanded ? "Restore map size" : "Expand map";
+          $("span", expandMap).textContent = expanded ? "Restore size" : "Expand map";
           pulse.invalidateSize();
+          mapSection.scrollIntoView({ block: "start", behavior: "instant" });
         });
       }
 
       if (!points.length) {
         if (mapStatus) mapStatus.textContent = "No public reports have map coordinates in this view.";
       } else {
-        var cluster = typeof L.markerClusterGroup === "function" ? L.markerClusterGroup({ maxClusterRadius: 46 }) : null;
-        
+        var clusterOptions = { maxClusterRadius: 46 };
+        if (mapSection) {
+          clusterOptions.showCoverageOnHover = false;
+          clusterOptions.iconCreateFunction = function (group) {
+            var count = group.getChildCount();
+            return L.divIcon({
+              className: "pulse-cluster",
+              html: '<span aria-label="' + count + ' reports. Zoom in">' + count + '</span>',
+              iconSize: [42, 42],
+            });
+          };
+        }
+        var cluster = typeof L.markerClusterGroup === "function" ? L.markerClusterGroup(clusterOptions) : null;
+
         var previewTemplate = pulseMap.dataset.previewTemplate;
         var markerGroups = points.map(function (point) { return [point]; });
         if (isHomeMap) {
@@ -1058,7 +1100,7 @@
           var point = reportsAtPoint[0];
           if (previewTemplate) {
             var hasMultipleReports = reportsAtPoint.length > 1;
-            var pinSize = isHomeMap ? 34 : 22;
+            var pinSize = isHomeMap ? 34 : 30;
             var pinLabel = hasMultipleReports
               ? reportsAtPoint.length + " reports near this location"
               : point.title + " · " + point.status_label;
@@ -1147,7 +1189,7 @@
             fillColor: statusColor(point.status),
             fillOpacity: 0.75,
           });
-          
+
           marker.bindPopup(
             "<strong>" +
               escapeText(point.title) +
@@ -1160,24 +1202,37 @@
               escapeText(point.created) +
               "</span>"
           );
-          
+
           if (cluster) cluster.addLayer(marker);
           else marker.addTo(pulse);
         });
-        
+
         if (cluster) pulse.addLayer(cluster);
-        
+
         var reportBounds = L.latLngBounds(points.map(function (point) { return [point.lat, point.lng]; }));
+        var overviewZoom;
         function fitReports() {
-          pulse.fitBounds(reportBounds, { padding: [32, 32], maxZoom: isHomeMap ? 12 : 11, animate: false });
+          pulse.fitBounds(reportBounds, {
+            padding: isHomeMap ? [32, 32] : [50, 74],
+            maxZoom: isHomeMap ? 12 : 14,
+            animate: false,
+          });
+          overviewZoom = pulse.getZoom();
         }
         fitReports();
-        var resetView = isHomeMap && $("[data-home-map-reset]", pulseMap.parentElement);
+        if (mapSection) {
+
+          pulse.on("dragstart", function () { overviewZoom = null; });
+          pulse.on("resize", function () {
+            if (pulse.getZoom() === overviewZoom) fitReports();
+          });
+        }
+        var resetView = $(isHomeMap ? "[data-home-map-reset]" : "[data-reset-map]", pulseMap.parentElement);
         if (resetView) {
           resetView.hidden = false;
           resetView.addEventListener("click", fitReports);
         }
-        
+
         if (mapStatus && isHomeMap) {
           mapStatus.textContent = points.length + " recent " + (points.length === 1 ? "report" : "reports") + " mapped. Select a marker for details.";
         } else if (mapStatus) {
@@ -1190,7 +1245,7 @@
             (totalReports === 1 ? "" : "s") +
             " mapped" +
             (totalReports > points.length ? " (unmapped reports appear in the list below)" : "") +
-            (cluster ? ". Markers group as you zoom out." : ".");
+            ".";
         }
       }
     }
@@ -1432,7 +1487,6 @@
         member.setAttribute("aria-invalid", "true");
       });
 
-      /* A radio group is one answer: show its error once, not once per option. */
       if (!host || host.querySelector(".field-error")) return;
       var error = document.createElement("p");
       error.className = "field-error errorlist";
@@ -1477,14 +1531,14 @@
     if (link) {
       row.setAttribute("tabindex", "0");
       row.style.cursor = "pointer";
-      
+
       row.addEventListener("click", function(event) {
         if (event.target.closest("a, button, input, select, textarea, label")) return;
         link.click();
       });
-      
+
       row.addEventListener("keydown", function(event) {
-        /* Keys pressed inside a row control belong to that control. */
+
         if (event.target !== row) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
@@ -1499,14 +1553,14 @@
       document.body.classList.add("user-is-tabbing");
     }
   });
-  
+
   document.addEventListener("mousedown", function() {
     document.body.classList.remove("user-is-tabbing");
   });
 
   if (reportForm && reportForm.hasAttribute("data-draft")) {
     var draftKey = "civicconnect-draft";
-    
+
     function saveDraft() {
       var draft = {
         title: titleInput ? titleInput.value : "",
@@ -1514,20 +1568,20 @@
         address: addressInput ? addressInput.value : "",
         timestamp: Date.now()
       };
-      
+
       try {
         sessionStorage.setItem(draftKey, JSON.stringify(draft));
       } catch (e) {
       }
     }
-    
+
     function loadDraft() {
       try {
         var saved = sessionStorage.getItem(draftKey);
         if (saved) {
           var draft = JSON.parse(saved);
           var age = Date.now() - (draft.timestamp || 0);
-          
+
           if (age < 3600000 && (!titleInput.value && !descriptionInput.value)) {
             if (confirm("You have an unsaved draft from earlier. Would you like to restore it?")) {
               if (titleInput && draft.title) titleInput.value = draft.title;
@@ -1540,20 +1594,20 @@
       } catch (e) {
       }
     }
-    
+
     var titleInput = $("#id_title");
     var descriptionInput = $("#id_description");
     var addressInput = $("#id_address");
-    
+
     if (titleInput && descriptionInput) {
       saveFormDraftNow = saveDraft;
       loadDraft();
-      
+
       var saveDraftDebounced = debounce(saveDraft, 2000);
       titleInput.addEventListener("input", saveDraftDebounced);
       descriptionInput.addEventListener("input", saveDraftDebounced);
       if (addressInput) addressInput.addEventListener("input", saveDraftDebounced);
-      
+
       reportForm.addEventListener("submit", function() {
         sessionStorage.removeItem(draftKey);
       });
@@ -1566,7 +1620,6 @@
     });
   });
 })();
-
 
 (function () {
   function all(selector, root) {

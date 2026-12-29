@@ -207,8 +207,6 @@ def _fallback_result(original, source_lang, target_lang, detected_lang):
 
 
 def _build_prompt(original, target_lang, source_lang):
-    # Remove only delimiter tags in the prompt copy so the data section cannot
-    # be closed early. The stored and returned source text is never changed.
     safe_text = re.sub(r"</?\s*source_text\s*>", "", original, flags=re.IGNORECASE)
     source_hint = language_name(source_lang) if source_lang else "auto-detect"
     return TRANSLATION_PROMPT.format(

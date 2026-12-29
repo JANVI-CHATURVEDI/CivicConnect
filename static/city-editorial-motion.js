@@ -2,10 +2,10 @@
 
 (function () {
     const home = document.querySelector('[data-editorial-home]');
-    const { gsap, ScrollTrigger, SplitText, MotionPathPlugin, Flip } = window;
-    if (!home || !gsap || !ScrollTrigger || !SplitText || !MotionPathPlugin) return;
+    const { gsap, ScrollTrigger, SplitText, Flip } = window;
+    if (!home || !gsap || !ScrollTrigger || !SplitText) return;
 
-    gsap.registerPlugin(ScrollTrigger, SplitText, MotionPathPlugin);
+    gsap.registerPlugin(ScrollTrigger, SplitText);
     if (Flip) gsap.registerPlugin(Flip);
     const motion = gsap.matchMedia();
     const hero = home.querySelector('.city-hero');
@@ -14,6 +14,57 @@
     const headlines = hero.querySelectorAll('h1 > span');
     const liveCard = hero.querySelector('.city-live');
     const navigation = performance.getEntriesByType('navigation')[0];
+
+    motion.add('(min-width: 1060px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)', () => {
+        const stage = home.querySelector('.category-stage');
+        const toggle = home.querySelector('.category-motion');
+        if (!stage || !toggle) return;
+        const grid = stage.querySelector('.city-category-grid');
+        const links = [...grid.children];
+        if (links.length !== 8) return;
+
+        const copies = links.map(link => {
+            const copy = link.cloneNode(true);
+            copy.setAttribute('aria-hidden', 'true');
+            copy.tabIndex = -1;
+            const image = copy.querySelector('img');
+            if (image) {
+                image.addEventListener('load', () => image.setAttribute('data-photo-ready', ''), { once: true });
+                if (image.complete && image.naturalWidth) image.setAttribute('data-photo-ready', '');
+            }
+            return copy;
+        });
+        grid.append(...copies);
+        const icon = toggle.querySelector('use');
+        const sprite = icon.getAttribute('href').split('#')[0];
+        function setMoving(moving) {
+            stage.classList.toggle('is-moving', moving);
+            toggle.querySelector('span').textContent = moving ? 'Pause motion' : 'Play motion';
+            icon.setAttribute('href', sprite + (moving ? '#pause' : '#play'));
+        }
+        function toggleMotion() {
+            setMoving(!stage.classList.contains('is-moving'));
+        }
+        function revealFocusedCard(event) {
+            if (event.target.matches(':focus-visible')) setMoving(false);
+        }
+        const visibility = new IntersectionObserver(([entry]) => {
+            stage.classList.toggle('in-view', entry.isIntersecting);
+        });
+        visibility.observe(stage);
+        toggle.hidden = false;
+        setMoving(!stage.contains(document.activeElement));
+        toggle.addEventListener('click', toggleMotion);
+        grid.addEventListener('focusin', revealFocusedCard);
+        return () => {
+            visibility.disconnect();
+            toggle.removeEventListener('click', toggleMotion);
+            grid.removeEventListener('focusin', revealFocusedCard);
+            toggle.hidden = true;
+            stage.classList.remove('is-moving', 'in-view');
+            copies.forEach(copy => copy.remove());
+        };
+    });
 
     function playEntrance() {
         if (location.hash || window.scrollY > 1 || navigation?.type === 'back_forward' || performance.now() > 2200) return;
@@ -40,127 +91,160 @@
         };
     }
 
-    let initialStageLinkHandled = false;
-
     function animateJourney() {
         const journey = home.querySelector('[data-journey]');
+        const wheel = journey.querySelector('.journey-wheel');
+        const ring = wheel.querySelector('.journey-ring');
         const steps = [...journey.querySelectorAll('[data-journey-step]')];
-        const scenes = [...journey.querySelectorAll('[data-journey-scene]')];
-        const stageLinks = [...journey.querySelectorAll('.city-journey-links a')];
-        const route = journey.querySelector('[data-journey-line]');
-        const dot = journey.querySelector('[data-journey-dot]');
-        const routeLength = route.getTotalLength();
-        const lastStep = steps.at(-1);
-        let activeIndex = -1;
-        let frame = 0;
-        let activationLine;
-        let imageTransition;
+        const cards = steps.map(step => step.querySelector('img'));
+        ring.append(...cards);
+        const count = journey.querySelector('.journey-count');
+        const arrows = journey.querySelectorAll('[data-turn]');
+        const status = journey.querySelector('[role="status"]');
+        const controller = new AbortController();
+        const options = { signal: controller.signal };
+        const clamp = gsap.utils.clamp(0, steps.length - 1);
+        const state = { turn: 0 };
+        let target = -1;
+        let drag;
+        let frame;
+        const track = journey.parentElement;
         journey.classList.add('journey-animated');
 
-        const readingLine = () => {
-            const margin = parseFloat(getComputedStyle(lastStep).scrollMarginTop) || 0;
-            const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-            return margin + padding + 15;
-        };
+        function draw() {
+            cards.forEach((card, index) => {
+                const distance = index - state.turn;
+                const depth = Math.min(1, Math.abs(distance));
+                card.style.transform = `translateY(${distance * 82}%) rotateX(${-distance * 38}deg) scale(${1 - depth * .2})`;
+                card.style.opacity = 1 - depth * depth;
+            });
+        }
 
-        function selectStep(nextIndex, immediate = false) {
-            if (nextIndex === activeIndex) return;
-            imageTransition?.kill();
+        function stops() {
+            const start = track.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(journey).top);
+            const travel = track.offsetHeight - journey.offsetHeight;
+            return steps.map((_, index) => start + travel * index / (steps.length - 1));
+        }
 
-            const previousScene = scenes[activeIndex];
-            const nextScene = scenes[nextIndex];
-            gsap.set(scenes, { opacity: 0, zIndex: 0 });
-            if (immediate || !previousScene) {
-                gsap.set(nextScene, { opacity: 1 });
-            } else {
-                gsap.set(previousScene, { opacity: 1, zIndex: 1 });
-                gsap.set(nextScene, { zIndex: 2 });
-                imageTransition = gsap.to(nextScene, {
-                    opacity: 1,
-                    duration: .33,
-                    ease: 'power2.out',
-                    onComplete: () => gsap.set(previousScene, { opacity: 0 }),
-                });
+        function select(turn) {
+            window.scrollTo({ top: stops()[clamp(turn)], behavior: 'smooth' });
+        }
+
+        function syncScroll() {
+            frame = 0;
+            const positions = stops();
+            const y = window.scrollY;
+            let turn = 0;
+            for (let i = 1; i < positions.length; i++) {
+                const progress = (y - positions[i - 1]) / (positions[i] - positions[i - 1]);
+
+                const t = gsap.utils.clamp(0, 1, (progress - .18) / .64);
+                turn += t * t * (3 - 2 * t);
             }
-
-            activeIndex = nextIndex;
-            steps.forEach((step, index) => step.classList.toggle('is-current', index === activeIndex));
-            stageLinks.forEach((link, index) => {
-                if (index === activeIndex) link.setAttribute('aria-current', 'step');
-                else link.removeAttribute('aria-current');
-            });
-        }
-
-        gsap.set(route, { strokeDasharray: routeLength, strokeDashoffset: routeLength });
-        const routeProgress = gsap.timeline({ paused: true })
-            .to(route, { strokeDashoffset: 0, ease: 'none' }, 0)
-            .to(dot, { motionPath: { path: route }, ease: 'none' }, 0);
-
-        function syncStage(immediate = false) {
-            const stepTops = steps.map(step => step.getBoundingClientRect().top);
-            const nextIndex = stepTops.findLastIndex(top => top <= activationLine + 1);
-            const distance = stepTops.at(-1) - stepTops[0];
-            if (distance > 0) {
-                routeProgress.progress(gsap.utils.clamp(0, 1, (activationLine - stepTops[0]) / distance));
+            if (turn !== state.turn) {
+                state.turn = turn;
+                draw();
             }
-            selectStep(Math.max(0, nextIndex), immediate);
-        }
-
-        function queueSync() {
-            if (frame) return;
-            frame = requestAnimationFrame(() => {
-                frame = 0;
-                syncStage();
+            if (target === Math.round(turn)) return;
+            target = Math.round(turn);
+            arrows[0].disabled = target === 0;
+            arrows[1].disabled = target === steps.length - 1;
+            count.textContent = `0${target + 1} / 0${steps.length}`;
+            journey.style.setProperty('--completion', (target + 1) / steps.length);
+            status.textContent = steps[target].querySelector('h3').textContent;
+            steps.forEach((step, i) => {
+                const current = target === i;
+                step.classList.toggle('is-current', current);
+                const button = step.querySelector('button');
+                const detail = step.querySelector('.journey-detail');
+                if (!current && detail.contains(document.activeElement)) button.focus({ preventScroll: true });
+                detail.inert = !current;
+                button.setAttribute('aria-expanded', String(current));
             });
         }
 
-        function resizeJourney() {
-            activationLine = readingLine();
-            queueSync();
+        steps.forEach((step, index) => {
+            const heading = step.querySelector('h3');
+            const button = document.createElement('button');
+            const detail = step.querySelector('.journey-detail');
+            detail.id = step.id + '-detail';
+            button.setAttribute('aria-controls', detail.id);
+            button.textContent = heading.textContent;
+            heading.replaceChildren(button);
+            button.addEventListener('click', () => select(index), options);
+        });
+        arrows.forEach(button => button.addEventListener('click', () => select(target + Number(button.dataset.turn)), options));
+        wheel.addEventListener('keydown', event => {
+            const turns = { ArrowUp: target - 1, ArrowDown: target + 1, Home: 0, End: steps.length - 1 };
+            if (!Object.hasOwn(turns, event.key)) return;
+            event.preventDefault();
+            select(turns[event.key]);
+        }, options);
+        function queueScroll() {
+            if (!frame) frame = requestAnimationFrame(syncScroll);
         }
-
-        activationLine = readingLine();
-        syncStage(true);
-        window.addEventListener('scroll', queueSync, { passive: true });
-        window.addEventListener('resize', resizeJourney);
-        const storyObserver = new ResizeObserver(queueSync);
-        storyObserver.observe(journey);
-
-        let anchorFrame;
-        const initialHash = location.hash;
-        const linkedStep = steps.find(step => '#' + step.id === initialHash);
-
-        function restoreLinkedStep() {
-            anchorFrame = requestAnimationFrame(() => {
-                if (location.hash !== initialHash) return;
-                const top = linkedStep.getBoundingClientRect().top;
-                window.scrollBy({ top: top - activationLine + 15, behavior: 'instant' });
-            });
+        window.addEventListener('scroll', queueScroll, { ...options, passive: true });
+        window.addEventListener('resize', queueScroll, options);
+        window.addEventListener('pageshow', queueScroll, options);
+        wheel.addEventListener('pointerdown', event => {
+            if (event.pointerType !== 'mouse' || event.button) return;
+            drag = { y: event.clientY, scroll: window.scrollY };
+            wheel.setPointerCapture(event.pointerId);
+        }, options);
+        wheel.addEventListener('pointermove', event => {
+            if (!drag || !wheel.hasPointerCapture(event.pointerId)) return;
+            window.scrollTo({ top: drag.scroll + (drag.y - event.clientY) * 1.6, behavior: 'instant' });
+        }, options);
+        wheel.addEventListener('lostpointercapture', () => {
+            drag = null;
+        }, options);
+        function followHash() {
+            const index = steps.findIndex(step => '#' + step.id === location.hash);
+            if (index >= 0) window.scrollTo({ top: stops()[index], behavior: 'instant' });
         }
-
-        if (linkedStep && !initialStageLinkHandled) {
-            if (document.readyState === 'complete') restoreLinkedStep();
-            else window.addEventListener('pageshow', restoreLinkedStep, { once: true });
-        }
-        initialStageLinkHandled = true;
-
+        window.addEventListener('hashchange', followHash, options);
+        if (document.readyState === 'complete') followHash();
+        else window.addEventListener('load', followHash, { ...options, once: true });
+        const observer = new ResizeObserver(queueScroll);
+        observer.observe(wheel);
+        observer.observe(journey);
+        draw();
+        syncScroll();
         return () => {
-            window.removeEventListener('scroll', queueSync);
-            window.removeEventListener('resize', resizeJourney);
-            window.removeEventListener('pageshow', restoreLinkedStep);
-            storyObserver.disconnect();
+            controller.abort();
             cancelAnimationFrame(frame);
-            if (anchorFrame) cancelAnimationFrame(anchorFrame);
-            imageTransition?.kill();
-            routeProgress.kill();
+            observer.disconnect();
             journey.classList.remove('journey-animated');
-            gsap.set(scenes, { clearProps: 'opacity,zIndex' });
-            steps.forEach(step => step.classList.remove('is-current'));
-            stageLinks.forEach(link => link.removeAttribute('aria-current'));
+            steps.forEach((step, index) => {
+                cards[index].removeAttribute('style');
+                step.prepend(cards[index]);
+                step.classList.remove('is-current');
+                step.querySelector('.journey-detail').inert = false;
+                const heading = step.querySelector('h3');
+                heading.textContent = heading.textContent;
+            });
         };
     }
 
     motion.add('(prefers-reduced-motion: no-preference)', () => {
+        const updates = home.querySelector('.city-updates');
+        const cards = updates.querySelectorAll('.update-card');
+        const hover = new AbortController();
+        if (cards.length) {
+            gsap.from(cards, {
+                y: 24, opacity: .45, duration: .68, stagger: .09, ease: 'power3.out',
+                scrollTrigger: { trigger: updates, start: 'top 92%', once: true },
+                clearProps: 'transform,opacity',
+            });
+            cards.forEach(card => {
+                card.addEventListener('pointermove', event => {
+                    if (event.pointerType !== 'mouse') return;
+                    const rect = card.getBoundingClientRect();
+                    card.style.setProperty('--spot-x', event.clientX - rect.left + 'px');
+                    card.style.setProperty('--spot-y', event.clientY - rect.top + 'px');
+                }, { signal: hover.signal });
+            });
+        }
         const clearEntrance = playEntrance();
         const splitHeading = SplitText.create('#city-impact-title', {
             type: 'words',
@@ -188,6 +272,7 @@
             });
         }
         return () => {
+            hover.abort();
             clearEntrance?.();
             splitHeading.revert();
         };
@@ -211,7 +296,7 @@
         });
     });
 
-    motion.add('(min-width: 860px) and (min-height: 560px) and (prefers-reduced-motion: no-preference)', animateJourney);
+    motion.add('(min-height: 620px) and (prefers-reduced-motion: no-preference)', animateJourney);
 
     window.addEventListener('pagehide', event => {
         if (!event.persisted) motion.revert();

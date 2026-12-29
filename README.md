@@ -1,44 +1,34 @@
 # CivicConnect
 
-**Report it. Follow it. See it fixed.**
+[Open CivicConnect](https://civicconnect-z7u1.onrender.com/) · [Explore Civic Pulse](https://civicconnect-z7u1.onrender.com/transparency/) · [Run locally](#run-locally) · [Deploy](#deploy)
 
-CivicConnect turns a civic complaint into a visible record. Residents report damaged public infrastructure and follow each update. Staff manage the work within their jurisdiction. Civic Pulse gives everyone a public view of reported issues and outcomes. The live application runs on Render with Supabase PostgreSQL.
+A resident spots a broken water main, marks its location and sends a photo. A state team assigns the repair. The resident can follow the work, check the result and reopen the report if the leak continues. CivicConnect keeps that history in one place and publishes a limited public record of progress.
 
-[Explore the live site](https://civicconnect-z7u1.onrender.com/) · [See the screenshots](#see-it-in-action) · [Run it locally](#run-locally)
+[![CivicConnect homepage with the Mumbai skyline, recent reports and service metrics](docs/screenshots/home-current.png)](https://civicconnect-z7u1.onrender.com/)
 
 ## See it in action
 
-[![CivicConnect homepage showing the reporting journey and live public statistics](docs/screenshots/home-current.png)](https://civicconnect-z7u1.onrender.com/)
+These screenshots use a local demo database. Select an image to inspect the interface at full size.
 
-The screenshots below were captured from the current application with local sample data. Counts and report titles change with the connected database.
-
-| Public data explorer | Resident report form |
+| Report an issue | Follow the repair |
 | --- | --- |
-| ![Civic Pulse filters, public metrics and report map](docs/screenshots/pulse-current.png) | ![Guided civic issue report form](docs/screenshots/report-current.png) |
+| ![Guided report form with category choices and location steps](docs/screenshots/report-current.png) | ![Three reporting stages with the first step open](docs/screenshots/journey-current.png) |
+| Choose a category, describe the problem and mark the location. | Scroll through Report, Track and Confirm, or select a step directly. |
 
-| Resident report history | Staff operations |
+### Civic Pulse
+
+[![Interactive public map with clustered markers, status counts and a time series](docs/screenshots/pulse-current.png)](https://civicconnect-z7u1.onrender.com/transparency/)
+
+Filter by state, period, category or status. Switch between muted and street colors, expand the map or reset the view. Open a marker to see a public preview. The [report directory](https://civicconnect-z7u1.onrender.com/transparency/reports/) offers a searchable list.
+
+| My reports | Staff work queue |
 | --- | --- |
-| ![Resident report list with live statuses](docs/screenshots/my-reports-current.png) | ![Staff work queue with scoped counts and attention alerts](docs/screenshots/dashboard-current.png) |
+| ![Resident report history in dark mode](docs/screenshots/my-reports-current.png) | ![Staff dashboard with work counts and safety alerts](docs/screenshots/dashboard-current.png) |
+| Check open reports and revisit resolved issues. | Find overdue work, review safety alerts and assign reports within your jurisdiction. |
 
-## What it does
+## Technology
 
-| Experience | Features |
-| --- | --- |
-| Residents | Report an issue with a category, description, location and photos; see nearby duplicate hints; follow a status timeline; comment and upvote; confirm a fix, rate it or reopen the report. |
-| Staff | State and department scoped queues, assignment, status changes, bulk actions, internal notes, map view, CSV export, SLA alerts and service analytics. Officers see their assigned tasks and an optional route planner. |
-| Public | Civic Pulse combines a report map, filters, trends, summary metrics and public previews. An optional analyst answers questions about public data, and an optional equity audit compares fix times. |
-| Additional workflows | Optional safety escalation, resolution photo checks, similar-issue clusters, translation, Telegram reporting, SMS alerts and statistical fix-time estimates. |
-
-The application uses **Django 5.2**, server-rendered templates, vanilla JavaScript, Leaflet and Django REST Framework. SQLite supports local development; the hosted deployment uses Supabase PostgreSQL and a Render Docker web service. Redis and RQ can move email and AI work to a worker when configured. Gemini features are controlled by feature flags.
-
-## How a report moves
-
-1. A resident selects a location, describes the problem and submits a report. The form validates the location and photos, and may show duplicate and AI suggestions before submission.
-2. Staff review the report, assign an eligible officer and record each status change. Actions are checked against the staff member's state, department and assignment.
-3. Staff can attach an after photo when the issue is resolved. The resident can confirm the fix or reopen the report. The timeline preserves the recorded actions.
-4. Civic Pulse publishes a limited view of reports and aggregate outcomes. Reporter identity, precise coordinates and internal notes stay out of public responses.
-
-Photo checks require a configured Gemini key. Text-only triage has a deterministic fallback. Automated suggestions are recorded as suggestions. Staff make assignment and resolution decisions.
+Django 5.2 serves HTML and a Django REST Framework API. Leaflet renders maps. GSAP drives the scroll interactions, with static steps for reduced motion. SQLite supports local development. The hosted service uses Render and Supabase PostgreSQL. Redis and RQ are optional.
 
 ## Engineering highlights
 
@@ -90,6 +80,8 @@ Django views and API ──► permissions and scoped queries
 The main boundaries are `reports/permissions.py` for access, `reports/lifecycle.py` for transitions, `reports/services.py` for shared web and API persistence, `reports/public.py` for public-safe data, and `reports/uploads.py` for image handling. `reports/work_queue.py` and `reports/analytics.py` provide staff filters and metrics. `reports/tasks.py` dispatches optional background work after commit.
 
 ## Run locally
+
+[Environment settings](docs/environment.md) · [Interface design](docs/ui-direction.md)
 
 Use Python 3.12 or newer. Local development uses SQLite unless `DATABASE_URL` or `POSTGRES_DB` is set. In PowerShell, copy `.env.example` for development settings, then migrate and seed a sample dataset.
 
@@ -152,7 +144,20 @@ python manage.py test reports --noinput
 python manage.py collectstatic --noinput
 ```
 
-CI runs lint, system checks, migration checks, tests and static collection. It tests against SQLite and PostgreSQL 16. The latest local verification passed **491 tests on PostgreSQL** and **491 on SQLite**, where two PostgreSQL concurrency tests were skipped.
+CI runs lint, system checks, migration checks, tests and static collection. It tests against SQLite and PostgreSQL 16. The database concurrency checks require PostgreSQL. Run the suite against a dedicated test database before releasing changes to the report lifecycle.
+
+For a local layout check with Node 22 and Chrome, run the following after starting Django.
+
+```bash
+node scripts/visual-check.mjs --url http://localhost:8000/ --width 1440 --height 900 --full false --out shots/home.png
+```
+
+## Release checks
+
+1. Confirm the production database and uploaded media are backed up. Keep demo seeding disabled.
+2. Verify HTTPS, trusted origins and proxy settings in the hosting environment. Run `python manage.py check --deploy` with production settings.
+3. Deploy the tested commit to Render. Check [liveness](https://civicconnect-z7u1.onrender.com/healthz) and [database readiness](https://civicconnect-z7u1.onrender.com/readyz).
+4. Open the homepage, Civic Pulse and the report directory. Check the browser's network panel for missing scripts, styles, images and map tiles.
 
 ## Current limits
 
@@ -162,4 +167,6 @@ CI runs lint, system checks, migration checks, tests and static collection. It t
 - Escalation, briefings and snapshots need an external scheduler. Without Redis, optional background tasks run inline.
 - Existing uploads on Render's local filesystem must be backed up and moved to private Supabase Storage before the storage switch. Missing files cannot be recovered from their database paths.
 
-The project is designed to make civic work visible while keeping personal report details within the appropriate role and scope.
+## Design credits
+
+The category motion adapts the 3D testimonials pattern by sean0205. The reporting sequence adapts Works Wheel by crafterui. Both references came from [21st.dev](https://21st.dev/inspiration). Icons come from Keyline and Lucide. The map displays Esri tiles with attribution on the map.

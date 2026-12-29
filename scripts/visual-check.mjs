@@ -1,14 +1,3 @@
-/**
- * Screenshot + layout probe for a running local page.
- *
- * Usage:
- *   node scripts/visual-check.mjs --url http://localhost:8000/ --width 1440 --height 1000 --out shots/home-1440.png
- *
- * Launches headless Chrome, sets an exact viewport, reports overflow and
- * out-of-viewport elements, and writes a PNG of the viewport or full page.
- * No extra dependencies: uses Chrome's DevTools protocol over the built-in
- * WebSocket client in Node 22+.
- */
 import { spawn } from "node:child_process";
 import { writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { resolve, dirname } from "node:path";
@@ -64,7 +53,7 @@ async function getPageTarget() {
       const page = list.find((t) => t.type === "page");
       if (page) return page;
     } catch {
-      /* Chrome is still starting. */
+
     }
     await sleep(150);
   }
@@ -173,7 +162,6 @@ const metrics = await send("Runtime.evaluate", {
 const { result } = metrics;
 const value = result.value;
 
-// Optional runtime probe: `--eval "expr"` runs after load, before the shot.
 const evalExpression = args.get("eval") || "";
 let evalValue;
 if (evalExpression) {
@@ -214,4 +202,4 @@ console.log(JSON.stringify({ url, width, height, out: resolve(out), ...value, ..
 ws.close();
 child.kill();
 await sleep(250);
-try { rmSync(profile, { recursive: true, force: true }); } catch { /* best effort */ }
+try { rmSync(profile, { recursive: true, force: true }); } catch {  }

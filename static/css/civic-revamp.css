@@ -221,7 +221,6 @@ html[data-city-theme="dark"] .interior-page .pulse-head .field-section-links a:h
 .interior-page .form-section-head { padding-bottom: 16px; border-bottom: 1px solid var(--civic-rule); }
 .interior-page .profile-identity-head h2 { font-size: clamp(1.3rem, 2vw, 1.7rem); }
 
-
 .interior-page .queue-shortcuts { flex-wrap: wrap; gap: 12px; }
 .interior-page .queue-shortcuts .field-section-links { margin: 0; padding: 0; border: 0; gap: 0; }
 .interior-page .queue-shortcuts .field-section-links a { padding: 10px; }

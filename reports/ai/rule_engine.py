@@ -186,7 +186,7 @@ def priority_score(
     parts["upvotes"] = round(min(10.0, upvotes * 1.5), 1)
     parts["age"] = round(min(6.0, age_days * 0.5), 1)
     parts["density"] = round(min(8.0, density * 2.0), 1)
-    total = round(min(100, sum(parts.values()) + 20), 1)  # base offset so typical reports land Medium
+    total = round(min(100, sum(parts.values()) + 20), 1)
     if total >= 80:
         label = "critical"
     elif total >= 60:

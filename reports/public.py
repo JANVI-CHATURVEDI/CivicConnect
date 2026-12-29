@@ -68,8 +68,6 @@ def summary_metrics(qs):
     open_count = open_qs.count()
     overdue = open_qs.filter(sla_due__lt=now).count()
 
-    # Median is a Python calculation because SQLite has no percentile function.
-    # The resolver list is bounded; the page is a transparency overview, not an export.
     resolution_seconds = []
     for created, resolved_at in qs.filter(
         status__in=("resolved", "confirmed"), resolved_at__isnull=False

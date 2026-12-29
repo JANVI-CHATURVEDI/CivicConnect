@@ -23,7 +23,6 @@ urlpatterns = [
     path("reports/", views.mine, name="mine"),
     path("profile/", views.profile, name="profile"),
     path("reports/<int:pk>/", views.detail, name="detail"),
-    # Telegram channel endpoints
     path(
         "channels/telegram/connect/",
         views.connect_telegram,

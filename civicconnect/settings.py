@@ -1,6 +1,7 @@
 import logging
 import os
 import sys
+from importlib.util import find_spec
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -40,7 +41,6 @@ def database_ssl_required(url, explicit=None):
     host = (parts.hostname or "").strip().lower()
     if host in {"", "localhost", "127.0.0.1", "::1"}:
         return False
-    # Docker/Kubernetes service names are single-label; remote DB hosts are FQDNs.
     return "." in host
 
 
@@ -100,7 +100,6 @@ SAFETY_ACK_RATE_LIMIT = os.getenv("SAFETY_ACK_RATE_LIMIT", "60/hour")
 SAFETY_DOWNGRADE_RATE_LIMIT = os.getenv("SAFETY_DOWNGRADE_RATE_LIMIT", "30/hour")
 SAFETY_KEYWORDS_FILE = os.getenv("SAFETY_KEYWORDS_FILE", "")
 
-# Only these language codes may be used for preferred languages and translation.
 SUPPORTED_LANGUAGES = ("en", "hi", "bn", "ta", "te", "mr", "gu", "kn", "pa", "ml", "ur")
 LANGUAGE_LABELS = {
     "en": "English",
@@ -119,8 +118,6 @@ TRANSLATION_RATE_LIMIT = os.getenv("TRANSLATION_RATE_LIMIT", "60/hour")
 TRANSLATION_CACHE_TIMEOUT = int(os.getenv("TRANSLATION_CACHE_TIMEOUT", "3600"))
 TRANSLATION_NOTIFY_TIMEOUT_S = float(os.getenv("TRANSLATION_NOTIFY_TIMEOUT_S", "2"))
 
-# Shared Redis cache / RQ worker. Without REDIS_URL the app stays on LocMem
-# and runs background work inline, which is the supported local mode.
 REDIS_URL = os.getenv("REDIS_URL", "")
 AI_DAILY_CALL_LIMIT = int(os.getenv("AI_DAILY_CALL_LIMIT", "500"))
 AI_CIRCUIT_FAILURE_THRESHOLD = int(os.getenv("AI_CIRCUIT_FAILURE_THRESHOLD", "5"))
@@ -145,7 +142,7 @@ RQ_QUEUES = {
     "ai": {"URL": REDIS_URL or "redis://127.0.0.1:6379/1"},
 }
 
-_DEFAULT_SECRET = "change-this-secret-key"  # noqa: S105 — local dev sentinel only
+_DEFAULT_SECRET = "change-this-secret-key"
 _INSECURE_SECRETS = {
     _DEFAULT_SECRET,
     "change-this-to-a-random-string",
@@ -155,8 +152,6 @@ _INSECURE_SECRETS = {
     "",
 }
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", _DEFAULT_SECRET)
-# Safe default: production must opt into debug explicitly. Test runs default
-# to debug so local `manage.py test` works without a .env file.
 DEBUG = _env_bool("DJANGO_DEBUG", _RUNNING_TESTS)
 if not DEBUG and (SECRET_KEY in _INSECURE_SECRETS or len(SECRET_KEY) < 32):
     raise RuntimeError(
@@ -176,8 +171,6 @@ if not DEBUG and "*" in ALLOWED_HOSTS:
         "Refusing to boot with DEBUG=False and a wildcard DJANGO_ALLOWED_HOSTS. Set explicit host names."
     )
 CSRF_TRUSTED_ORIGINS = [h for h in os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if h]
-# Defaults follow DEBUG; the test runner assumes plain HTTP so a production
-# .env with DJANGO_DEBUG=False cannot silently redirect the test client.
 SECURE_SSL_REDIRECT = _env_bool("SECURE_SSL_REDIRECT", not DEBUG and not _RUNNING_TESTS)
 SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE", not DEBUG and not _RUNNING_TESTS)
 CSRF_COOKIE_SECURE = _env_bool("CSRF_COOKIE_SECURE", not DEBUG and not _RUNNING_TESTS)
@@ -193,7 +186,7 @@ if _env_bool("SECURE_PROXY_SSL_HEADER", False):
 USE_X_FORWARDED_HOST = _env_bool("USE_X_FORWARDED_HOST", False)
 TRUST_PROXY_HEADERS = _env_bool("TRUST_PROXY_HEADERS", False)
 SESSION_COOKIE_HTTPONLY = True
-CSRF_COOKIE_HTTPONLY = False  # templates read the token from the DOM, never a JS cookie
+CSRF_COOKIE_HTTPONLY = False
 DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 
@@ -224,18 +217,9 @@ INSTALLED_APPS = [
     "rest_framework",
     "reports",
 ]
-try:
-    import django_rq  # noqa: F401
-
+if find_spec("django_rq"):
     INSTALLED_APPS.append("django_rq")
-except ImportError:
-    pass
-try:
-    import whitenoise  # noqa: F401
-
-    _HAS_WHITE = True
-except ImportError:
-    _HAS_WHITE = False
+_HAS_WHITE = find_spec("whitenoise") is not None
 MIDDLEWARE = (
     [
         "django.middleware.security.SecurityMiddleware",
@@ -332,8 +316,6 @@ if all(_supabase_storage_values):
         raise ImproperlyConfigured("SUPABASE_STORAGE_URL must be the HTTPS project URL from Supabase.")
 
 STORAGES = {
-    # Manifest storage needs collectstatic before every test run; the plain
-    # compressed backend still serves gzip via WhiteNoise with no manifest.
     "staticfiles": {
         "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"
         if _HAS_WHITE
@@ -352,15 +334,9 @@ if all(_supabase_storage_values):
     }
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-# Controlled media view in civicconnect/urls.py serves public thumbnails
-# anonymously and other uploads only to authorised viewers. Disable
-# SERVE_MEDIA=False only when another permission-aware service handles /media/.
 SERVE_MEDIA = _env_bool("SERVE_MEDIA", True)
 if all(_supabase_storage_values) and not SERVE_MEDIA:
     raise ImproperlyConfigured("SERVE_MEDIA must be enabled with private Supabase Storage.")
-# Optional in-process thread pool for outbound email. Off by default (sync);
-# forced off under the test runner so a local/production .env cannot make
-# assertions race against background threads.
 BACKGROUND_TASKS = _env_bool("BACKGROUND_TASKS", False) and not _RUNNING_TESTS
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"

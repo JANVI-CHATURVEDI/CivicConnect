@@ -39,8 +39,6 @@ class ReportAdmin(admin.ModelAdmin):
     search_fields = ("title", "description", "address")
     date_hierarchy = "created_at"
     list_editable = ()
-    # Status/lifecycle fields must go through reports.lifecycle + StatusEvent,
-    # never a changelist or admin form bypass.
     readonly_fields = ("image_preview", "status", "resolved_at", "sla_due", "assigned_to", "duplicate_of")
     list_per_page = 25
 

@@ -1,7 +1,3 @@
-# Local demo stack (HTTP only, no TLS proxy).
-# For production use the README "Deployment" guide: real secrets, explicit
-# hosts, HTTPS with secure cookies, trusted proxy headers, and backups of the
-# pgdata and media volumes. Compose defaults below are for local demos.
 x-app-environment: &app-environment
   DATABASE_URL: "postgres://civic:${POSTGRES_PASSWORD:-civic}@db:5432/civicconnect"
   REDIS_URL: "${REDIS_URL:-redis://redis:6379/1}"
@@ -9,7 +5,6 @@ x-app-environment: &app-environment
   DJANGO_ALLOWED_HOSTS: "${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}"
   CSRF_TRUSTED_ORIGINS: "${CSRF_TRUSTED_ORIGINS:-}"
   SITE_URL: "${SITE_URL:-http://localhost:8000}"
-  # Local HTTP demo only. Use HTTPS and secure cookies before real use.
   SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-False}"
   CSRF_COOKIE_SECURE: "${CSRF_COOKIE_SECURE:-False}"
   SECURE_SSL_REDIRECT: "${SECURE_SSL_REDIRECT:-False}"
@@ -17,7 +12,6 @@ x-app-environment: &app-environment
   TRUST_PROXY_HEADERS: "${TRUST_PROXY_HEADERS:-False}"
   USE_X_FORWARDED_HOST: "${USE_X_FORWARDED_HOST:-False}"
   SENTRY_DSN: "${SENTRY_DSN:-}"
-  # Required: generate with `python -c "import secrets; print(secrets.token_urlsafe(50))"`.
   DJANGO_SECRET_KEY: "${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env to a long random value}"
   SERVE_MEDIA: "${SERVE_MEDIA:-True}"
   BACKGROUND_TASKS: "${BACKGROUND_TASKS:-True}"

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 
-# ── Callback payloads ────────────────────────────────────────────────
 CB_REPORT = "menu_report"
 CB_MYREPORTS = "menu_myreports"
 CB_HELP = "menu_help"
@@ -32,7 +31,6 @@ CB_SHARE_LOCATION = "share_location"
 CB_RESOLUTION_YES_PREFIX = "resolution_yes:"
 CB_RESOLUTION_NO_PREFIX = "resolution_no:"
 
-# ── Button labels ────────────────────────────────────────────────────
 BTN_RETRY = "Retry"
 BTN_CANCEL = "Cancel"
 BTN_SUBMIT = "Submit"
@@ -51,7 +49,6 @@ BTN_TRY_AGAIN = "Try again"
 BTN_SHARE_LOCATION = "Share my location"
 BTN_ADDRESS_NONE = "None of these"
 
-# ── Exact base wording required by the product brief ─────────────────
 PHOTO_RECEIVED_TEXT = "Got your photo. Checking it now..."
 NOT_CIVIC_PROBLEM_TEXT = (
     "This photo doesn't seem to show a civic problem, like a pothole, garbage, "
@@ -72,14 +69,12 @@ NOT_LINKED_TEXT = (
 GENERIC_ERROR_TEXT = "Something went wrong on my side. Nothing was lost. Please try again in a moment."
 WATCHDOG_TEXT = "This is taking longer than usual. I'm still working on it."
 
-# ── Internal data defaults ───────────────────────────────────────────
 LOCATION_PLACEHOLDER = "Location provided"
 DEFAULT_TITLE = "Issue report"
 DEFAULT_DESCRIPTION = "No description provided"
 EXIF_ADDRESS_FALLBACK = "the photo location"
 MAX_REPORT_PHOTOS = 6
 
-# ── Commands registered with setMyCommands ───────────────────────────
 COMMANDS = [
     ("start", "Start the bot"),
     ("new", "Report a problem"),
@@ -107,8 +102,6 @@ def reply(text: str, keyboard=None, edit_placeholder: bool = False) -> BotText:
     return BotText(text, keyboard=keyboard, edit_placeholder=edit_placeholder)
 
 
-# ── Keyboards ────────────────────────────────────────────────────────
-# Each situation uses exactly one of these sets, never a mix.
 def main_menu_keyboard():
     return [
         [(BTN_REPORT, CB_REPORT), (BTN_MYREPORTS, CB_MYREPORTS)],
@@ -185,7 +178,6 @@ def resolution_keyboard(report_id: int):
     ]
 
 
-# ── Conversation messages ────────────────────────────────────────────
 def welcome(linked: bool) -> BotText:
     text = (
         "Hi! I'm the CivicConnect helper. I can help you report a local problem "
@@ -614,7 +606,6 @@ def status_report(
     report_id: int,
     status_label: str,
     title: str,
-    time_info: str = "",
     site_url: str = "",
 ) -> BotText:
     parts = [f"Report #{report_id} is {status_label}: {title}."]
@@ -855,7 +846,6 @@ def status_notification(report_id: int, status_label: str, site_url: str = "") -
     return text
 
 
-# ── Formatting helpers ───────────────────────────────────────────────
 def format_summary(draft: dict) -> str:
     from reports.models import Report
 
@@ -872,12 +862,6 @@ def format_summary(draft: dict) -> str:
             f"Details: {description}",
         ]
     )
-
-
-def status_time_info(days: int, hours: int) -> str:
-    if days > 0 or hours > 0:
-        return f" (created {days}d {hours}h ago)"
-    return " (just now)"
 
 
 def status_change_text(report, site_url: str = "") -> str:
@@ -906,7 +890,6 @@ def status_change_keyboard(report):
     return None
 
 
-# ── Situation registry used by copy coverage tests ───────────────────
 def _sample_report(status="resolved"):
     class SampleReport:
         id = 7

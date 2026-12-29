@@ -548,10 +548,8 @@ def handle_incoming(
     Returns:
         A list of reply text strings to send back to the user.
     """
-    # Ensure session exists and old sessions are cleaned
     _reset_if_needed(channel)
 
-    # Fetch or create the ChannelSession
     session, _created = ChannelSession.objects.get_or_create(
         channel=channel,
         external_id=external_id,
@@ -569,7 +567,6 @@ def handle_incoming(
     text_value = (text or "").strip()
     lower = text_value.lower()
 
-    # Commands work in every state.
     if lower == "/cancel":
         return _handle_cancel(session)
     if lower.startswith("/start"):
@@ -588,7 +585,6 @@ def handle_incoming(
     if callback_data and callback_data.strip().lower() == messages.CB_SHARE_LOCATION:
         return _handle_share_location(session, state)
 
-    # Inline buttons carry the same actions as the typed commands.
     if callback_data:
         routed = _handle_global_callback(session, callback_data)
         if routed is not None:
@@ -602,7 +598,6 @@ def handle_incoming(
     if state in ("start", "cancelled") and photo_bytes:
         return [messages.unexpected_photo()]
 
-    # ── State-specific handling ──────────────────────────────────────
     if state == "awaiting_state":
         return _handle_awaiting_state(session, text_value or None)
 
@@ -1042,7 +1037,6 @@ def _handle_awaiting_location(
         draft["latitude"] = lat
         draft["longitude"] = lon
         draft["location_source"] = "pin"
-        # A new pin invalidates any state kept from an earlier location.
         draft.pop("state", None)
         try:
             from reports.geocode import reverse_geocode
@@ -1183,7 +1177,6 @@ def _handle_new(session: ChannelSession) -> list[str]:
 
 def _handle_status(text: str, session: ChannelSession) -> list[str]:
     """Handle /status <id> — check report status."""
-    # Extract report ID from command
     parts = text.strip().split()
     if len(parts) < 2:
         return [messages.status_missing_id()]
@@ -1192,7 +1185,6 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
     if not report_id.isdigit():
         return [messages.status_invalid_id()]
 
-    # Check if user is linked
     try:
         from reports.models import ChannelLink
 
@@ -1200,7 +1192,6 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
     except ChannelLink.DoesNotExist:
         return [messages.link_first_status()]
 
-    # Fetch the report — only for this user's linked reports
     try:
         from reports.models import Report as ReportModel
 
@@ -1210,7 +1201,6 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
     if report.status == "confirmed":
         return [messages.report_closed(report.id)]
 
-    # Build status reply
     from django.conf import settings
 
     status_label = report.get_status_display()
@@ -1220,7 +1210,6 @@ def _handle_status(text: str, session: ChannelSession) -> list[str]:
 
 def _handle_myreports(session: ChannelSession) -> list[str]:
     """Handle /myreports — list user's reports."""
-    # Check if user is linked
     try:
         from reports.models import ChannelLink
 
@@ -1436,8 +1425,6 @@ def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
         return _handle_new(session)
     if value.startswith("/start"):
         return _handle_start(session, text or "")
-    # Unknown input with no report in progress (including stale button
-    # callbacks) shows the menu instead of repeating the welcome message.
     return _handle_menu()
 
 

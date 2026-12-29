@@ -238,7 +238,6 @@ def run_resolution_check(report_id):
     source = "rules"
     model_name = "rule-engine"
 
-    # A far-away after photo is decisive by GPS, so do not spend model quota.
     if not (distance_m is not None and distance_m > GPS_SUSPICIOUS_M):
         before = _read_image(report.image)
         after = _read_image(report.resolution_image)

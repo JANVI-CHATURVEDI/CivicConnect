@@ -13,10 +13,6 @@ def create_profile(sender, instance, created, **kwargs):
 
 
 def get_profile(user):
-    # Single indexed SELECT (profiles are auto-created by signal, so no
-    # write in the read path). Deliberately no object-level caching: caching
-    # the Profile on the User instance goes stale when another instance
-    # updates the role (e.g. demote_admin), which broke role tests.
     try:
         profile = Profile.objects.get(user=user)
     except Profile.DoesNotExist:

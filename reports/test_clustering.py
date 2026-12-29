@@ -545,7 +545,6 @@ class ClusteringServiceTests(TestCase):
         )
         self.assertEqual(Report.objects.filter(cluster__isnull=False).count(), 0)
 
-        # Removing a linked member requires an accepted cluster and permission.
         ClusterSuggestion.objects.all().delete()
         IssueCluster.objects.all().delete()
         Report.objects.all().delete()

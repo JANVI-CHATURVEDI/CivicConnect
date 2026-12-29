@@ -15,7 +15,6 @@ log = logging.getLogger(__name__)
 GEOCODER_VERSION = "1.0"
 GEOCODER_COOLDOWN_SECONDS = 600
 GEOCODER_FALLBACK_EMAIL = "noreply@civicconnect.local"
-# Conservative mainland India bounds for coordinates with no country code.
 INDIA_BOUNDS = (6.0, 38.0, 67.0, 98.5)
 
 
@@ -30,7 +29,6 @@ def nominatim_headers():
     return {"User-Agent": geocoder_user_agent()}
 
 
-# Backwards-compatible module constant for callers that still read it.
 NOMINATIM_HEADERS = {"User-Agent": f"CivicConnect/{GEOCODER_VERSION} ({GEOCODER_FALLBACK_EMAIL})"}
 
 

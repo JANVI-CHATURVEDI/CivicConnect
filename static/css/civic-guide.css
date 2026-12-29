@@ -39,8 +39,6 @@ html[data-city-theme="dark"] .civic-guide {
     text-underline-offset: 4px;
 }
 .guide-action { display: inline-flex; align-items: center; gap: .5em; }
-
-/* FAQ */
 .faq-hero {
     display: grid;
     grid-template-columns: minmax(0, 1.06fr) minmax(0, .94fr);
@@ -181,8 +179,6 @@ html[data-city-theme="dark"] .civic-guide {
 .faq-status-card dl > div::before { content: ""; position: absolute; left: -4px; top: .48em; width: 7px; height: 7px; border-radius: 50%; background: var(--guide-link); }
 .faq-status-card dt { font-size: .88rem; font-weight: 730; }
 .faq-status-card dd { margin: 3px 0 0; color: var(--guide-muted); font-size: .84rem; line-height: 1.4; }
-
-/* Privacy */
 .privacy-hero {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, .86fr);

@@ -1,3 +1,5 @@
+from importlib import import_module
+
 from django.apps import AppConfig
 
 
@@ -6,4 +8,4 @@ class ReportsConfig(AppConfig):
     name = "reports"
 
     def ready(self):
-        import reports.roles  # noqa: F401  (registers post_save signal)
+        import_module("reports.roles")

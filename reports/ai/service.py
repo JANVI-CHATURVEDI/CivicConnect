@@ -99,7 +99,6 @@ def analyze_report_full(
         density=density,
     )
     if source == "gemini" and priority:
-        # blend: keep Gemini label unless score strongly disagrees (+/- 2 bands)
         order = ["low", "medium", "high", "critical"]
         try:
             if abs(order.index(priority) - order.index(label)) >= 2:

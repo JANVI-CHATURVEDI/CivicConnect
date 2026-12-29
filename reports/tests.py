@@ -47,7 +47,9 @@ class AiUtilsTests(TestCase):
                     "content": {
                         "parts": [
                             {
-                                "text": '{"category":"road","priority":"high","severity":78,"department":"Roads Dept.","flag":"ok","caption":"Pothole","hazards":[],"photo_match":"match","confidence":0.8}'  # noqa: E501
+                                "text": '{"category":"road","priority":"high","severity":78,'
+                                '"department":"Roads Dept.","flag":"ok","caption":"Pothole",'
+                                '"hazards":[],"photo_match":"match","confidence":0.8}'
                             }
                         ]
                     }
@@ -325,7 +327,7 @@ class PermissionMatrixTests(TestCase):
         self.assertEqual(resp.status_code, 405)
         n = Comment.objects.count()
         self.client.post(f"/reports/{self.rep.id}/comment/", {"text": "hi"})
-        self.assertEqual(Comment.objects.count(), n)  # blocked, no comment
+        self.assertEqual(Comment.objects.count(), n)
 
     def test_vote_requires_post(self):
         self.client.login(username="other", password="Pass12345")
@@ -1592,7 +1594,6 @@ class HardeningTests(TestCase):
         self.assertIn("/media/public/blurred-home.jpg", body)
         self.assertNotIn("/media/reports/original-home.jpg", body)
         self.assertNotIn("/media/reports/thumbs/thumb_home.jpg", body)
-        # Pending/withheld public photos are never shown; the card shows an icon.
         Report.objects.filter(pk=report.pk).update(public_image_status="withheld")
         body = self.client.get("/").content.decode()
         self.assertNotIn("/media/public/blurred-home.jpg", body)
@@ -1875,7 +1876,6 @@ class PublicTrendAndPreviewTests(TestCase):
             latitude=26.85,
             longitude=80.95,
         )
-        # 27 Dec 18:54 UTC is 28 Dec 00:24 in Asia/Kolkata.
         now = datetime(2026, 12, 27, 18, 54, tzinfo=UTC)
         Report.objects.filter(pk=report.pk).update(created_at=now)
         with patch("django.utils.timezone.now", return_value=now):

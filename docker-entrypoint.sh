@@ -15,7 +15,7 @@ import django
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "civicconnect.settings")
 django.setup()
 
-from django.db import connection  # noqa: E402
+from django.db import connection
 
 last_error = None
 for attempt in range(30):
@@ -23,7 +23,7 @@ for attempt in range(30):
         connection.ensure_connection()
         print("Database connection ready.")
         break
-    except Exception as exc:  # pragma: no cover - container bootstrap path
+    except Exception as exc:
         last_error = exc
         print(f"Waiting for database ({attempt + 1}/30)...")
         time.sleep(2)

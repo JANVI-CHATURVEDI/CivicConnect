@@ -10,7 +10,7 @@
 <div class="shell page staff-desk">
     <div class="dash-head">
         <div>
-            <span class="eyebrow">{% if profile.role == 'superadmin' %}National operations{% else %}State operations{% endif %}</span>
+            <span class="small muted">{% if profile.role == 'superadmin' %}National operations{% else %}State operations{% endif %}</span>
             <h1>Work queue</h1>
             <p>
                 {% if profile.role == 'superadmin' %}

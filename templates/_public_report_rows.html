@@ -3,8 +3,8 @@
     {% for report in public_rows %}
     <li>
         <button class="explorer-report-row" type="button" data-preview-id="{{ report.id }}" data-preview-url="{% url 'public_report_preview' report.id %}">
-            <span class="explorer-report-photo" aria-hidden="true">
-                <svg class="icon"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg>
+            <span class="explorer-report-photo" data-category="{{ report.category }}" aria-hidden="true">
+                <svg class="icon"><use href="{% static 'icons/keyline.svg' %}#{% if report.category == "road" %}construction{% elif report.category == "water" %}droplets{% elif report.category == "light" %}lightbulb{% elif report.category == "garbage" %}recycle{% elif report.category == "tree" %}tree-deciduous{% elif report.category == "traffic" %}traffic-light{% elif report.category == "manhole" %}circle-dot{% else %}triangle-alert{% endif %}"></use></svg>
                 {% if report.image %}<img data-home-photo src="{{ report.image }}" alt="" width="104" height="68" loading="lazy" decoding="async">{% endif %}
             </span>
             <span class="explorer-report-copy">

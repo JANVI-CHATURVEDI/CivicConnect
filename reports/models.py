@@ -586,7 +586,7 @@ class ChannelLink(models.Model):
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="telegram_links")
     channel = models.CharField(max_length=32, default="telegram")
-    external_id = models.CharField(max_length=64)  # Telegram chat_id
+    external_id = models.CharField(max_length=64)
     linked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -609,7 +609,7 @@ class ChannelLinkCode(models.Model):
     """One-time linking code for Telegram account verification."""
 
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="telegram_link_codes")
-    code = models.CharField(max_length=8)  # 8 random characters
+    code = models.CharField(max_length=8)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     used = models.BooleanField(default=False)
@@ -634,7 +634,7 @@ class ChannelSession(models.Model):
     """Conversation state session for a Telegram user."""
 
     channel = models.CharField(max_length=32, default="telegram")
-    external_id = models.CharField(max_length=64)  # Telegram chat_id
+    external_id = models.CharField(max_length=64)
     state = models.CharField(max_length=32, default="start")
     draft = models.JSONField(default=dict, blank=True)
     updated_at = models.DateTimeField(auto_now=True)

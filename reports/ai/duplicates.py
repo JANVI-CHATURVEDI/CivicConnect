@@ -40,7 +40,6 @@ def find_possible_duplicates(
     except (TypeError, ValueError):
         return []
     since = timezone.now() - timedelta(days=DUPLICATE_WINDOW_DAYS)
-    # ~150m in degrees (lat ~111km, lon scaled by cos)
     d_lat = DUPLICATE_RADIUS_M / 111320.0
     d_lon = DUPLICATE_RADIUS_M / max(30000.0, 111320.0 * max(0.2, math.cos(math.radians(lat))))
     candidates = (

@@ -76,9 +76,6 @@ class SafetyDetectionTests(SimpleTestCase):
                 self.assertEqual(safety.detect_safety(text, []), expected)
 
     def test_negative_phrases_do_not_flag(self):
-        # Trade-off: keyword matching is deliberately sensitive. Negative rules
-        # cover the common "already fixed / harmless" phrasings; staff can still
-        # downgrade a false alarm with a mandatory reason.
         for text in self.NEGATIVE:
             with self.subTest(text=text):
                 self.assertEqual(safety.detect_safety(text, []), "")

@@ -6,7 +6,7 @@
 <div class="shell page report-record"{% if translation_enabled %} data-translation-scope="report" data-report-id="{{ report.id }}" data-auto-translate="{% if staff_translate_report %}1{% endif %}" data-source-label="{{ report_language_label }}"{% endif %}>
     <div class="page-header">
         <div>
-            <span class="eyebrow">Civic report #{{ report.id }}</span>
+            <span class="small muted">Civic report #{{ report.id }}</span>
             <h1 data-translate-field="title">{{ report.title }}</h1>
             <p>{{ report.get_category_display }} · filed {{ report.created_at|date:"d M Y, H:i" }}{% if report.get_state_display %} · {{ report.get_state_display }}{% endif %}</p>
             {% if translation_enabled %}

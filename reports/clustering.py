@@ -94,7 +94,6 @@ def cluster_score(distance_m, similarity):
 
 
 def _bbox(lat, lon, radius_m=CLUSTER_RADIUS_M):
-    # Match the bounding-box approach in reports/ai/duplicates.py.
     d_lat = radius_m / 111320.0
     d_lon = radius_m / max(30000.0, 111320.0 * max(0.2, math.cos(math.radians(lat))))
     return lat - d_lat, lat + d_lat, lon - d_lon, lon + d_lon
@@ -201,7 +200,6 @@ def maybe_name_cluster(cluster_id):
         log.warning("Clustering naming fallback reason=%s", exc.reason)
     except Exception:
         log.warning("Clustering naming fallback reason=error")
-    # Keep existing deterministic text; repair it only if a caller left it blank.
     if not cluster.title or not cluster.summary:
         _apply_fallback_name(cluster, members)
     return {"title": cluster.title, "summary": cluster.summary, "source": "fallback"}
@@ -425,8 +423,6 @@ def suggest_clusters(report_id):
                 _refresh_fallback_summary_if_needed(cluster, old_count, new_count)
         return created
 
-    # None of the matching candidates has a cluster. A pair alone is not enough:
-    # require at least two high-scoring candidates before proposing a new group.
     if len(matches) < 2:
         return []
     _create_proposed_cluster(report, matches)
@@ -694,7 +690,6 @@ def apply_to_cluster(cluster, user, profile, *, new_status="", officer=None, not
         if new_status:
             for member in members:
                 if new_status == "assigned" and member.pk in assigned_pks:
-                    # The assignment step already saved this transition.
                     continue
                 try:
                     transition_report(
@@ -807,8 +802,6 @@ def dashboard_groups(profile, limit=20):
             ]
         else:
             display_reports = [suggestion.report for suggestion in pending]
-            # Proposed groups render their pending suggestions once, in the
-            # pending section below, with Accept/Reject per member.
             member_rows = []
             pending_rows = [
                 {

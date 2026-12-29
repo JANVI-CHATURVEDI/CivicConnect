@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" defer></script>
 {% endblock %}
-{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=7">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=11">{% endblock %}
 
 {% block content %}
 <section class="explorer-hero explorer-pulse-hero" aria-labelledby="pulse-title" data-explorer-hero>
@@ -18,11 +18,11 @@
         <img src="{% static 'images/civic-waterfront.webp' %}" alt="" fetchpriority="high" decoding="async">
     </picture>
     <div class="shell explorer-hero-inner">
-        <p class="explorer-kicker">Public data explorer</p>
         <h1 id="pulse-title">Civic Pulse</h1>
         <p>Explore reported issues and see how they’re progressing. Filter by location, category, or status to see what’s happening in your area.</p>
         <nav class="explorer-shortcuts" aria-label="Explore Civic Pulse">
             <a href="#report-map">Report map</a>
+            <a href="#pulse-analytics">Analytics</a>
             <a href="#public-reports">Public reports</a>
             {% if analyst_enabled %}<a href="#pulseAnalyst">Ask Civic Pulse</a>{% endif %}
             {% if equity_enabled %}<a href="{% url 'equity_transparency' %}">Fix-time equity audit</a>{% endif %}
@@ -31,7 +31,7 @@
 </section>
 
 <div class="shell explorer-content" id="pulse">
-    <form class="explorer-toolbar" method="get" aria-label="Filter Civic Pulse" data-explorer-form>
+    <form class="explorer-toolbar" method="get" action="#pulse" aria-label="Filter Civic Pulse" data-explorer-form>
         {% include '_public_filters.html' %}
         <div class="explorer-toolbar-actions">
             <button class="explorer-button" type="submit">Apply filters <span aria-hidden="true">→</span></button>
@@ -86,11 +86,20 @@
     <div class="explorer-map-grid">
         <section class="explorer-panel explorer-map" id="report-map" aria-labelledby="explorer-map-title">
             <div class="explorer-panel-heading">
-                <div><h2 id="explorer-map-title">Civic map</h2><p>Rounded to ~100 m · {{ points|length }} mapped point{{ points|length|pluralize }}</p></div>
-                <button class="explorer-button explorer-button-outline map-expand" type="button" data-expand-map hidden aria-controls="pulseMap" aria-expanded="false">Expand map</button>
+                <div class="map-title"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map"></use></svg><div><h2 id="explorer-map-title">Civic map</h2><p>Locations rounded to ~100 m</p></div></div>
+                <button class="explorer-button explorer-button-outline map-expand" type="button" data-expand-map hidden aria-controls="pulseMap" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#square-arrow-out-up-right"></use></svg><span>Expand map</span></button>
             </div>
-            <div id="pulseMap" aria-label="Map of public reports" data-total-reports="{{ summary.total }}"
-                 data-preview-template="{% url 'public_report_preview' 0 %}"></div>
+            <div class="pulse-canvas">
+                <div id="pulseMap" aria-label="Map of public reports" data-total-reports="{{ summary.total }}"
+                     data-preview-template="{% url 'public_report_preview' 0 %}"></div>
+                <div class="map-tools" hidden>
+                    <div role="group" aria-label="Map style">
+                        <button type="button" data-map-style="muted" aria-pressed="true">Muted</button>
+                        <button type="button" data-map-style="street" aria-pressed="false">Streets</button>
+                    </div>
+                    <button type="button" data-reset-map hidden><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#refresh-cw"></use></svg> Reset view</button>
+                </div>
+            </div>
             <div class="explorer-map-caption">
                 <p id="mapStatus" role="status">Explore the public reports below for the details.</p>
                 <div class="map-legend" role="group" aria-label="Map legend">
@@ -105,15 +114,16 @@
         </section>
         <aside class="explorer-analytics" id="pulse-analytics" aria-label="Report analytics">
             <section class="explorer-panel">
-                <div class="explorer-panel-heading"><h2>Reports over time</h2></div>
+                <div class="explorer-panel-heading"><h2><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#activity"></use></svg>Reports over time</h2></div>
                 <div class="explorer-panel-body">
-                    <div class="explorer-trend" aria-hidden="true">
+                    <div class="trend-readout" hidden></div>
+                    <div class="explorer-trend">
                         {% for point in trend %}
-                            <div class="explorer-trend-bar" style="height:{{ point.share|default:0 }}%" title="{{ point.label }}: {{ point.count }} reports"></div>
+                            <div class="explorer-trend-bar" aria-hidden="true" style="height:{{ point.share|default:0 }}%" data-label="{{ point.label }} · {{ point.count }} report{{ point.count|pluralize }}"></div>
                         {% endfor %}
                     </div>
                     <div class="pulse-trend-range small muted" aria-hidden="true">
-                        <span>{{ trend.0.label }}</span><span>{{ trend.last.label }}</span>
+                        <span>{{ trend.0.label }}</span><span>{% with last=trend|last %}{{ last.label }}{% endwith %}</span>
                     </div>
                     <details class="pulse-trend-counts">
                         <summary>View report counts</summary>
@@ -129,14 +139,14 @@
             </section>
 
             <section class="explorer-panel">
-                <div class="explorer-panel-heading"><h2>By category</h2></div>
+                <div class="explorer-panel-heading"><h2><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#layout-dashboard"></use></svg>By category</h2></div>
                 <div class="explorer-panel-body">
                     <div class="breakdown">
                         {% for row in categories_breakdown %}
-                            <div>
-                                <div class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
-                                <div class="explorer-breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
-                            </div>
+                            <a class="breakdown-link" href="{% url 'public_report_directory' %}{% querystring state=filters.state category=row.key status=filters.status period=filters.period page=None q=None %}#directory-results">
+                                <span class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }} <small>{{ row.share }}%</small> <span aria-hidden="true">↗</span></strong></span>
+                                <span class="explorer-breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></span>
+                            </a>
                         {% empty %}
                             <p class="small muted">No category data in this view.</p>
                         {% endfor %}
@@ -145,14 +155,14 @@
             </section>
 
             <section class="explorer-panel">
-                <div class="explorer-panel-heading"><h2>By status</h2></div>
+                <div class="explorer-panel-heading"><h2><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-check"></use></svg>By status</h2></div>
                 <div class="explorer-panel-body">
                     <div class="breakdown">
                         {% for row in statuses_breakdown %}
-                            <div>
-                                <div class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
-                                <div class="explorer-breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
-                            </div>
+                            <a class="breakdown-link" data-status="{{ row.key }}" href="{% url 'public_report_directory' %}{% querystring state=filters.state category=filters.category status=row.key period=filters.period page=None q=None %}#directory-results">
+                                <span class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }} <small>{{ row.share }}%</small> <span aria-hidden="true">↗</span></strong></span>
+                                <span class="explorer-breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></span>
+                            </a>
                         {% empty %}
                             <p class="small muted">No status data in this view.</p>
                         {% endfor %}
@@ -164,7 +174,6 @@
 
     <section class="explorer-panel explorer-preview-list" id="public-reports" aria-labelledby="public-reports-title">
         <div class="explorer-preview-intro">
-            <p class="explorer-kicker">Public reports</p>
             <h2 id="public-reports-title">See what’s happening.</h2>
             <p>Read the public record and follow the response to individual issues.</p>
             <a class="explorer-button" href="{% url 'public_report_directory' %}{% querystring state=filters.state category=filters.category status=filters.status period=filters.period page=None %}">View all reports <span aria-hidden="true">→</span></a>

@@ -1,0 +1,103 @@
+html[data-city-theme="dark"] body:is(.home-page, .interior-page) {
+    color-scheme: dark;
+    --civic-paper: #101216;
+    --civic-canvas: #1a1e24;
+    --civic-wash: #20252c;
+    --civic-inset: #292f37;
+    --civic-ink: #f3f5f6;
+    --civic-muted: #b3bdc6;
+    --civic-rule: #363e48;
+    --civic-illustration: #758791;
+    --civic-forest: #1c3032;
+    --civic-blue: #87e5c5;
+    --civic-action: #87e5c5;
+    --civic-action-hover: #abf1d9;
+    --civic-action-label: #0c2821;
+    --civic-shadow: 0 14px 40px #0003;
+    --city-paper: var(--civic-paper);
+    --city-panel: var(--civic-canvas);
+    --city-ink: var(--civic-ink);
+    --city-muted: var(--civic-muted);
+    --city-line: var(--civic-rule);
+    --city-accent: var(--civic-action);
+    --city-blue: var(--city-accent);
+    --city-forest: var(--civic-forest);
+    --city-on-forest: var(--civic-ink);
+    --city-menu-surface: var(--civic-canvas);
+    --paper: var(--civic-paper);
+    --surface: var(--civic-canvas);
+    --surface-2: var(--civic-wash);
+    --ink: var(--civic-ink);
+    --muted: var(--civic-muted);
+    --line: var(--civic-rule);
+    --line-strong: #586574;
+    --accent: var(--civic-action);
+    --accent-strong: var(--civic-action-hover);
+    --accent-soft: var(--civic-forest);
+    background: var(--civic-paper);
+    color: var(--civic-ink);
+}
+
+html[data-city-theme="dark"] {
+    .site-header.city-header .city-header-report,
+    .city-home .city-button:not(.city-button-outline),
+    .explorer-content .explorer-button:not(.explorer-button-outline) {
+        background: var(--civic-action);
+        color: var(--civic-action-label);
+        border-color: transparent;
+        box-shadow: 0 3px 18px #75dbbb12;
+    }
+    .site-header.city-header .city-header-report:hover,
+    .city-home .city-button:not(.city-button-outline):hover,
+    .explorer-content .explorer-button:not(.explorer-button-outline):hover {
+        background: var(--civic-action-hover);
+        color: var(--civic-action-label);
+    }
+    .city-home .city-button-outline, .explorer-content .explorer-button-outline {
+        color: var(--city-ink);
+        border-color: var(--line-strong);
+        background: var(--city-panel);
+    }
+    .city-home .city-button-outline:hover, .explorer-content .explorer-button-outline:hover {
+        background: var(--accent-soft);
+        border-color: var(--city-accent);
+    }
+    .city-theme[aria-pressed="true"]::before { background: var(--civic-wash); border-color: var(--line-strong); }
+    .city-theme[aria-pressed="true"]::after { background: var(--civic-action); }
+    .city-theme[aria-pressed="true"] { color: var(--city-muted); }
+    .city-scene img, .explorer-hero-photo img { filter: brightness(.72) saturate(.85); }
+    .city-live, .city-metrics {
+        background: linear-gradient(125deg, #22292ff5, #16191ff5);
+        box-shadow: var(--civic-shadow);
+    }
+    .city-map-intro, .city-impact-band, .public-explorer-page .explorer-metrics {
+        background: radial-gradient(ellipse at 95% 0%, #254640, transparent 72%), #18232a;
+    }
+    .city-search label, .auth-page label { color: var(--city-ink); }
+    .city-map-area #pulseMap, .explorer-map #pulseMap { background: var(--civic-wash); }
+    .explorer-map .leaflet-tile-pane, .city-map-area .leaflet-tile-pane {
+        filter: grayscale(.92) invert(.9) contrast(.86);
+    }
+    .interior-page .auth-aside { background: linear-gradient(135deg, var(--civic-forest), var(--civic-canvas)); }
+    .interior-page .auth-aside .eyebrow { color: var(--city-accent); }
+    .city-callout::after {
+        background: linear-gradient(90deg,#0b0d11 7%,#0b0d11ed 30%,#0b0d1126 75%), linear-gradient(0deg,#0b0d11,transparent 45%);
+    }
+    body .city-footer { background: #0b0d11; color: var(--city-ink); }
+    .civic-guide {
+        --guide-ink: var(--civic-ink);
+        --guide-muted: var(--civic-muted);
+        --guide-link: var(--city-accent);
+        --guide-rule: var(--civic-rule);
+        --guide-surface: var(--civic-canvas);
+        --guide-tint: var(--civic-wash);
+        --guide-shadow: var(--civic-shadow);
+    }
+    .city-info-dialog, .city-info-dialog :is(.atlas-trace, .trace-visual, .trace-record, .btn-secondary, .trace-controls button:not([aria-pressed="true"])) {
+        background: var(--city-panel);
+        border-color: var(--city-line);
+        color: var(--city-ink);
+    }
+    .city-info-dialog :is(h2,h3,p) { color: var(--city-ink); }
+    .city-info-dialog a { color: var(--city-accent); }
+}

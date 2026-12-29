@@ -46,7 +46,6 @@ def send_sms(number, text):
             log.warning("SMS HTTP backend failed for %s", _mask(number))
             return False
 
-    # Console backend (default): useful locally, never raises.
     try:
         sys.stdout.write(f"[sms:console] to {_mask(number)}: {text}\n")
     except Exception:

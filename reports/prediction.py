@@ -5,9 +5,6 @@ No machine-learning libraries are used. Percentiles come from PostgreSQL
 definition in Python on SQLite.
 """
 
-# PostgreSQL identifiers below come only from the fixed GROUPS whitelist; values are parameterised.
-# ruff: noqa: S608
-
 import logging
 from datetime import date, datetime, time, timedelta
 from decimal import ROUND_FLOOR, Decimal

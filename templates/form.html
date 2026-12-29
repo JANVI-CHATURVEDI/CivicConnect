@@ -9,7 +9,7 @@
 <div class="shell page report-editor">
     <div class="page-header">
         <div>
-            <span class="eyebrow">{% if editing %}Update report #{{ report.id }}{% else %}New report{% endif %}</span>
+            {% if editing %}<span class="small muted">Report #{{ report.id }}</span>{% endif %}
             <h1>{% if editing %}Edit your report{% else %}Tell us what needs fixing{% endif %}</h1>
             <p>{% if editing %}You can edit while the report is still marked “Reported”. Once staff begin work, the record is locked.{% else %}Be specific and include a recent photo where possible. A staff member will verify the details before work is assigned.{% endif %}</p>
         </div>

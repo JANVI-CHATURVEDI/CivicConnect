@@ -24,7 +24,7 @@ def _running_tests():
 def _safe_call(func, args, kwargs):
     try:
         return func(*args, **kwargs)
-    except Exception:  # background work must never break a request
+    except Exception:
         log.exception("Background task %s failed", getattr(func, "__name__", func))
         return None
 
@@ -34,7 +34,7 @@ def _with_retries(func, args, kwargs):
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
             return func(*args, **kwargs)
-        except Exception:  # retry, then surface to the worker log
+        except Exception:
             if attempt >= len(RETRY_DELAYS):
                 log.exception("Background task %s failed permanently", getattr(func, "__name__", func))
                 raise
@@ -62,7 +62,7 @@ def enqueue(func, *args, queue="default", **kwargs):
             from django_rq import get_queue
 
             return get_queue(queue).enqueue(_with_retries, func, args, kwargs)
-        except Exception:  # queue outage must degrade to inline work
+        except Exception:
             log.exception(
                 "Could not enqueue %s; running it inline",
                 getattr(func, "__name__", func),

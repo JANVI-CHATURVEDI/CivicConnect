@@ -206,7 +206,7 @@ def bootstrap_median_ci(values, resamples=BOOTSTRAP_RESAMPLES, seed=BOOTSTRAP_SE
     ordered = sorted(float(value) for value in values)
     if not ordered:
         return None, None
-    rng = random.Random(seed)  # noqa: S311 - deterministic statistical resampling, not secrets
+    rng = random.Random(seed)
     length = len(ordered)
     medians = []
     for _ in range(resamples):

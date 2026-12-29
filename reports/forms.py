@@ -28,8 +28,6 @@ class ReportForm(forms.ModelForm):
 
     def __init__(self, *args, uploads=None, **kwargs):
         super().__init__(*args, **kwargs)
-        # Location is enforced in clean() so editing can keep existing
-        # coordinates or reuse EXIF data from a new photo.
         self.fields["latitude"].required = False
         self.fields["longitude"].required = False
         self.extra_uploads = list(uploads or [])
@@ -74,9 +72,6 @@ class ReportForm(forms.ModelForm):
         if category == "other" and not description and not other_issue:
             self.add_error("description", "Describe the issue so the right team can act on it.")
 
-        # Editing a report that already has real coordinates keeps them unless
-        # the resident picks a new point. A report without valid coordinates
-        # can never be saved.
         if (
             latitude is None
             and longitude is None
@@ -95,8 +90,6 @@ class ReportForm(forms.ModelForm):
                 cleaned_data["latitude"] = latitude
                 cleaned_data["longitude"] = longitude
 
-        # A photo's own EXIF coordinates are a real location supplied by the
-        # resident, never a guess. Otherwise the resident must pick the point.
         if (
             latitude is None
             and longitude is None

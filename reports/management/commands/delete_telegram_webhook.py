@@ -26,7 +26,6 @@ class Command(BaseCommand):
             result = response.json()
 
             if result.get("ok"):
-                # Clear the Django settings
                 if hasattr(settings, "TELEGRAM_WEBHOOK_SECRET"):
                     del settings.TELEGRAM_WEBHOOK_SECRET
                 if hasattr(settings, "TELEGRAM_WEBHOOK_PATH_SECRET"):

@@ -148,7 +148,6 @@ def _check_circuit():
         return
     if time.time() < float(open_until):
         raise AIUnavailable("circuit_open")
-    # Half-open: allow the next call after the cooling period.
     cache.delete(OPEN_KEY)
     cache.delete(FAILURE_KEY)
 
@@ -192,7 +191,7 @@ def _prepare_image(image):
             buffer = io.BytesIO()
             img.save(buffer, format="JPEG", quality=82, optimize=True)
             raw = buffer.getvalue()
-    except Exception:  # invalid bytes fall back to the caller
+    except Exception:
         pass
     return {
         "inline_data": {

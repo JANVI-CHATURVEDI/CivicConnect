@@ -14,7 +14,6 @@ from .constants import SLA_HOURS
 
 STAFF_ROLES = {"officer", "admin", "superadmin"}
 
-# Staff transitions. Citizens only confirm or reopen their own resolved report.
 STAFF_TRANSITIONS = {
     "reported": {"acknowledged", "assigned", "progress", "resolved"},
     "acknowledged": {"assigned", "progress", "resolved"},
@@ -76,8 +75,6 @@ def transition_report(report, new_status, actor, profile, note=""):
         old_status = locked.status
         locked.status = new_status
         if new_status == "resolved":
-            # Keep the first resolution timestamp if a resolution was reopened
-            # and later resolved again only when it was cleared by the reopen.
             locked.resolved_at = locked.resolved_at or timezone.now()
         elif new_status != "confirmed":
             locked.resolved_at = None
@@ -92,13 +89,10 @@ def transition_report(report, new_status, actor, profile, note=""):
             note=(note or "")[:255],
         )
         if new_status == "resolved":
-            # Re-check the row after the surrounding transaction commits so a
-            # resolution photo uploaded in the same request is included.
             from .resolution_verify import schedule_resolution_check
 
             report_pk = locked.pk
             transaction.on_commit(lambda: schedule_resolution_check(report_pk))
-    # Keep the caller's in-memory instance in sync with the locked row.
     for field in ("status", "resolved_at", "sla_due", "updated_at"):
         setattr(report, field, getattr(locked, field))
     return report

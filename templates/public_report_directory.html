@@ -2,15 +2,17 @@
 {% load static %}
 {% block title %}Public report directory — CivicConnect{% endblock %}
 {% block description %}Search, filter and follow public civic reports in CivicConnect’s report directory.{% endblock %}
-{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=7">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=10">{% endblock %}
 
 {% block content %}
 <section class="explorer-hero explorer-directory-hero" data-explorer-hero aria-labelledby="directory-title">
+    <picture class="explorer-hero-photo">
+        <img src="{% static 'images/better-city-park.webp' %}" alt="" fetchpriority="high">
+    </picture>
     <div class="shell explorer-hero-inner">
         <div>
-            <p class="explorer-kicker">Public report directory</p>
-            <h1 id="directory-title"><span>Every report. Every update.</span> <span>Every step towards change.</span></h1>
-            <p>Find public reports, check their latest status, and see which issues have been resolved.</p>
+            <h1 id="directory-title">Public reports</h1>
+            <p>Search by issue or location and follow each report from filing to resolution.</p>
             <a class="explorer-text-link" href="{% url 'public_reports' %}">← Back to Civic Pulse</a>
         </div>
         {% if not directory_unavailable %}
@@ -20,7 +22,7 @@
 </section>
 
 <div class="shell explorer-content explorer-directory">
-    <form class="explorer-toolbar explorer-directory-toolbar" method="get" aria-label="Search and filter public reports" data-explorer-form>
+    <form class="explorer-toolbar explorer-directory-toolbar" method="get" action="#directory-results" aria-label="Search and filter public reports" data-explorer-form>
         <label class="explorer-directory-search" for="directory-search"><span>Search public reports</span>
             <input id="directory-search" type="search" name="q" value="{{ search_query }}" maxlength="{{ search_limit }}" placeholder="Search by title, state, category or status">
         </label>

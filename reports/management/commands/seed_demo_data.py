@@ -42,7 +42,8 @@ TITLES = [
     (
         "road",
         "Large pothole on {loc} main road",
-        "A deep pothole has opened up on the main road near {loc}. Two-wheelers are at risk, especially after dark.",  # noqa: E501
+        "A deep pothole has opened up on the main road near {loc}. "
+        "Two-wheelers are at risk, especially after dark.",
     ),
     (
         "water",
@@ -52,7 +53,8 @@ TITLES = [
     (
         "garbage",
         "Garbage bins overflowing at {loc}",
-        "Bins near {loc} have not been cleared for a week. Waste is spilling onto the footpath and smells bad.",  # noqa: E501
+        "Bins near {loc} have not been cleared for a week. "
+        "Waste is spilling onto the footpath and smells bad.",
     ),
     (
         "light",
@@ -174,7 +176,6 @@ class Command(BaseCommand):
         n = options["count"]
         n_citizens = min(40, max(6, n // 4))
 
-        # Bulk users share one password hash so seeding stays at two queries.
         pwd = make_password(DEMO_PASSWORD)
         states = sorted({c[0] for c in CITIES})
         specs = [("demo_superadmin", True, True, "superadmin", "", "", 0)]
@@ -265,15 +266,13 @@ class Command(BaseCommand):
                         placeholder_image(cat, f"after-{i}", after=True),
                         save=False,
                     )
-                # Demo placeholders contain no real people or plates. Mark a
-                # derived copy ready so public previews show a blurred-size image.
                 public = make_thumbnail(rep.image, size=(800, 800))
                 if public:
                     rep.public_image.save(f"{uuid.uuid4().hex}.jpg", public, save=False)
                     rep.public_image_status = "ready"
             except Exception:
                 pass
-            rep.save()  # single INSERT including image paths
+            rep.save()
             Report.objects.filter(pk=rep.pk).update(
                 created_at=created_at,
                 resolved_at=created_at + timedelta(hours=rnd.randint(2, 200))
@@ -333,7 +332,8 @@ class Command(BaseCommand):
             (
                 "manhole",
                 "Open manhole near City Montessori School, Gomti Nagar",
-                "An uncovered manhole on the footpath where schoolchildren walk every day. Urgent cover needed.",  # noqa: E501
+                "An uncovered manhole on the footpath where schoolchildren walk every day. "
+                "Urgent cover needed.",
                 "UP",
                 26.85,
                 80.95,
@@ -395,8 +395,6 @@ class Command(BaseCommand):
                 r.resolution_image.save(
                     "hero_after.jpg", placeholder_image(cat, title, after=True), save=True
                 )
-                # Public pages only display the derived blurred copy; heroes need
-                # one so the anonymous home page never falls back to an original.
                 thumb = make_thumbnail(r.image)
                 if thumb:
                     r.image_thumb.save(f"thumb_{r.pk}.jpg", thumb, save=True)

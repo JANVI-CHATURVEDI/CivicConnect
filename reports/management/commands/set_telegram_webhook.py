@@ -23,11 +23,8 @@ class Command(BaseCommand):
         url = options["url"]
         secret_token = options["secret_token"]
 
-        # Construct the full webhook URL with the secret token
-        # Telegram's setWebhook expects the URL without the bot token embedded
         webhook_full_url = f"{url}"
 
-        # Prepare the request to Telegram API
         token = getattr(settings, "TELEGRAM_BOT_TOKEN", "")
         if not token:
             self.stderr.write(
@@ -50,8 +47,6 @@ class Command(BaseCommand):
             result = response.json()
 
             if result.get("ok"):
-                # Update Django settings in memory (note: can't persist to .env at runtime)
-                # We just update the module-level settings dict
                 settings.TELEGRAM_WEBHOOK_SECRET = secret_token
                 settings.TELEGRAM_WEBHOOK_PATH_SECRET = url.rstrip("/").split("/")[-1]
                 self.stdout.write(self.style.SUCCESS("Telegram webhook set successfully."))

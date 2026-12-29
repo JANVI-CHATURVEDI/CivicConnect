@@ -99,7 +99,6 @@ class TelegramChannelTests(TestCase):
     def tearDown(self):
         cache.clear()
 
-    # ── helpers ───────────────────────────────────────────────────────
     def _post(self, update, secret=WEBHOOK_SECRET):
         return self.client.post(
             reverse("telegram_webhook", args=[WEBHOOK_SECRET]),
@@ -128,7 +127,6 @@ class TelegramChannelTests(TestCase):
             },
         }
 
-    # ── webhook security ─────────────────────────────────────────────
     def test_wrong_webhook_secret_gets_403(self):
         response = self._post(self._message(1, text="/help"), secret="wrong-secret")
         self.assertEqual(response.status_code, 403)
@@ -160,7 +158,6 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(response.status_code, 200)
         process.assert_not_called()
 
-    # ── account linking ─────────────────────────────────────────────
     def test_start_with_code_links_account(self):
         code = ChannelLinkCode.objects.create(
             user=self.user,
@@ -188,7 +185,6 @@ class TelegramChannelTests(TestCase):
 
         self.assertFalse(ChannelLink.objects.exists())
 
-    # ── full report flow ───────────────────────────────────────────
     def test_profile_shows_connect_button_and_post_creates_link_code(self):
         self.client.login(username="tg_user", password="Pass12345")
         page = self.client.get(reverse("profile"))
@@ -453,7 +449,6 @@ class TelegramChannelTests(TestCase):
         with override_settings(TELEGRAM_BOT_TOKEN=""):
             self.assertEqual(self._post(self._message(2, text="/help")).status_code, 404)
 
-    # ── real awaiting-location / summary handlers (only HTTP mocked) ──
     def _session(self, state="awaiting_location", draft=None, external_id="9001"):
         return ChannelSession.objects.create(
             channel="telegram",
@@ -1769,7 +1764,6 @@ class TelegramChannelTests(TestCase):
         session.refresh_from_db()
         self.assertEqual(session.state, "choose_category")
 
-    # ── remaining state machine branches ─────────────────────────────
     def test_start_state_greets_and_cancelled_state_prompts_new(self):
         with patch("reports.channels.telegram.requests") as mocked:
             mocked.post.return_value = FakeResponse({"ok": True})
@@ -1961,7 +1955,6 @@ class TelegramChannelTests(TestCase):
         cache.set(f"ratelimit:report:{self.user.id}", 5, 86400)
         self.assertFalse(telegram.check_user_daily_report_limit(self.user.id))
 
-    # ── always-reply guarantees ──────────────────────────────────────
     def _photo_message(self, **extra):
         return self._message(
             0,
@@ -2072,7 +2065,6 @@ class TelegramChannelTests(TestCase):
 
     def test_photo_placeholder_is_edited_instead_of_sent_twice(self):
         with patch("reports.channels.telegram.requests") as mocked:
-            # sendMessage returns a message id; editMessageText succeeds.
             mocked.post.return_value = FakeResponse({"ok": True, "result": {"message_id": 99}})
             mocked.get.return_value = FakeResponse(
                 {"ok": True, "result": {"file_path": "photos/one.jpg"}},
