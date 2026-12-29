@@ -282,12 +282,26 @@ def home(request):
         .exclude(rating_feedback="")
         .order_by("-rating", "-resolved_at")[:3]
     )
+    category_details = {
+        "road": ("triangle-alert", "Potholes and broken surfaces"),
+        "water": ("drop", "Burst pipes and leaking mains"),
+        "garbage": ("recycle", "Full bins and missed collections"),
+        "light": ("lightbulb", "Dark or flickering street lamps"),
+        "tree": ("tree", "Trees blocking roads or paths"),
+        "manhole": ("circle", "Missing or damaged covers"),
+        "traffic": ("car", "Faulty lights at crossings"),
+        "other": ("circle-alert", "Other public safety concerns"),
+    }
     return render(
         request,
         "home.html",
         {
             "walkthrough_video": video_path if finders.find(video_path) else None,
             "live_issues": live_issues,
+            "report_categories": [
+                (code, label, *category_details.get(code, ("circle-alert", "")))
+                for code, label in Report.CATEGORIES
+            ],
             "states": STATES,
             "voices": voices,
             "stats": {

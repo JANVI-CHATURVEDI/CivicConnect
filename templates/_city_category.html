@@ -1,2 +1,6 @@
 {% load static %}
-<a class="city-category" href="{% url 'new' %}?category={{ code }}"><span class="city-category-icon city-icon-{{ color }}"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#{{ icon }}"></use></svg></span><span><strong>{{ first }}</strong><small>{{ second }}</small></span></a>
+<a class="city-category" href="{% url 'new' %}?category={{ code }}">
+    <svg class="icon" aria-hidden="true"><use href="{% if icon == 'circle' or icon == 'circle-alert' %}{% static 'icons/keyline.svg' %}{% else %}{% static 'icons/lucide-home.svg' %}{% endif %}#{{ icon }}"></use></svg>
+    <span><strong>{{ label }}</strong><small>{{ hint }}</small></span>
+    <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-up-right"></use></svg>
+</a>
