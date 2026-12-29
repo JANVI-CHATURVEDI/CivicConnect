@@ -1,0 +1,5 @@
+<nav class="resident-workspace-nav" aria-label="Your workspace">
+    {% include '_workspace_link.html' with route='mine' label='My reports' icon='file-text' %}
+    {% include '_workspace_link.html' with route='notifications' label='Notifications' icon='bell' count=unread_notifications %}
+    {% include '_workspace_link.html' with route='profile' label='Profile' icon='user' %}
+</nav>

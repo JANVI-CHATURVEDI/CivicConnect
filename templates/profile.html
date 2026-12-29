@@ -2,30 +2,32 @@
 {% load static %}
 {% block title %}Profile — CivicConnect{% endblock %}
 {% block content %}
-<div class="shell page workspace-page">
+<div class="shell page workspace-page resident-workspace">
     <div class="page-header">
         <div>
             <span class="eyebrow">Account</span>
             <h1>Profile</h1>
             <p>Manage your language preference{% if telegram_enabled %} and Telegram connection{% endif %}.</p>
         </div>
-        <a class="btn-secondary" href="{% url 'notifications' %}">Notifications</a>
     </div>
 
     <div class="profile-workspace">
-        <section class="panel profile-identity" aria-labelledby="profile-identity-title">
-            <div class="profile-identity-head">
-                <span class="profile-initial" aria-hidden="true">{{ request.user.username|first|upper }}</span>
-                <h2 id="profile-identity-title">{{ request.user.username }}</h2>
-                <span class="profile-role">{{ profile.get_role_display }}</span>
-            </div>
-            <dl>
-                {% if request.user.email %}<div><dt>Email</dt><dd>{{ request.user.email }}</dd></div>{% endif %}
-                {% if profile.state %}<div><dt>State</dt><dd>{{ profile.get_state_display }}</dd></div>{% endif %}
-                {% if profile.department %}<div><dt>Department</dt><dd>{{ profile.department }}</dd></div>{% endif %}
-                <div><dt>Member since</dt><dd><time datetime="{{ request.user.date_joined|date:'Y-m-d' }}">{{ request.user.date_joined|date:"F Y" }}</time></dd></div>
-            </dl>
-        </section>
+        <div class="profile-workspace-sidebar">
+            {% include '_resident_workspace_nav.html' %}
+            <section class="panel profile-identity" aria-labelledby="profile-identity-title">
+                <div class="profile-identity-head">
+                    <span class="profile-initial" aria-hidden="true">{{ request.user.username|first|upper }}</span>
+                    <h2 id="profile-identity-title">{{ request.user.username }}</h2>
+                    <span class="profile-role">{{ profile.get_role_display }}</span>
+                </div>
+                <dl>
+                    {% if request.user.email %}<div><dt>Email</dt><dd>{{ request.user.email }}</dd></div>{% endif %}
+                    {% if profile.state %}<div><dt>State</dt><dd>{{ profile.get_state_display }}</dd></div>{% endif %}
+                    {% if profile.department %}<div><dt>Department</dt><dd>{{ profile.department }}</dd></div>{% endif %}
+                    <div><dt>Member since</dt><dd><time datetime="{{ request.user.date_joined|date:'Y-m-d' }}">{{ request.user.date_joined|date:"F Y" }}</time></dd></div>
+                </dl>
+            </section>
+        </div>
 
         <div class="stack profile-settings">
             <section class="panel">

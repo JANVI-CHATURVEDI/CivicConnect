@@ -6,7 +6,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="shell page">
+<div class="shell page report-editor">
     <div class="page-header">
         <div>
             <span class="eyebrow">{% if editing %}Update report #{{ report.id }}{% else %}New report{% endif %}</span>
@@ -16,13 +16,12 @@
         <a class="btn-secondary" href="{% if editing %}{% url 'detail' report.id %}{% else %}{% url 'home' %}{% endif %}">Cancel</a>
     </div>
 
-    <nav class="field-section-links field-form-index" aria-label="Report form sections">
-        <a href="#report-problem">The problem</a>
+    <nav class="report-editor-index" aria-label="Report form sections" data-report-section-nav>
+        <a href="#report-problem" aria-current="location">The problem</a>
         <a href="#report-photo">Photo</a>
         <a href="#report-location">Location</a>
         <a href="#report-assessment">Urgency</a>
     </nav>
-
     <form method="post" enctype="multipart/form-data" class="report-layout" id="reportForm"
           data-ai-url="{% url 'ai_suggest' %}" data-geocode-url="{% url 'get_address' %}"{% if not editing %} data-draft="on"{% endif %}>
         {% csrf_token %}

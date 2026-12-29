@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Notifications — CivicConnect{% endblock %}
 {% block content %}
-<div class="shell page workspace-page">
+<div class="shell page workspace-page resident-workspace">
     <div class="page-header">
         <div>
             <span class="eyebrow">Updates</span>
@@ -17,43 +17,48 @@
         {% endif %}
     </div>
 
-    <nav class="workspace-nav" aria-label="Filter notifications">
-        <a href="{% url 'notifications' %}" {% if not show_unread %}aria-current="page"{% endif %}>All notifications</a>
-        <a href="?view=unread" {% if show_unread %}aria-current="page"{% endif %}>Unread <span class="workspace-count">{{ unread }}</span></a>
-    </nav>
+    <div class="resident-workspace-body">
+        {% include '_resident_workspace_nav.html' %}
+        <section class="resident-workspace-content" aria-label="Notification inbox">
+            <nav class="workspace-nav" aria-label="Filter notifications">
+                <a href="{% url 'notifications' %}" {% if not show_unread %}aria-current="page"{% endif %}>All notifications</a>
+                <a href="?view=unread" {% if show_unread %}aria-current="page"{% endif %}>Unread <span class="workspace-count">{{ unread }}</span></a>
+            </nav>
 
-    {% if notifications %}
-        <ul class="notification-list workspace-inbox">
-            {% for notification in notifications %}
-                <li class="notification-item{% if not notification.read %} is-unread{% endif %}">
-                    <span class="workspace-item-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#bell"></use></svg></span>
-                    <div>
-                        <p class="notification-message">{{ notification.message }}</p>
-                        <div class="notification-meta small muted">
-                            <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d M Y, H:i" }}</time>
-                            {% if not notification.read %}<span class="notification-unread">Unread</span>{% endif %}
-                        </div>
-                    </div>
-                    {% if notification.report_id %}<a class="notification-report-link" href="{% url 'detail' notification.report_id %}">Open report #{{ notification.report_id }} <span aria-hidden="true">→</span></a>{% endif %}
-                </li>
-            {% endfor %}
-        </ul>
-    {% else %}
-        <div class="empty-state">
-            {% if show_unread %}
-                <h2>No unread notifications</h2>
-                <p><a href="{% url 'notifications' %}">View all notifications</a>.</p>
+            {% if notifications %}
+                <ul class="notification-list workspace-inbox">
+                    {% for notification in notifications %}
+                        <li class="notification-item{% if not notification.read %} is-unread{% endif %}">
+                            <span class="workspace-item-icon"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#bell"></use></svg></span>
+                            <div>
+                                <p class="notification-message">{{ notification.message }}</p>
+                                <div class="notification-meta small muted">
+                                    <time datetime="{{ notification.created_at|date:'c' }}">{{ notification.created_at|date:"d M Y, H:i" }}</time>
+                                    {% if not notification.read %}<span class="notification-unread">Unread</span>{% endif %}
+                                </div>
+                            </div>
+                            {% if notification.report_id %}<a class="notification-report-link" href="{% url 'detail' notification.report_id %}">Open report #{{ notification.report_id }} <span aria-hidden="true">→</span></a>{% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
             {% else %}
-                <h2>No notifications yet</h2>
-                <p>Status changes on your reports will appear here.</p>
-                <a class="btn-secondary" href="{% url 'mine' %}">My reports</a>
+                <div class="empty-state">
+                    {% if show_unread %}
+                        <h2>No unread notifications</h2>
+                        <p><a href="{% url 'notifications' %}">View all notifications</a>.</p>
+                    {% else %}
+                        <h2>No notifications yet</h2>
+                        <p>Status changes on your reports will appear here.</p>
+                        <a class="btn-secondary" href="{% url 'mine' %}">My reports</a>
+                    {% endif %}
+                </div>
             {% endif %}
-        </div>
-    {% endif %}
-    {% if show_unread %}
-        {% include '_workspace_pagination.html' with label='Notification pages' selected_view='unread' %}
-    {% else %}
-        {% include '_workspace_pagination.html' with label='Notification pages' selected_view='all' %}
-    {% endif %}
+            {% if show_unread %}
+                {% include '_workspace_pagination.html' with label='Notification pages' selected_view='unread' %}
+            {% else %}
+                {% include '_workspace_pagination.html' with label='Notification pages' selected_view='all' %}
+            {% endif %}
+        </section>
+    </div>
 </div>
 {% endblock %}

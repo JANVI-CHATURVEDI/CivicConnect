@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="shell page" id="equityAudit">
+<div class="shell page equity-workspace" id="equityAudit">
     <div class="page-header">
         <div>
             <span class="eyebrow">Public data explorer</span>
@@ -16,14 +16,14 @@
         </div>
     </div>
 
-    <section class="panel" style="margin-bottom:20px">
+    <section class="panel equity-method">
         <div class="panel-body">
             <p><strong>{{ explanation }}</strong></p>
             <p class="small muted" style="margin-bottom:0">Ratios compare actual fix time with the typical expected time for the same kind of problem. A ratio of 1.00 is typical. Only areas with at least {{ minimum_reports }} resolved public reports in the last {{ window_months }} months are evaluated; areas below the minimum are hidden.</p>
         </div>
     </section>
 
-    <section class="panel" style="margin-bottom:20px">
+    <section class="panel equity-brief">
         <div class="panel-head">
             <h2>Neutral summary</h2>
             {% if computed_at %}<span class="small muted">Computed {{ computed_at|date:"d M Y, H:i" }}</span>{% endif %}
@@ -34,7 +34,7 @@
         </div>
     </section>
 
-    <section class="panel" style="margin-bottom:20px">
+    <section class="panel equity-map-panel">
         <div class="panel-head">
             <h2>Evaluated grid cells</h2>
             <span class="small muted">Coarse 0.05-degree grid; labels also appear in the table below</span>
@@ -50,7 +50,7 @@
         </div>
     </section>
 
-    <section class="panel" style="margin-bottom:20px">
+    <section class="panel equity-area-panel">
         <div class="panel-head">
             <h2>Area results</h2>
             <span class="small muted">Report counts shown behind every row</span>

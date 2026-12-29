@@ -10,6 +10,14 @@
     --city-shadow: 0 6px 15px #2a5dbb26;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    ::view-transition-old(root) { animation: civic-page-out .14s ease-out both; }
+    ::view-transition-new(root) { animation: civic-page-in .24s ease-out both; }
+    @keyframes civic-page-out { to { opacity: 0; } }
+    @keyframes civic-page-in { from { opacity: .4; transform: translateY(5px); } }
+}
+
 html[data-city-theme="dark"] {
     --city-header-surface: #15243c;
     --city-menu-surface: #172945;

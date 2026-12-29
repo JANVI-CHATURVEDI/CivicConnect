@@ -6,30 +6,32 @@
 {% block extra_js %}<script src="{% static 'faq.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="shell civic-guide guide-page faq-page">
-    <header class="faq-hero">
+    <header class="faq-hero reading-cover">
         <div class="faq-hero-copy">
-            <h1>Frequently asked<br class="faq-desktop-break"> questions</h1>
+            <h1>Frequently asked questions</h1>
             <p>From your first report to checking whether the work is done.</p>
-            <form role="search" aria-label="Search frequently asked questions" class="faq-search" hidden>
-                <label for="faq-query">Find an answer</label>
-                <div class="faq-search-input">
-                    <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#search"></use></svg>
-                    <input id="faq-query" type="search" placeholder="Try “photo” or “reopen”" autocomplete="off" aria-controls="faq-answers">
-                    <button type="reset" hidden>Clear</button>
-                </div>
-                <p class="faq-search-status" role="status"></p>
-            </form>
         </div>
         <div class="faq-hero-photo">
             <img src="{% static 'images/faq-neighborhood.webp' %}" width="900" height="600" alt="" fetchpriority="high">
         </div>
     </header>
 
-    <nav class="faq-topics" aria-label="Question topics">
-        <a href="#filing"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg> Filing a report</a>
-        <a href="#tracking"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#activity"></use></svg> Tracking progress</a>
-        <a href="#public-view"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map"></use></svg> Civic Pulse and public reports</a>
-    </nav>
+    <div class="faq-tools">
+        <form role="search" aria-label="Search frequently asked questions" class="faq-search" hidden>
+            <label for="faq-query">Find an answer</label>
+            <div class="faq-search-input">
+                <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#search"></use></svg>
+                <input id="faq-query" type="search" placeholder="Try “photo” or “reopen”" autocomplete="off" aria-controls="faq-answers">
+                <button type="reset" hidden>Clear</button>
+            </div>
+            <p class="faq-search-status" role="status"></p>
+        </form>
+        <nav class="faq-topics" aria-label="Question topics">
+            <a href="#filing"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg> Filing a report</a>
+            <a href="#tracking"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#activity"></use></svg> Tracking progress</a>
+            <a href="#public-view"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map"></use></svg> Civic Pulse and public reports</a>
+        </nav>
+    </div>
 
     <div class="faq-layout">
         <div id="faq-answers" class="faq-answers">

@@ -2,8 +2,28 @@
 
 (() => {
     const content = document.querySelector('main#content');
+    if (!content) return;
+
+    const sectionNav = content.querySelector('[data-report-section-nav]');
+    if (sectionNav && 'IntersectionObserver' in window) {
+        const sectionLinks = new Map();
+        for (const link of sectionNav.querySelectorAll('a[href^="#"]')) {
+            const section = document.getElementById(link.hash.slice(1));
+            if (section) sectionLinks.set(section, link);
+        }
+        const currentSection = new IntersectionObserver(entries => {
+            const activeSection = entries.find(entry => entry.isIntersecting)?.target;
+            if (!activeSection) return;
+            for (const [section, link] of sectionLinks) {
+                if (section === activeSection) link.setAttribute('aria-current', 'location');
+                else link.removeAttribute('aria-current');
+            }
+        }, { rootMargin: '-20% 0px -60% 0px' });
+        for (const section of sectionLinks.keys()) currentSection.observe(section);
+    }
+
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (!content || reducedMotion.matches || typeof content.animate !== 'function') return;
+    if (reducedMotion.matches || typeof content.animate !== 'function' || !('IntersectionObserver' in window)) return;
 
     const running = new Set();
     const easing = 'cubic-bezier(.2,.68,.24,1)';
@@ -31,7 +51,7 @@
     }
 
     const skyline = document.querySelector('.city-footer [data-skyline]');
-    const sections = content.querySelectorAll('.faq-group > h2, .privacy-record-card, .profile-settings > .panel, .analytics-volume');
+    const sections = content.querySelectorAll('.faq-group > h2, .privacy-record-card, .profile-settings > .panel, .analytics-volume .analytics-trend');
     const observer = new IntersectionObserver(entries => {
         for (const entry of entries) {
             if (!entry.isIntersecting) continue;
@@ -43,6 +63,9 @@
                     { strokeDasharray: length, strokeDashoffset: length },
                     { strokeDasharray: length, strokeDashoffset: 0 },
                 ], 800);
+            } else if (element.classList.contains('analytics-trend')) {
+                const bars = element.querySelectorAll('.trend-bar:not(.analytics-trend-empty)');
+                bars.forEach((bar, index) => animate(bar, [{ scale: '1 .05' }, { scale: '1 1' }], 400, index * 12));
             } else if (!element.contains(document.activeElement)) {
                 animate(element, [{ opacity: .6, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], 330);
             }

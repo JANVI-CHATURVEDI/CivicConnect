@@ -3,7 +3,7 @@
 {% block title %}Report #{{ report.id }} — CivicConnect{% endblock %}
 
 {% block content %}
-<div class="shell page"{% if translation_enabled %} data-translation-scope="report" data-report-id="{{ report.id }}" data-auto-translate="{% if staff_translate_report %}1{% endif %}" data-source-label="{{ report_language_label }}"{% endif %}>
+<div class="shell page report-record"{% if translation_enabled %} data-translation-scope="report" data-report-id="{{ report.id }}" data-auto-translate="{% if staff_translate_report %}1{% endif %}" data-source-label="{{ report_language_label }}"{% endif %}>
     <div class="page-header">
         <div>
             <span class="eyebrow">Civic report #{{ report.id }}</span>

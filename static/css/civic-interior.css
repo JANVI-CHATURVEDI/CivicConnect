@@ -252,11 +252,6 @@ html[data-city-theme="dark"] body.interior-page {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-    @view-transition { navigation: auto; }
-    ::view-transition-old(root) { animation: civic-page-out .14s ease-out both; }
-    ::view-transition-new(root) { animation: civic-page-in .24s ease-out both; }
-    @keyframes civic-page-out { to { opacity: 0; } }
-    @keyframes civic-page-in { from { opacity: .4; transform: translateY(5px); } }
     .interior-page .site-header .city-nav.is-open,
     .interior-page .civic-account-menu[open] .civic-account-links { animation: civic-page-in .18s ease-out; }
     .interior-page #content :is(.btn-primary, .btn-secondary, .btn-ghost, .workspace-nav a, .category-option, .workspace-report-row) {

@@ -3,7 +3,7 @@
 {% block title %}Analytics — CivicConnect{% endblock %}
 {% block skin_css %}<link rel="stylesheet" href="{% static 'css/analytics.css' %}">{% endblock %}
 {% block content %}
-<div class="shell page analytics-page">
+<div class="shell page analytics-page staff-desk">
     <div class="page-header">
         <div>
             <span class="eyebrow">{% if profile.role == 'superadmin' %}National{% else %}State{% endif %} analytics</span>
@@ -24,13 +24,7 @@
 
     <p class="analytics-scale small muted">Each horizontal bar shows a share of the {{ total }} report{{ total|pluralize }} in scope. The number beside it is the report count.</p>
     <div class="analytics-charts">
-        {% include '_analytics_breakdown.html' with chart_id='analytics-category' title='Reports by category' rows=by_category %}
-        {% include '_analytics_breakdown.html' with chart_id='analytics-status' title='Reports by status' rows=by_status %}
-        {% if by_state %}
-            {% include '_analytics_breakdown.html' with chart_id='analytics-state' title='Reports by state' rows=by_state %}
-        {% endif %}
-
-        <section class="panel analytics-volume{% if not by_state %} analytics-volume-wide{% endif %}" aria-labelledby="analytics-volume">
+        <section class="panel analytics-volume analytics-volume-wide" aria-labelledby="analytics-volume">
             <div class="panel-head"><h2 id="analytics-volume">New reports, last 30 days</h2></div>
             <div class="panel-body">
                 {% if trend %}
@@ -56,6 +50,11 @@
                 {% endif %}
             </div>
         </section>
+        {% include '_analytics_breakdown.html' with chart_id='analytics-category' title='Reports by category' rows=by_category %}
+        {% include '_analytics_breakdown.html' with chart_id='analytics-status' title='Reports by status' rows=by_status %}
+        {% if by_state %}
+            {% include '_analytics_breakdown.html' with chart_id='analytics-state' title='Reports by state' rows=by_state %}
+        {% endif %}
     </div>
 
     <details class="panel analytics-explainer">
