@@ -2,25 +2,32 @@
 {% load static %}
 {% block title %}CivicConnect — Building a Better City{% endblock %}
 {% block description %}Report civic issues, follow their progress, and see recorded repairs in Civic Pulse.{% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=18">{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/city-editorial.css' %}?v=3">{% endblock %}
 
 
 {% block content %}
 {% if walkthrough_video %}{% static walkthrough_video as walkthrough_url %}{% endif %}
-<div class="city-home">
+<div class="city-home" data-editorial-home>
     <section class="city-hero" id="about" aria-labelledby="city-title">
-        <picture class="city-scene">
-            <source media="(max-width: 760px)" srcset="{% static 'images/civic-waterfront-mobile.webp' %}">
-            <img src="{% static 'images/civic-waterfront.webp' %}" alt="" fetchpriority="high" decoding="async">
-        </picture>
+        <figure class="city-scene">
+            <picture>
+                <source media="(max-width: 760px)" srcset="{% static 'images/mumbai-terminus-mobile.webp' %}">
+                <img src="{% static 'images/mumbai-terminus.webp' %}" alt="Taxis passing Chhatrapati Shivaji Maharaj Terminus in Mumbai" fetchpriority="high" decoding="async">
+            </picture>
+            <figcaption>Mumbai, Maharashtra</figcaption>
+        </figure>
         <div class="shell city-hero-inner">
             <div class="city-hero-text">
-                <span class="city-kicker">Together for a Better City</span>
-                <h1 id="city-title"><span>Report it.</span> <span>Follow it.</span> <span>See it <em>live.</em></span></h1>
-                <p>A transparent platform to report civic issues, track progress and build a cleaner, safer and smarter community.</p>
+                <span class="city-kicker">The city is a shared responsibility</span>
+                <h1 id="city-title"><span>See a problem.</span> <span>Change a <em>street.</em></span></h1>
+                <p>Report civic issues, track the response and see what changes in your neighbourhood.</p>
                 <div class="city-actions">
                     <a class="city-button" href="{% url 'new' %}">Report an issue <span aria-hidden="true">→</span></a>
-                    <a class="city-button city-button-outline" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#play"></use></svg> Watch How It Works</a>
+                    <a class="city-button city-button-outline" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#play"></use></svg> Watch how it works</a>
                 </div>
             </div>
             <aside class="city-live" aria-label="Latest public updates">
@@ -33,7 +40,7 @@
                     </div>
                     {% endif %}
                 </div>
-                <div aria-live="polite" aria-atomic="true">
+                <div class="city-live-panel" aria-live="polite" aria-atomic="true">
                     {% for issue in live_issues %}
                     <a class="city-live-record" href="{% url 'public_reports' %}#public-reports" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}"{% if not forloop.first %} hidden{% endif %}>
                         {% include '_city_report_image.html' %}
@@ -60,32 +67,35 @@
     </section>
 
     <section class="shell city-categories" id="issues">
-        <div><p class="city-overline">Common Report Categories</p><h2>Find what you <br>want to report.</h2><p>From potholes to water leaks, choose a category and make an impact.</p><a class="city-button" href="{% url 'new' %}">Browse All Categories <span aria-hidden="true">→</span></a></div>
+        <div><p class="city-overline">Report categories</p><h2>Find what you want to <em>report.</em></h2><p>From potholes to water leaks, choose a category and make an impact.</p><a class="city-button" href="{% url 'new' %}">Browse All Categories <span aria-hidden="true">→</span></a></div>
         <div class="city-category-grid">
-            {% for code, label, icon, hint in report_categories %}
+            {% for code, label, icon, hint, photo in home_categories %}
                 {% include '_city_category.html' %}
             {% endfor %}
         </div>
     </section>
 
-    <section class="city-how" id="how-it-works">
-        <div class="shell city-walkthrough" data-walkthrough>
-            <a class="city-impact-image" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><img src="{% static 'images/better-city-park.webp' %}" alt="" loading="lazy"><span class="city-play" aria-hidden="true"><svg class="icon"><use href="{% static 'icons/keyline.svg' %}#play"></use></svg></span><strong>Watch CivicConnect in Action</strong></a>
-            <div>
-                <h2>How It Works</h2>
-                <ol class="city-steps">
-                    <li data-scene="{% static 'images/better-city-pothole.webp' %}"><h3>Capture the details</h3><p>Describe the issue, mark its location and add an optional photo.</p></li>
-                    <li data-scene="{% static 'images/better-city-park.webp' %}"><h3>Track the progress</h3><p>Open My reports to see who’s handling it and what changed.</p></li>
-                    <li data-scene="{% static 'images/better-city-repaired-road.webp' %}"><h3>See the fix</h3><p>Confirm the repair or reopen the report if work remains.</p></li>
-                </ol>
-            </div>
+    {% include '_city_report_journey.html' %}
+
+    <section class="shell city-map-feature" id="live-map" aria-labelledby="live-map-title">
+        <div class="city-map-intro">
+            <p class="city-overline">Civic Pulse</p>
+            <h2 id="live-map-title">Explore the <em>live map.</em></h2>
+            <p>Find recent reports and follow what’s changing. Public locations are approximate.</p>
+            <a class="city-button" href="{% url 'public_reports' %}#report-map">Open Civic Pulse <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="city-map-area">
+            <div id="pulseMap" aria-label="Map of recent public reports" data-home-map
+                 data-preview-template="{% url 'public_report_preview' 0 %}"></div>
+            <p id="mapStatus" class="city-map-status" role="status">Explore the <a href="{% url 'public_reports' %}#public-reports">public report list</a> for more details.</p>
+            {{ home_map_points|json_script:"pulse-points" }}
         </div>
     </section>
 
     <section class="shell city-updates">
         <div>
-            <h2>Latest Updates</h2>
-            <p>Stay informed with the latest public reports and activity.</p>
+            <p class="city-overline">Recent reports</p><h2>Latest updates.</h2>
+            <p>See what residents have reported and where work stands.</p>
             <form class="city-search" action="{% url 'public_reports' %}#public-reports" method="get">
                 <label for="city-state">Explore reports by state</label>
                 <select name="state" id="city-state">
@@ -105,32 +115,44 @@
                 </a>
                 {% empty %}<p>No public reports yet.</p>{% endfor %}
         </div>
-        <div class="city-impact-stats">
-            <h3>A Cleaner, Safer, Greener City</h3>
-            <p>Together, we can build a better tomorrow with transparent governance and active citizens.</p>
-            {% if stats.total %}
-            <strong>{{ stats.resolution_rate }}%</strong>
-            <p>{{ stats.resolved }} of {{ stats.total }} public reports marked resolved or confirmed</p>
-            <progress aria-label="Reports resolved or confirmed" value="{{ stats.resolved }}" max="{{ stats.total }}"></progress>
-            <p>{{ stats.resolved_this_month }} resolved this month</p>
-            {% endif %}
-            <a class="city-button" href="{% url 'public_reports' %}">Explore Civic Pulse <span aria-hidden="true">→</span></a>
+    </section>
+
+    <section class="shell city-impact-band" aria-labelledby="city-impact-title">
+        <img src="{% static 'images/mumbai-terminus-mobile.webp' %}" alt="" loading="lazy" decoding="async">
+        <div>
+            <p class="city-overline">The public record</p>
+            <h2 id="city-impact-title">The difference <em>we make.</em></h2>
+            <p>Every public report adds to a record of what was reported, what changed and when.</p>
+            <a href="{% url 'public_reports' %}">See how Civic Pulse measures progress <span aria-hidden="true">↗</span></a>
         </div>
+        <dl>
+            <div><dt>Public reports</dt><dd>{{ stats.total }}</dd></div>
+            <div><dt>Resolved this month</dt><dd>{{ stats.resolved_this_month }}</dd></div>
+            <div><dt>Marked resolved</dt><dd>{% if stats.total %}{{ stats.resolution_rate }}%{% else %}—{% endif %}</dd></div>
+        </dl>
     </section>
 
     {% if voices %}
     <section class="shell city-feedback" id="feedback">
-        <div><p class="city-overline">What Our Citizens Say</p><h2>Real People. <br>Real Impact.</h2><p>Your reports help build a safer, cleaner and more accountable city.</p><a class="city-button city-button-outline" href="{% url 'public_reports' %}#public-reports">Browse Public Reports <span aria-hidden="true">→</span></a></div>
+        <div><p class="city-overline">Resident feedback</p><h2>Real people. <br>Real <em>impact.</em></h2><p>Your reports help build a safer, cleaner and more accountable city.</p><a class="city-button city-button-outline" href="{% url 'public_reports' %}#public-reports">Browse Public Reports <span aria-hidden="true">→</span></a></div>
         <div class="city-feedback-content" data-feedback>
             <div class="feedback-viewport">
                 <div class="city-feedback-list">
                     {% for report in voices %}
                     <article>
-                        <div class="city-stars" aria-label="Rated {{ report.rating }} out of 5">
-                            {% for star in "12345" %}<span aria-hidden="true">{% if forloop.counter <= report.rating %}★{% else %}☆{% endif %}</span>{% endfor %}
+                        <div>
+                            <div class="city-stars" aria-label="Rated {{ report.rating }} out of 5">
+                                {% for star in "12345" %}<span aria-hidden="true">{% if forloop.counter <= report.rating %}★{% else %}☆{% endif %}</span>{% endfor %}
+                            </div>
+                            <blockquote>“{{ report.rating_feedback|truncatechars:140 }}”</blockquote>
+                            <p>{{ report.title|truncatechars:85 }} · {{ report.resolved_at|date:"M Y" }}</p>
                         </div>
-                        <blockquote>“{{ report.rating_feedback|truncatechars:140 }}”</blockquote>
-                        <p>{{ report.title|truncatechars:56 }} · {{ report.resolved_at|date:"M Y" }}</p>
+                        {% if report.public_image_status == 'ready' and report.public_image %}
+                        <figure>
+                            <img src="{{ report.public_image.url }}" alt="" loading="lazy" decoding="async">
+                            <figcaption>Photo from the original report</figcaption>
+                        </figure>
+                        {% endif %}
                     </article>
                     {% endfor %}
                 </div>
@@ -144,12 +166,15 @@
     </section>
     {% endif %}
 
-    <section class="shell city-callout">
-        <div>
-            <h2>Let's build a better city together.</h2>
-            <p>Report an issue, share feedback, and be a part of the change.</p>
+    <section class="city-callout" aria-labelledby="city-callout-title">
+        <img src="{% static 'images/mumbai-night.webp' %}" alt="" loading="lazy" decoding="async">
+        <div class="shell">
+            <div>
+                <h2 id="city-callout-title">Let’s build a better <br><em>city together.</em></h2>
+                <p>Report an issue, follow the response and help improve your street.</p>
+            </div>
+            <a class="city-button" href="{% url 'new' %}">Report an issue <span aria-hidden="true">→</span></a>
         </div>
-        <a class="city-button city-button-blue" href="{% url 'new' %}">Report an Issue <span aria-hidden="true">→</span></a>
     </section>
 </div>
 
@@ -176,5 +201,11 @@
 {% if voices|length > 1 %}
 <script src="{% static 'vendor/embla-8.6.0/embla-carousel.umd.js' %}" defer></script>
 {% endif %}
-<script src="{% static 'city-sections.js' %}" defer></script>
+<script src="{% static 'vendor/gsap-3.13.0/gsap.min.js' %}" defer></script>
+<script src="{% static 'vendor/gsap-3.13.0/ScrollTrigger.min.js' %}" defer></script>
+<script src="{% static 'vendor/gsap-3.13.0/SplitText.min.js' %}" defer></script>
+<script src="{% static 'vendor/gsap-3.13.0/MotionPathPlugin.min.js' %}" defer></script>
+<script src="{% static 'vendor/gsap-3.13.0/Flip.min.js' %}" defer></script>
+<script src="{% static 'city-sections.js' %}?v=2" defer></script>
+<script src="{% static 'city-editorial-motion.js' %}?v=2" defer></script>
 {% endblock %}

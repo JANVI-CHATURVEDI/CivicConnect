@@ -1,0 +1,38 @@
+{% load static %}
+<section class="city-journey" id="how-it-works" aria-labelledby="journey-title">
+    <div class="shell">
+        <div class="city-journey-header">
+            <div><p class="city-overline">The reporting process</p><h2 id="journey-title">From report to <em>resolution.</em></h2></div>
+            <a class="city-text-link" href="{% url 'site_faq' %}">Read the reporting FAQ <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="city-journey-layout" data-journey>
+            <div class="city-journey-stage" aria-hidden="true">
+                <div class="city-journey-photos">
+                    <img src="{% static 'images/better-city-pothole.webp' %}" alt="" loading="lazy" decoding="async" data-journey-scene>
+                    <img src="{% static 'images/faq-neighborhood.webp' %}" alt="" loading="lazy" decoding="async" data-journey-scene>
+                    <img src="{% static 'images/better-city-repaired-road.webp' %}" alt="" loading="lazy" decoding="async" data-journey-scene>
+                </div>
+                <svg class="city-journey-route" viewBox="0 0 480 68" preserveAspectRatio="xMidYMid meet">
+                    <path class="city-route-base" d="M22 40 C102 -7 157 67 240 36 S374 8 458 32"/>
+                    <path data-journey-line d="M22 40 C102 -7 157 67 240 36 S374 8 458 32"/>
+                    <circle cx="22" cy="40" r="5"/><circle cx="240" cy="36" r="5"/><circle cx="458" cy="32" r="5"/>
+                    <circle r="7" data-journey-dot/>
+                </svg>
+            </div>
+            <ol class="city-journey-steps">
+                <li data-journey-step>
+                    <img src="{% static 'images/better-city-pothole.webp' %}" alt="" loading="lazy" decoding="async">
+                    <div><h3>Report</h3><p>Describe the issue and mark where it happened. Add a photo if you can take one safely.</p><a href="{% url 'new' %}">Start a report <span aria-hidden="true">→</span></a></div>
+                </li>
+                <li data-journey-step>
+                    <img src="{% static 'images/faq-neighborhood.webp' %}" alt="" loading="lazy" decoding="async">
+                    <div><h3>Track</h3><p>Follow the timeline in My reports as staff review and act on the issue.</p><a href="{% url 'mine' %}">Open My reports <span aria-hidden="true">→</span></a></div>
+                </li>
+                <li data-journey-step>
+                    <img src="{% static 'images/better-city-repaired-road.webp' %}" alt="" loading="lazy" decoding="async">
+                    <div><h3>Confirm</h3><p>When a repair is recorded, confirm the fix or reopen the report if work remains.</p><a href="{% url 'site_faq' %}#tracking">Learn about tracking <span aria-hidden="true">→</span></a></div>
+                </li>
+            </ol>
+        </div>
+    </div>
+</section>

@@ -48,9 +48,13 @@
         controls.hidden = false;
         controls.querySelectorAll("button").forEach((button) => {
             button.addEventListener("click", () => {
+                const panel = reports[current].closest(".city-live-panel");
+                const canAnimate = panel && window.Flip && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                const state = canAnimate ? window.Flip.getState(panel) : null;
                 reports[current].hidden = true;
                 current = (current + Number(button.dataset.step) + reports.length) % reports.length;
                 reports[current].hidden = false;
+                if (state) window.Flip.from(state, { duration: 0.28, ease: "power2.out", scale: false });
             });
         });
     }

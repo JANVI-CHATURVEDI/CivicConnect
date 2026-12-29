@@ -13,7 +13,8 @@ from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
+from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q, Window
+from django.db.models.functions import RowNumber
 from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -296,6 +297,21 @@ def home(request):
             "public_image_status",
         )[:4]
     )
+    category_photos = {
+        report.category: report.public_image
+        for report in qs.filter(public_image_status="ready", public_image__isnull=False)
+        .exclude(public_image="")
+        .annotate(
+            category_photo_rank=Window(
+                expression=RowNumber(),
+                partition_by="category",
+                order_by=[F("created_at").desc(), F("pk").desc()],
+            )
+        )
+        .filter(category_photo_rank=1)
+        .only("category", "public_image")
+        .order_by()
+    }
     voices = (
         qs.filter(status__in=("resolved", "confirmed"), rating__isnull=False)
         .exclude(rating_feedback="")
@@ -307,7 +323,11 @@ def home(request):
         {
             "walkthrough_video": video_path if finders.find(video_path) else None,
             "live_issues": live_issues,
-            "report_categories": _report_categories(Report.CATEGORIES),
+            "home_map_points": public.map_points(qs, limit=30),
+            "home_categories": [
+                (*category, category_photos.get(category[0]))
+                for category in _report_categories(Report.CATEGORIES)
+            ],
             "states": STATES,
             "voices": voices,
             "stats": {

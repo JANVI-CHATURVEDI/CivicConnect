@@ -855,6 +855,18 @@ class PublicDataPrivacyTests(TestCase):
             flag_reason="spam",
         )
 
+    def test_homepage_map_only_includes_rounded_public_points(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        points = response.context["home_map_points"]
+        self.assertEqual([point["id"] for point in points], [self.public.pk])
+        point = points[0]
+        self.assertEqual((point["lat"], point["lng"]), (26.452, 80.308))
+        self.assertNotIn("address", point)
+        self.assertNotIn("description", point)
+        self.assertNotContains(response, "12 Secret Lane")
+        self.assertNotContains(response, "secret@example.com")
+
     def test_public_map_is_safe_and_rounded(self):
         from django.core.cache import cache
 

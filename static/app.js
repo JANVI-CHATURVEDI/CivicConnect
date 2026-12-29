@@ -1004,7 +1004,7 @@
 
   var pulseMap = $("#pulseMap");
   
-  if (pulseMap) {
+  function initializePulseMap() {
     var pointsNode = $("#pulse-points");
     var points = [];
     
@@ -1030,7 +1030,30 @@
       } else {
         var cluster = typeof L.markerClusterGroup === "function" ? L.markerClusterGroup({ maxClusterRadius: 46 }) : null;
         
-        points.forEach(function (point) {
+        var previewTemplate = pulseMap.dataset.previewTemplate;
+        points.forEach(function (point, index) {
+          if (previewTemplate) {
+            var publicMarker = L.marker([point.lat, point.lng], {
+              icon: L.divIcon({ className: "civic-map-pin", iconSize: [22, 22], iconAnchor: [11, 11] }),
+              title: point.title + " · " + point.status_label,
+              alt: point.title,
+              keyboard: true,
+            }).addTo(pulse);
+            var markerElement = publicMarker.getElement();
+            markerElement.dataset.status = point.status;
+            markerElement.dataset.previewId = point.id;
+            markerElement.dataset.previewUrl = previewTemplate.replace(/0\/$/, point.id + "/");
+            markerElement.style.setProperty("--marker-delay", Math.min(index, 12) * 30 + "ms");
+            publicMarker.on("click", function () { openPublicReportPreview(markerElement); });
+            markerElement.addEventListener("keydown", function (event) {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              event.stopPropagation();
+              openPublicReportPreview(markerElement);
+            });
+            return;
+          }
+
           var marker = L.circleMarker([point.lat, point.lng], {
             radius: 7,
             weight: 2,
@@ -1065,7 +1088,9 @@
           { padding: [25, 25], maxZoom: 11 }
         );
         
-        if (mapStatus) {
+        if (mapStatus && previewTemplate) {
+          mapStatus.textContent = points.length + " recent public reports mapped. Select a marker to open its report.";
+        } else if (mapStatus) {
           var totalReports = Number(pulseMap.getAttribute("data-total-reports")) || points.length;
           mapStatus.textContent =
             points.length +
@@ -1075,9 +1100,22 @@
             (totalReports === 1 ? "" : "s") +
             " mapped" +
             (totalReports > points.length ? " (unmapped reports appear in the list below)" : "") +
-            ". Markers group as you zoom out.";
+            (cluster && !previewTemplate ? ". Markers group as you zoom out." : ".");
         }
       }
+    }
+  }
+
+  if (pulseMap) {
+    if (pulseMap.hasAttribute("data-home-map") && "IntersectionObserver" in window) {
+      var mapObserver = new IntersectionObserver(function (entries) {
+        if (!entries.some(function (entry) { return entry.isIntersecting; })) return;
+        mapObserver.disconnect();
+        initializePulseMap();
+      }, { rootMargin: "240px" });
+      mapObserver.observe(pulseMap);
+    } else {
+      initializePulseMap();
     }
   }
 
@@ -1174,6 +1212,7 @@
 
   var previewDialog = $("#reportPreview");
 
+  var openPublicReportPreview = function () {};
   if (previewDialog && typeof previewDialog.showModal === "function") {
     var previewTitle = $("#previewTitle", previewDialog);
     var previewMeta = $("#previewMeta", previewDialog);
@@ -1249,14 +1288,19 @@
       if (previewTrigger && previewTrigger.isConnected) previewTrigger.focus({ preventScroll: true });
     });
 
-    document.addEventListener("click", function (event) {
-      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      var trigger = event.target.closest("[data-preview-id][data-preview-url]");
-      if (!trigger || previewDialog.open) return;
-      event.preventDefault();
+    openPublicReportPreview = function (trigger) {
+      if (previewDialog.open) return;
       previewTrigger = trigger;
       loadPreview();
       previewDialog.showModal();
+    };
+
+    document.addEventListener("click", function (event) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      var trigger = event.target.closest("[data-preview-id][data-preview-url]");
+      if (!trigger) return;
+      event.preventDefault();
+      openPublicReportPreview(trigger);
     });
   }
 
