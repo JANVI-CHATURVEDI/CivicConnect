@@ -2,28 +2,24 @@
 {% load static %}
 {% block title %}CivicConnect — Building a Better City{% endblock %}
 {% block description %}Report civic issues, follow their progress, and see recorded repairs in Civic Pulse.{% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=10">{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=12">{% endblock %}
 
 
 {% block content %}
 {% if walkthrough_video %}{% static walkthrough_video as walkthrough_url %}{% endif %}
 <div class="city-home">
-    <section class="shell city-hero" id="about" aria-labelledby="city-title">
-        <div class="city-hero-inner">
+    <section class="city-hero" id="about" aria-labelledby="city-title">
+        <picture class="city-scene"><source srcset="{% static 'images/better-city-hero.webp' %}" type="image/webp"><img src="{% static 'images/hero-city.jpg' %}" alt="" fetchpriority="high" decoding="async"></picture>
+        <div class="shell city-hero-inner">
             <div class="city-hero-text">
                 <span class="city-kicker"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#map-pin"></use></svg> Together for a Better City</span>
-                <h1 id="city-title"><span>Report it. Follow it.</span> <span>See it <em>fixed.</em></span></h1>
-            </div>
-            <div class="city-intro">
+                <h1 id="city-title"><span>Report it.</span> <span>Follow it.</span> <span>See it <em>fixed.</em></span></h1>
                 <p>A transparent platform to report civic issues, track progress and build a cleaner, safer and smarter community.</p>
                 <div class="city-actions">
                     <a class="city-button" href="{% url 'new' %}">Report an issue <span aria-hidden="true">→</span></a>
                     <a class="city-button city-button-outline" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#play"></use></svg> Watch How It Works</a>
                 </div>
             </div>
-        </div>
-        <div class="city-scene">
-            <img src="{% static 'images/faq-neighborhood.webp' %}" width="900" height="600" alt="" fetchpriority="high">
             <aside class="city-live" aria-label="Latest public updates">
                 <div class="city-live-head">
                     <a href="{% url 'public_reports' %}">Live Updates</a>

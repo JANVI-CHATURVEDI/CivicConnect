@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,100..900;1,9..144,100..900&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400..900&display=swap" rel="stylesheet">
-    {% if request.resolver_match.url_name == 'home' %}<link rel="preload" as="image" type="image/webp" href="{% static 'images/faq-neighborhood.webp' %}" fetchpriority="high">{% endif %}
+    {% if request.resolver_match.url_name == 'home' %}<link rel="preload" as="image" type="image/webp" href="{% static 'images/better-city-hero.webp' %}" fetchpriority="high">{% endif %}
     <link rel="stylesheet" href="{% static 'tokens.css' %}">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
     <link rel="stylesheet" href="{% static 'css/refine.css' %}?v=8">
@@ -24,8 +24,8 @@
     <link rel="stylesheet" href="{% static 'css/civic-shell.css' %}">
     <link rel="stylesheet" href="{% static 'css/workspace.css' %}">
     {% block skin_css %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'css/civic-elevation.css' %}?v=10">
-    <link rel="stylesheet" href="{% static 'css/civic-revamp.css' %}?v=10">
+    <link rel="stylesheet" href="{% static 'css/civic-elevation.css' %}?v=8">
+    <link rel="stylesheet" href="{% static 'css/civic-revamp.css' %}?v=11">
 </head>
 <body class="{% if request.resolver_match.url_name == 'home' %}home-page{% else %}interior-page{% endif %}">
 <a class="skip-link" href="#content">Skip to content</a>
@@ -48,7 +48,7 @@
 {% include '_civic_dialogs.html' %}
 
 <script src="{% static 'app.js' %}?v=6" defer></script>
-<script src="{% static 'better-city.js' %}?v=10" defer></script>
+<script src="{% static 'better-city.js' %}?v=8" defer></script>
 <script src="{% static 'field-trace.js' %}" defer></script>
 {% block extra_js %}{% endblock %}
 </body>
