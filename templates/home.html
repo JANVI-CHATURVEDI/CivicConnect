@@ -20,17 +20,15 @@
                     <a class="city-button city-button-outline" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#play"></use></svg> Watch How It Works</a>
                 </div>
             </div>
-            <aside class="city-live" aria-label="Latest public update">
+            <aside class="city-live" aria-label="Latest public updates">
                 <a class="city-live-head" href="{% url 'public_reports' %}"><span><i></i>Live Updates</span><span aria-hidden="true">↔</span></a>
-                {% with update=live_update %}
-                    {% if update %}
-                    <a class="city-live-record" href="{% url 'public_reports' %}" data-preview-id="{{ update.pk }}" data-preview-url="{% url 'public_report_preview' update.pk %}">
-                        {% include '_city_report_image.html' with issue=update %}
-                        <span><strong>{{ update.title }}</strong><small>{% if latest_resolution %}<time datetime="{{ update.resolved_at|date:'c' }}" title="{{ update.resolved_at|timesince }} ago">{{ update.resolved_at|date:"M j" }}</time>{% else %}{{ update.get_status_display }}{% endif %}</small></span>
-                        {% if latest_resolution %}<svg class="icon city-live-check" aria-label="Resolved"><use href="{% static 'icons/lucide-home.svg' %}#check"></use></svg>{% endif %}
+                {% for issue in live_issues|slice:":4" %}
+                    <a class="city-live-record" href="{% url 'public_reports' %}" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}">
+                        {% include '_city_report_image.html' %}
+                        <span><strong>{{ issue.title }}</strong><small>{{ issue.get_category_display }} · <time datetime="{{ issue.created_at|date:'c' }}">{{ issue.created_at|date:"M j" }}</time></small></span>
+                        <em class="city-live-status" data-status="{{ issue.status }}">{{ issue.get_status_display }}</em>
                     </a>
-                    {% else %}<p>No public updates yet.</p>{% endif %}
-                {% endwith %}
+                {% empty %}<p>No public updates yet.</p>{% endfor %}
             </aside>
         </div>
     </section>

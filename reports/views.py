@@ -275,17 +275,12 @@ def home(request):
             "created_at",
             "public_image",
             "public_image_status",
-        )[:5]
+        )[:4]
     )
     voices = (
         qs.filter(status__in=("resolved", "confirmed"), rating__isnull=False)
         .exclude(rating_feedback="")
         .order_by("-rating", "-resolved_at")[:3]
-    )
-    latest_resolution = (
-        qs.filter(status__in=("resolved", "confirmed"), resolved_at__isnull=False)
-        .order_by("-resolved_at", "-pk")
-        .first()
     )
     return render(
         request,
@@ -293,8 +288,6 @@ def home(request):
         {
             "walkthrough_video": video_path if finders.find(video_path) else None,
             "live_issues": live_issues,
-            "latest_resolution": latest_resolution,
-            "live_update": latest_resolution or (live_issues[0] if live_issues else None),
             "voices": voices,
             "stats": {
                 "total": total,
