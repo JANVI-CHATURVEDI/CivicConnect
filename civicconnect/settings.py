@@ -44,6 +44,23 @@ def database_ssl_required(url, explicit=None):
     return "." in host
 
 
+def database_url_config(url):
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    shared_pooler = host.endswith(".pooler.supabase.com")
+    transaction_pooler = parts.scheme.startswith("postgres") and parts.port == 6543 and (
+        shared_pooler or host.endswith(".supabase.co")
+    )
+    config = dj_database_url.parse(
+        url,
+        conn_max_age=0 if shared_pooler or transaction_pooler else 600,
+        ssl_require=database_ssl_required(url),
+    )
+    if transaction_pooler:
+        config["DISABLE_SERVER_SIDE_CURSORS"] = True
+    return config
+
+
 _RUNNING_TESTS = "test" in sys.argv
 RUNNING_TESTS = _RUNNING_TESTS
 
@@ -250,17 +267,8 @@ TEMPLATES = [
     }
 ]
 
-if os.getenv("DATABASE_URL"):
-    _db_url = os.getenv("DATABASE_URL")
-    DATABASES = {
-        "default": dj_database_url.parse(
-            _db_url,
-            conn_max_age=600,
-            # URL-driven (sslmode=...), overridable via DATABASE_SSL_REQUIRED;
-            # container service names such as "db" are not treated as remote.
-            ssl_require=database_ssl_required(_db_url),
-        )
-    }
+if database_url := os.getenv("DATABASE_URL"):
+    DATABASES = {"default": database_url_config(database_url)}
 elif os.getenv("POSTGRES_DB"):
     DATABASES = {
         "default": {

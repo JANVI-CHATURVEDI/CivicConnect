@@ -1896,3 +1896,28 @@ class DatabaseSslPolicyTests(TestCase):
         self.assertFalse(
             database_ssl_required("postgres://u:p@db.example.com:5432/civicconnect", explicit="False")
         )
+
+
+class SupabaseDatabaseConfigTests(TestCase):
+    def test_shared_pooler_does_not_hold_connections_between_requests(self):
+        from civicconnect.settings import database_url_config
+
+        for port in (5432, 6543):
+            with self.subTest(port=port):
+                config = database_url_config(f"postgresql://u:p@aws-1-eu-west-1.pooler.supabase.com:{port}/db")
+                self.assertEqual(config["CONN_MAX_AGE"], 0)
+                self.assertEqual(config.get("DISABLE_SERVER_SIDE_CURSORS", False), port == 6543)
+
+    def test_dedicated_transaction_pooler_disables_server_side_cursors(self):
+        from civicconnect.settings import database_url_config
+
+        config = database_url_config("postgresql://u:p@db.example.supabase.co:6543/postgres")
+        self.assertTrue(config["DISABLE_SERVER_SIDE_CURSORS"])
+        self.assertEqual(config["CONN_MAX_AGE"], 0)
+
+    def test_non_supabase_connection_defaults_are_preserved(self):
+        from civicconnect.settings import database_url_config
+
+        config = database_url_config("postgresql://u:p@db.example.com:5432/db")
+        self.assertEqual(config["CONN_MAX_AGE"], 600)
+        self.assertFalse(config["DISABLE_SERVER_SIDE_CURSORS"])
