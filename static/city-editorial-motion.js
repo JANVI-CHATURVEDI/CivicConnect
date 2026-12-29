@@ -40,43 +40,123 @@
         };
     }
 
+    let initialStageLinkHandled = false;
+
     function animateJourney() {
         const journey = home.querySelector('[data-journey]');
         const steps = [...journey.querySelectorAll('[data-journey-step]')];
         const scenes = [...journey.querySelectorAll('[data-journey-scene]')];
+        const stageLinks = [...journey.querySelectorAll('.city-journey-links a')];
         const route = journey.querySelector('[data-journey-line]');
         const dot = journey.querySelector('[data-journey-dot]');
         const routeLength = route.getTotalLength();
+        const lastStep = steps.at(-1);
+        let activeIndex = -1;
+        let frame = 0;
+        let activationLine;
+        let imageTransition;
         journey.classList.add('journey-animated');
-        gsap.set(route, { strokeDasharray: routeLength, strokeDashoffset: routeLength });
-        gsap.timeline({
-            scrollTrigger: { trigger: journey, start: 'top 70%', end: 'bottom 65%', scrub: true },
-        })
-            .to(route, { strokeDashoffset: 0, ease: 'none' }, 0)
-            .to(dot, { motionPath: { path: route }, ease: 'none' }, 0);
 
-        function selectStep(activeIndex) {
+        const readingLine = () => {
+            const margin = parseFloat(getComputedStyle(lastStep).scrollMarginTop) || 0;
+            const padding = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+            return margin + padding + 15;
+        };
+
+        function selectStep(nextIndex, immediate = false) {
+            if (nextIndex === activeIndex) return;
+            imageTransition?.kill();
+
+            const previousScene = scenes[activeIndex];
+            const nextScene = scenes[nextIndex];
+            gsap.set(scenes, { opacity: 0, zIndex: 0 });
+            if (immediate || !previousScene) {
+                gsap.set(nextScene, { opacity: 1 });
+            } else {
+                gsap.set(previousScene, { opacity: 1, zIndex: 1 });
+                gsap.set(nextScene, { zIndex: 2 });
+                imageTransition = gsap.to(nextScene, {
+                    opacity: 1,
+                    duration: .33,
+                    ease: 'power2.out',
+                    onComplete: () => gsap.set(previousScene, { opacity: 0 }),
+                });
+            }
+
+            activeIndex = nextIndex;
             steps.forEach((step, index) => step.classList.toggle('is-current', index === activeIndex));
-            scenes.forEach((scene, index) => {
-                gsap.to(scene, { opacity: index === activeIndex ? 1 : 0, duration: .34, overwrite: true });
+            stageLinks.forEach((link, index) => {
+                if (index === activeIndex) link.setAttribute('aria-current', 'step');
+                else link.removeAttribute('aria-current');
             });
         }
 
-        steps.forEach((step, index) => {
-            ScrollTrigger.create({
-                trigger: step,
-                start: 'top 57%',
-                end: 'bottom 57%',
-                onEnter: () => selectStep(index),
-                onEnterBack: () => selectStep(index),
+        gsap.set(route, { strokeDasharray: routeLength, strokeDashoffset: routeLength });
+        const routeProgress = gsap.timeline({ paused: true })
+            .to(route, { strokeDashoffset: 0, ease: 'none' }, 0)
+            .to(dot, { motionPath: { path: route }, ease: 'none' }, 0);
+
+        function syncStage(immediate = false) {
+            const stepTops = steps.map(step => step.getBoundingClientRect().top);
+            const nextIndex = stepTops.findLastIndex(top => top <= activationLine + 1);
+            const distance = stepTops.at(-1) - stepTops[0];
+            if (distance > 0) {
+                routeProgress.progress(gsap.utils.clamp(0, 1, (activationLine - stepTops[0]) / distance));
+            }
+            selectStep(Math.max(0, nextIndex), immediate);
+        }
+
+        function queueSync() {
+            if (frame) return;
+            frame = requestAnimationFrame(() => {
+                frame = 0;
+                syncStage();
             });
-        });
-        steps[0].classList.add('is-current');
+        }
+
+        function resizeJourney() {
+            activationLine = readingLine();
+            queueSync();
+        }
+
+        activationLine = readingLine();
+        syncStage(true);
+        window.addEventListener('scroll', queueSync, { passive: true });
+        window.addEventListener('resize', resizeJourney);
+        const storyObserver = new ResizeObserver(queueSync);
+        storyObserver.observe(journey);
+
+        let anchorFrame;
+        const initialHash = location.hash;
+        const linkedStep = steps.find(step => '#' + step.id === initialHash);
+
+        function restoreLinkedStep() {
+            anchorFrame = requestAnimationFrame(() => {
+                if (location.hash !== initialHash) return;
+                const top = linkedStep.getBoundingClientRect().top;
+                window.scrollBy({ top: top - activationLine + 15, behavior: 'instant' });
+            });
+        }
+
+        if (linkedStep && !initialStageLinkHandled) {
+            if (document.readyState === 'complete') restoreLinkedStep();
+            else window.addEventListener('pageshow', restoreLinkedStep, { once: true });
+        }
+        initialStageLinkHandled = true;
+
         return () => {
+            window.removeEventListener('scroll', queueSync);
+            window.removeEventListener('resize', resizeJourney);
+            window.removeEventListener('pageshow', restoreLinkedStep);
+            storyObserver.disconnect();
+            cancelAnimationFrame(frame);
+            if (anchorFrame) cancelAnimationFrame(anchorFrame);
+            imageTransition?.kill();
+            routeProgress.kill();
             journey.classList.remove('journey-animated');
-            gsap.killTweensOf(scenes);
-            gsap.set(scenes, { clearProps: 'opacity' });
+            gsap.set(scenes, { clearProps: 'opacity,zIndex' });
             steps.forEach(step => step.classList.remove('is-current'));
+            stageLinks.forEach(link => link.removeAttribute('aria-current'));
         };
     }
 
@@ -129,8 +209,9 @@
             ease: 'none',
             scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true },
         });
-        return animateJourney();
     });
+
+    motion.add('(min-width: 860px) and (min-height: 560px) and (prefers-reduced-motion: no-preference)', animateJourney);
 
     window.addEventListener('pagehide', event => {
         if (!event.persisted) motion.revert();
