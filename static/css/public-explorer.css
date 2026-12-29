@@ -1,7 +1,7 @@
 body.public-explorer-page {
     --explorer-paper: var(--civic-paper);
     --explorer-panel: var(--civic-canvas);
-    --explorer-tint: var(--civic-sage);
+    --explorer-tint: var(--civic-inset);
     --explorer-ink: var(--civic-ink);
     --explorer-muted: var(--civic-muted);
     --explorer-line: var(--civic-rule);
@@ -193,8 +193,22 @@ html[data-city-theme="dark"] .explorer-pulse-hero::after {
 .explorer-breakdown-bar span { display: block; height: 100%; background: var(--explorer-accent); transform-origin: left; }
 .explorer-preview-list { display: grid; grid-template-columns: minmax(210px, .86fr) minmax(0, 1.7fr); }
 .explorer-preview-intro {
+    position: relative;
+    isolation: isolate;
     padding: clamp(22px,3vw,43px);
-    background: url("../images/civic-footer-skyline.svg") right bottom / min(83%,290px) auto no-repeat, var(--explorer-tint);
+    background: var(--explorer-tint);
+}
+.explorer-preview-intro::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0 auto;
+    z-index: -1;
+    width: min(74%, 290px);
+    height: 110px;
+    background: var(--civic-illustration);
+    mask: url("../images/civic-footer-skyline.svg") right bottom / contain no-repeat;
+    opacity: .72;
+    pointer-events: none;
 }
 .explorer-preview-intro h2 {
     max-width: 13ch;
@@ -301,7 +315,7 @@ html[data-city-theme="dark"] .explorer-pulse-hero::after {
     .explorer-analytics { grid-template-columns: 1fr; }
     .explorer-map #pulseMap { height: 320px; }
     .explorer-map.is-expanded #pulseMap { height: 450px; }
-    .explorer-preview-intro { background-size: min(64%,190px) auto; }
+    .explorer-preview-intro::before { width: min(60%, 180px); height: 75px; opacity: .5; }
     .explorer-preview-list .explorer-report-row, .explorer-directory-results .explorer-report-row { grid-template-columns: 61px minmax(0,1fr) 15px; gap: 5px 9px; }
     .explorer-report-photo { grid-row: 1 / 3; align-self: start; }
     .explorer-status { justify-self: start; grid-column: 2; }

@@ -323,7 +323,7 @@ html[data-city-theme="dark"] .city-scene::after { background: linear-gradient(90
 .city-map-intro h2 em, .city-impact-band h2 em, .city-callout h2 em { color: #d0ddb8; }
 .city-map-intro > p:not(.city-overline) { margin-block: 15px 22px; max-width: 31ch; }
 .city-home :is(.city-map-intro,.city-callout) .city-button { background: var(--city-ivory); color: var(--city-forest); border-color: var(--city-ivory); }
-.city-home :is(.city-map-intro,.city-callout) .city-button:hover { background: #d9e1c6; }
+.city-home :is(.city-map-intro,.city-callout) .city-button:hover { background: #e6d5b7; }
 .city-map-area {
     isolation: isolate;
     display: grid;
@@ -337,10 +337,10 @@ html[data-city-theme="dark"] .city-scene::after { background: linear-gradient(90
     z-index: 1;
     border: 1px solid var(--city-line);
     border-radius: 8px;
-    background: #dce0ce;
+    background: #e1ddcf;
 }
 .city-map-area .leaflet-tile-pane {
-    filter: grayscale(.78) sepia(.17) hue-rotate(28deg) saturate(.82) contrast(.87) brightness(1.04);
+    filter: grayscale(.82) sepia(.17) saturate(.8) contrast(.88) brightness(1.04);
 }
 .city-map-area .leaflet-tile { scale: 1.004; }
 html[data-city-theme="dark"] .city-map-area #pulseMap { background: #2b3930; }
