@@ -101,14 +101,13 @@
                     <span class="form-label" id="categoryLabel">Category</span>
                     <span class="ai-suggested-tag" data-ai-tag="category" hidden>AI suggested</span>
                     <div class="category-grid" role="radiogroup" aria-labelledby="categoryLabel">
-                        {% for value, label in form.fields.category.choices %}
-                            {% if value %}
-                                <label class="category-option">
-                                    <input type="radio" name="{{ form.category.html_name }}" value="{{ value }}"
-                                           {% if form.category.value == value %}checked{% endif %} required>
-                                    <span>{{ label }}</span>
-                                </label>
-                            {% endif %}
+                        {% for code, label, icon, hint in report_categories %}
+                            <label class="category-option">
+                                <input type="radio" name="{{ form.category.html_name }}" value="{{ code }}"
+                                       {% if form.category.value == code %}checked{% endif %} required>
+                                {% include '_category_icon.html' %}
+                                <span>{{ label }}</span>
+                            </label>
                         {% endfor %}
                     </div>
                     {% if form.category.errors %}<div class="errorlist">{{ form.category.errors }}</div>{% endif %}

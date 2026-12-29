@@ -1,0 +1,2 @@
+{% load static %}
+<svg class="icon category-symbol" data-category="{{ code }}" aria-hidden="true"><use href="{% if icon == 'circle' or icon == 'circle-alert' %}{% static 'icons/keyline.svg' %}{% else %}{% static 'icons/lucide-home.svg' %}{% endif %}#{{ icon }}"></use></svg>

@@ -16,10 +16,10 @@
     {% include '_staff_workspace_nav.html' %}
 
     <div class="stat-grid metric-cards">
-        <div class="stat"><span class="stat-label">Reports in scope</span><strong class="stat-value">{{ total }}</strong><span class="stat-detail">Visible to your role</span></div>
-        <div class="stat"><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved or confirmed reports</span></div>
-        <div class="stat"><span class="stat-label">Statuses recorded</span><strong class="stat-value">{{ by_status|length }}</strong><span class="stat-detail">Distinct recorded statuses</span></div>
-        <div class="stat"><span class="stat-label">Categories in use</span><strong class="stat-value">{{ by_category|length }}</strong><span class="stat-detail">Across this scope</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg><span class="stat-label">Reports in scope</span><strong class="stat-value">{{ total }}</strong><span class="stat-detail">Visible to your role</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clock"></use></svg><span class="stat-label">Average resolution</span><strong class="stat-value">{% if avg_resolution_hours is not None %}{{ avg_resolution_hours }}h{% else %}—{% endif %}</strong><span class="stat-detail">Resolved or confirmed reports</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#chart-bar"></use></svg><span class="stat-label">Statuses recorded</span><strong class="stat-value">{{ by_status|length }}</strong><span class="stat-detail">Distinct recorded statuses</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#list-filter"></use></svg><span class="stat-label">Categories in use</span><strong class="stat-value">{{ by_category|length }}</strong><span class="stat-detail">Across this scope</span></div>
     </div>
 
     <p class="analytics-scale small muted">Each horizontal bar shows a share of the {{ total }} report{{ total|pluralize }} in scope. The number beside it is the report count.</p>

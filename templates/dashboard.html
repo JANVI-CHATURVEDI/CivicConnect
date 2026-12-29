@@ -41,10 +41,10 @@
     {% endif %}
 
     <div class="stat-grid metric-cards">
-        <div class="stat"><span class="stat-label">In scope</span><strong class="stat-value">{{ stats.total }}</strong><span class="stat-detail">Reports visible to you</span></div>
-        <div class="stat"><span class="stat-label">Awaiting action</span><strong class="stat-value">{{ stats.reported }}</strong><span class="stat-detail">Status: reported</span></div>
-        <div class="stat"><span class="stat-label">In progress</span><strong class="stat-value">{{ stats.progress }}</strong><span class="stat-detail">Status: in progress</span></div>
-        <div class="stat"><span class="stat-label">Resolved</span><strong class="stat-value">{{ stats.resolved }}</strong><span class="stat-detail">Resolved or confirmed</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg><span class="stat-label">In scope</span><strong class="stat-value">{{ stats.total }}</strong><span class="stat-detail">Reports visible to you</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clock"></use></svg><span class="stat-label">Awaiting action</span><strong class="stat-value">{{ stats.reported }}</strong><span class="stat-detail">Status: reported</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#wrench"></use></svg><span class="stat-label">In progress</span><strong class="stat-value">{{ stats.progress }}</strong><span class="stat-detail">Status: in progress</span></div>
+        <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-check"></use></svg><span class="stat-label">Resolved</span><strong class="stat-value">{{ stats.resolved }}</strong><span class="stat-detail">Resolved or confirmed</span></div>
     </div>
 
     {% if attention_counts.overdue or attention_counts.review or attention_counts.escalated or selected_attention %}

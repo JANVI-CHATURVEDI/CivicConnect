@@ -131,11 +131,30 @@ def _run_analysis_and_apply(report, image_bytes=None, image_mime_type=None, excl
     return analysis
 
 
+def _report_categories(choices):
+    category_details = {
+        "road": ("triangle-alert", "Potholes and broken surfaces"),
+        "water": ("drop", "Burst pipes and leaking mains"),
+        "garbage": ("recycle", "Full bins and missed collections"),
+        "light": ("lightbulb", "Dark or flickering street lamps"),
+        "tree": ("tree", "Trees blocking roads or paths"),
+        "manhole": ("circle", "Missing or damaged covers"),
+        "traffic": ("car", "Faulty lights at crossings"),
+        "other": ("circle-alert", "Other public safety concerns"),
+    }
+    return [
+        (code, label, *category_details.get(code, ("circle-alert", "")))
+        for code, label in choices
+        if code
+    ]
+
+
 def _form_context(form, **extra):
     context = {
         "form": form,
         "states": STATES,
         "quick_report_enabled": feature_enabled("QUICK_REPORT"),
+        "report_categories": _report_categories(form.fields["category"].choices),
     }
     context.update(extra)
     return context
@@ -282,26 +301,13 @@ def home(request):
         .exclude(rating_feedback="")
         .order_by("-rating", "-resolved_at")[:3]
     )
-    category_details = {
-        "road": ("triangle-alert", "Potholes and broken surfaces"),
-        "water": ("drop", "Burst pipes and leaking mains"),
-        "garbage": ("recycle", "Full bins and missed collections"),
-        "light": ("lightbulb", "Dark or flickering street lamps"),
-        "tree": ("tree", "Trees blocking roads or paths"),
-        "manhole": ("circle", "Missing or damaged covers"),
-        "traffic": ("car", "Faulty lights at crossings"),
-        "other": ("circle-alert", "Other public safety concerns"),
-    }
     return render(
         request,
         "home.html",
         {
             "walkthrough_video": video_path if finders.find(video_path) else None,
             "live_issues": live_issues,
-            "report_categories": [
-                (code, label, *category_details.get(code, ("circle-alert", "")))
-                for code, label in Report.CATEGORIES
-            ],
+            "report_categories": _report_categories(Report.CATEGORIES),
             "states": STATES,
             "voices": voices,
             "stats": {

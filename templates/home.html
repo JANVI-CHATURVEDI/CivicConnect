@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}CivicConnect — Building a Better City{% endblock %}
 {% block description %}Report civic issues, follow their progress, and see recorded repairs in Civic Pulse.{% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=14">{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=15">{% endblock %}
 
 
 {% block content %}
@@ -59,14 +59,14 @@
     </section>
 
     <section class="city-how" id="how-it-works">
-        <div class="shell city-walkthrough">
-            <a class="city-impact-image" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><img src="{% static 'images/better-city-park.webp' %}" alt="" loading="lazy"><span class="city-play" aria-hidden="true">▶</span><strong>Watch CivicConnect in Action</strong></a>
+        <div class="shell city-walkthrough" data-walkthrough>
+            <a class="city-impact-image" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><img src="{% static 'images/better-city-park.webp' %}" alt="" loading="lazy"><span class="city-play" aria-hidden="true"><svg class="icon"><use href="{% static 'icons/keyline.svg' %}#play"></use></svg></span><strong>Watch CivicConnect in Action</strong></a>
             <div>
                 <h2>How It Works</h2>
                 <ol class="city-steps">
-                    <li><h3>Capture the details</h3><p>Describe the issue, mark its location and add an optional photo.</p></li>
-                    <li><h3>Track the progress</h3><p>Open My reports to see who’s handling it and what changed.</p></li>
-                    <li><h3>See the fix</h3><p>Confirm the repair or reopen the report if work remains.</p></li>
+                    <li data-scene="{% static 'images/better-city-pothole.webp' %}"><h3>Capture the details</h3><p>Describe the issue, mark its location and add an optional photo.</p></li>
+                    <li data-scene="{% static 'images/better-city-park.webp' %}"><h3>Track the progress</h3><p>Open My reports to see who’s handling it and what changed.</p></li>
+                    <li data-scene="{% static 'images/better-city-repaired-road.webp' %}"><h3>See the fix</h3><p>Confirm the repair or reopen the report if work remains.</p></li>
                 </ol>
             </div>
         </div>
@@ -111,11 +111,24 @@
     {% if voices %}
     <section class="shell city-feedback" id="feedback">
         <div><p class="city-overline">What Our Citizens Say</p><h2>Real People. <br>Real Impact.</h2><p>Your reports help build a safer, cleaner and more accountable city.</p><a class="city-button city-button-outline" href="{% url 'public_reports' %}#public-reports">Browse Public Reports <span aria-hidden="true">→</span></a></div>
-        <div class="city-feedback-content">
-            <div class="city-feedback-list">
-                {% for report in voices %}
-                <article><div class="city-stars" aria-label="Rated {{ report.rating }} out of 5">{% for star in "12345" %}<span aria-hidden="true">{% if forloop.counter <= report.rating %}★{% else %}☆{% endif %}</span>{% endfor %}</div><blockquote>“{{ report.rating_feedback|truncatechars:140 }}”</blockquote><p>{{ report.title|truncatechars:56 }} · {{ report.resolved_at|date:"M Y" }}</p></article>
-                {% endfor %}
+        <div class="city-feedback-content" data-feedback>
+            <div class="feedback-viewport">
+                <div class="city-feedback-list">
+                    {% for report in voices %}
+                    <article>
+                        <div class="city-stars" aria-label="Rated {{ report.rating }} out of 5">
+                            {% for star in "12345" %}<span aria-hidden="true">{% if forloop.counter <= report.rating %}★{% else %}☆{% endif %}</span>{% endfor %}
+                        </div>
+                        <blockquote>“{{ report.rating_feedback|truncatechars:140 }}”</blockquote>
+                        <p>{{ report.title|truncatechars:56 }} · {{ report.resolved_at|date:"M Y" }}</p>
+                    </article>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="feedback-controls" hidden>
+                <button type="button" aria-label="Previous review"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-left"></use></svg></button>
+                <span role="status" aria-live="polite"></span>
+                <button type="button" aria-label="Next review"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-right"></use></svg></button>
             </div>
         </div>
     </section>
@@ -147,4 +160,11 @@
     </div>
 </dialog>
 {% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if voices|length > 1 %}
+<script src="{% static 'vendor/embla-8.6.0/embla-carousel.umd.js' %}" defer></script>
+{% endif %}
+<script src="{% static 'city-sections.js' %}" defer></script>
 {% endblock %}
