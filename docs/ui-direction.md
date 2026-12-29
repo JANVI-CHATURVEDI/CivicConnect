@@ -19,8 +19,8 @@ Supporting guidance: [Carbon's spacing system](https://www.carbondesignsystem.co
 
 - **Canvas:** white and pale blue. Dark navy ink carries headings and body text. Blue marks primary action and navigation; amber, red, and green belong to semantic states.
 - **Typography:** Inter for interface and headings, IBM Plex Mono for small overlines and data labels, Fraunces only for the homepage's italic emphasis. Large headings use a tight line height; body copy keeps a comfortable reading width.
-- **Width and spacing:** one `--content` width of 1240px for header, content, and footer. Desktop home sections use 76–124px of separation. Functional screens use tighter spacing within cards and broader spacing between groups.
-- **Surfaces:** white panels with thin cool borders and soft elevation. Strong shadows and image treatments appear only where they help foreground a primary object.
+- **Width and spacing:** one `--content` width of 1240px for header, content, and footer. Desktop home sections use 88–136px of separation. Functional screens use tighter spacing within records and broader spacing between groups.
+- **Surfaces:** the city hero and its metric ribbon establish the first impression. Process cards, category rows, and interior page headers use thin rules and little or no shadow. The dark impact band anchors the otherwise white home page.
 - **Controls:** clear primary and secondary actions, 44px minimum button height, visible focus, hover that preserves contrast, and active feedback without large movement.
 - **Motion:** short hover lifts and restrained entrance animation; reduce or remove them when the user requests reduced motion.
 - **Responsive behavior:** navigation becomes a compact menu, grids collapse without horizontal overflow, and the city hero remains legible on narrow screens.
