@@ -41,22 +41,17 @@
         videoDialog.addEventListener("close", () => { video.pause(); });
     }
 
-    if ("IntersectionObserver" in window && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        const revealSections = document.querySelectorAll(
-            ".city-home .city-how, .city-home .city-categories, .city-home .city-impact, .city-home .city-feedback, .city-home .city-bottom"
-        );
-        const revealObserver = new IntersectionObserver((entries, observer) => {
-            entries.forEach((entry) => {
-                if (!entry.isIntersecting) return;
-                entry.target.classList.add("is-visible");
-                observer.unobserve(entry.target);
+    const controls = document.querySelector(".city-controls");
+    if (controls) {
+        const reports = document.querySelectorAll(".city-live-record");
+        let current = 0;
+        controls.hidden = false;
+        controls.querySelectorAll("button").forEach((button) => {
+            button.addEventListener("click", () => {
+                reports[current].hidden = true;
+                current = (current + Number(button.dataset.step) + reports.length) % reports.length;
+                reports[current].hidden = false;
             });
-        }, { rootMargin: "0px 0px -6% 0px", threshold: 0.08 });
-
-        revealSections.forEach((section) => {
-            if (section.getBoundingClientRect().top < window.innerHeight) return;
-            section.classList.add("civic-enter");
-            revealObserver.observe(section);
         });
     }
 })();

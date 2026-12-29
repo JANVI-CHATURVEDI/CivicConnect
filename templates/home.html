@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}CivicConnect — Building a Better City{% endblock %}
 {% block description %}Report civic issues, follow their progress, and see recorded repairs in Civic Pulse.{% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=3">{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=8">{% endblock %}
 
 
 {% block content %}
@@ -13,7 +13,7 @@
         <div class="shell city-hero-inner">
             <div class="city-hero-text">
                 <span class="city-kicker"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#map-pin"></use></svg> Together for a Better City</span>
-                <h1 id="city-title">Report it.<br>Follow it.<br>See it <em>fixed.</em></h1>
+                <h1 id="city-title"><span>Report it.</span> <span>Follow it.</span> <span>See it <em>fixed.</em></span></h1>
                 <p>A transparent platform to report civic issues, track progress and build a cleaner, safer and smarter community.</p>
                 <div class="city-actions">
                     <a class="city-button" href="{% url 'new' %}">Report an issue <span aria-hidden="true">→</span></a>
@@ -21,14 +21,23 @@
                 </div>
             </div>
             <aside class="city-live" aria-label="Latest public updates">
-                <a class="city-live-head" href="{% url 'public_reports' %}"><span><i></i>Live Updates</span><span aria-hidden="true">↔</span></a>
-                {% for issue in live_issues|slice:":4" %}
-                    <a class="city-live-record" href="{% url 'public_reports' %}" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}">
-                        {% include '_city_report_image.html' %}
-                        <span><strong>{{ issue.title }}</strong><small>{{ issue.get_category_display }} · <time datetime="{{ issue.created_at|date:'c' }}">{{ issue.created_at|date:"M j" }}</time></small></span>
-                        <em class="city-live-status" data-status="{{ issue.status }}">{{ issue.get_status_display }}</em>
+                <div class="city-live-head">
+                    <a href="{% url 'public_reports' %}">Live Updates</a>
+                    {% if live_issues|length > 1 %}
+                    <div class="city-controls" hidden>
+                        <button type="button" aria-label="Previous report" data-step="-1">←</button>
+                        <button type="button" aria-label="Next report" data-step="1">→</button>
+                    </div>
+                    {% endif %}
+                </div>
+                <div aria-live="polite" aria-atomic="true">
+                    {% for issue in live_issues %}
+                    <a class="city-live-record" href="{% url 'public_reports' %}#public-reports" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}"{% if not forloop.first %} hidden{% endif %}>
+                        <strong>{{ issue.title|truncatechars:65 }}</strong>
+                        <small><span data-status="{{ issue.status }}">{{ issue.get_status_display }}</span> · {{ issue.created_at|date:"M j" }}{% if issue.state %} · {{ issue.state }}{% endif %}</small>
                     </a>
-                {% empty %}<p>No public updates yet.</p>{% endfor %}
+                    {% empty %}<p>No public updates yet.</p>{% endfor %}
+                </div>
             </aside>
         </div>
     </section>
@@ -64,7 +73,14 @@
     <section class="shell city-impact">
         <a class="city-impact-image" href="{{ walkthrough_url|default:'#how-it-works' }}" data-city-dialog="{% if walkthrough_url %}city-video{% else %}city-walkthrough{% endif %}"><img src="{% static 'images/better-city-park.webp' %}" alt="" loading="lazy"><span class="city-play" aria-hidden="true">▶</span><strong>Watch CivicConnect in Action</strong></a>
         <div class="city-impact-copy"><h2>A Cleaner, Safer, Greener City</h2><p>Together, we can build a better tomorrow with transparent governance and active citizens.</p><a class="city-button" href="{% url 'public_reports' %}">Explore Civic Pulse <span aria-hidden="true">→</span></a></div>
-        <dl class="city-impact-stats"><div><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#leaf"></use></svg><dt>Issues Reported</dt><dd>{{ stats.total }}</dd></div><div><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#circle-check"></use></svg><dt>Resolved This Month</dt><dd>{{ stats.resolved_this_month }}</dd></div><div><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#clock"></use></svg><dt>Average Resolution Time</dt><dd>{% if stats.avg_h is not None %}{{ stats.avg_h }}h{% else %}—{% endif %}</dd></div></dl>
+        <div class="city-impact-stats">
+            {% if stats.total %}
+            <strong>{{ stats.resolution_rate }}%</strong>
+            <p>{{ stats.resolved }} of {{ stats.total }} public reports marked resolved or confirmed</p>
+            <progress aria-label="Reports resolved or confirmed" value="{{ stats.resolved }}" max="{{ stats.total }}"></progress>
+            <p>{{ stats.resolved_this_month }} resolved this month</p>
+            {% else %}<p>No public reports yet.</p>{% endif %}
+        </div>
     </section>
 
     {% if voices %}
@@ -84,8 +100,12 @@
         <section class="city-updates">
             <header><h2><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#megaphone"></use></svg> Latest Updates</h2><p>Stay informed with the latest public reports and activity.</p><a class="city-button city-button-outline" href="{% url 'public_reports' %}#public-reports">View All <span aria-hidden="true">→</span></a></header>
             <div class="city-update-list">
-                {% for issue in live_issues|slice:":3" %}
-                <a href="{% url 'public_reports' %}" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}">{% include '_city_report_image.html' %}<time datetime="{{ issue.created_at|date:'c' }}">{{ issue.created_at|date:"M j, Y" }}</time><strong>{{ issue.title|truncatechars:65 }}</strong></a>
+                {% for issue in live_issues %}
+                <a href="{% url 'public_reports' %}" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}">
+                    {% include '_city_report_image.html' %}
+                    <span><strong>{{ issue.title }}</strong><small>{{ issue.get_category_display }}{% if issue.state %} · {{ issue.state }}{% endif %} · <time datetime="{{ issue.created_at|date:'c' }}">{{ issue.created_at|date:"M j, Y" }}</time></small></span>
+                    <span data-status="{{ issue.status }}">{{ issue.get_status_display }}</span>
+                </a>
                 {% empty %}<p>No public reports yet.</p>{% endfor %}
             </div>
         </section>
