@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 {% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/city-editorial.css' %}?v=7">{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/city-editorial.css' %}?v=8">{% endblock %}
 
 
 {% block content %}
@@ -87,7 +87,12 @@
         <div class="city-map-area">
             <div id="pulseMap" aria-label="Map of recent public reports" data-home-map
                  data-preview-template="{% url 'public_report_preview' 0 %}"></div>
-            <p id="mapStatus" class="city-map-status" role="status">Explore the <a href="{% url 'public_reports' %}#public-reports">public report list</a> for more details.</p>
+            <div class="city-map-toolbar">
+                <p id="mapStatus" class="city-map-status" role="status">Explore the <a href="{% url 'public_reports' %}#public-reports">public report list</a> for more details.</p>
+                <button class="city-map-reset" type="button" data-home-map-reset hidden>
+                    <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#refresh-cw"></use></svg> Reset view
+                </button>
+            </div>
             {{ home_map_points|json_script:"pulse-points" }}
         </div>
     </section>

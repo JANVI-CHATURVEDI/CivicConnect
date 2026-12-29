@@ -1015,6 +1015,7 @@
     }
     
     var mapStatus = $("#mapStatus");
+    var isHomeMap = pulseMap.hasAttribute("data-home-map");
     
     if (typeof L === "undefined") {
       if (mapStatus) mapStatus.textContent = "The map library did not load. Use the report list below.";
@@ -1043,13 +1044,71 @@
         var cluster = typeof L.markerClusterGroup === "function" ? L.markerClusterGroup({ maxClusterRadius: 46 }) : null;
         
         var previewTemplate = pulseMap.dataset.previewTemplate;
-        points.forEach(function (point, index) {
+        var markerGroups = points.map(function (point) { return [point]; });
+        if (isHomeMap) {
+          var pointsByLocation = new Map();
+          points.forEach(function (point) {
+            var locationKey = point.lat + "," + point.lng;
+            if (!pointsByLocation.has(locationKey)) pointsByLocation.set(locationKey, []);
+            pointsByLocation.get(locationKey).push(point);
+          });
+          markerGroups = Array.from(pointsByLocation.values());
+        }
+        markerGroups.forEach(function (reportsAtPoint, index) {
+          var point = reportsAtPoint[0];
           if (previewTemplate) {
+            var hasMultipleReports = reportsAtPoint.length > 1;
+            var pinSize = isHomeMap ? 34 : 22;
+            var pinLabel = hasMultipleReports
+              ? reportsAtPoint.length + " reports near this location"
+              : point.title + " · " + point.status_label;
             var publicMarker = L.marker([point.lat, point.lng], {
-              icon: L.divIcon({ className: "civic-map-pin", iconSize: [22, 22], iconAnchor: [11, 11] }),
-              title: point.title + " · " + point.status_label,
+              icon: L.divIcon({
+                className: hasMultipleReports ? "civic-map-pin civic-map-pin-group" : "civic-map-pin",
+                html: hasMultipleReports ? String(reportsAtPoint.length) : false,
+                iconSize: [pinSize, pinSize],
+                iconAnchor: [pinSize / 2, pinSize / 2],
+              }),
+              title: pinLabel,
               keyboard: true,
             });
+
+            if (hasMultipleReports) {
+              var locationList = document.createElement("div");
+              locationList.className = "city-map-report-group";
+              var locationTitle = document.createElement("strong");
+              locationTitle.textContent = pinLabel;
+              var groupedReports = document.createElement("ul");
+              reportsAtPoint.forEach(function (report) {
+                var row = document.createElement("li");
+                var button = document.createElement("button");
+                button.type = "button";
+                button.textContent = report.title;
+                button.dataset.previewId = report.id;
+                button.dataset.previewUrl = previewTemplate.replace(/0\/$/, report.id + "/");
+                button.addEventListener("click", function (event) {
+                  event.stopPropagation();
+                  openPublicReportPreview(button);
+                });
+                row.append(button);
+                groupedReports.append(row);
+              });
+              locationList.append(locationTitle, groupedReports);
+              publicMarker.bindPopup(locationList, { maxWidth: 265, maxHeight: 160, autoPanPadding: [18, 26] });
+              publicMarker.on("add", function () {
+                var markerElement = publicMarker.getElement();
+                markerElement.setAttribute("aria-label", pinLabel);
+                markerElement.onkeydown = function (event) {
+                  if (event.key !== "Enter" && event.key !== " ") return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  publicMarker.openPopup();
+                  locationList.querySelector("button").focus({ preventScroll: true });
+                };
+              });
+              publicMarker.addTo(pulse);
+              return;
+            }
             function openMarkerPreview() {
               var element = publicMarker.getElement();
               if (!element) return;
@@ -1108,15 +1167,19 @@
         
         if (cluster) pulse.addLayer(cluster);
         
-        pulse.fitBounds(
-          points.map(function (point) {
-            return [point.lat, point.lng];
-          }),
-          { padding: [25, 25], maxZoom: 11 }
-        );
+        var reportBounds = L.latLngBounds(points.map(function (point) { return [point.lat, point.lng]; }));
+        function fitReports() {
+          pulse.fitBounds(reportBounds, { padding: [32, 32], maxZoom: isHomeMap ? 12 : 11, animate: false });
+        }
+        fitReports();
+        var resetView = isHomeMap && $("[data-home-map-reset]", pulseMap.parentElement);
+        if (resetView) {
+          resetView.hidden = false;
+          resetView.addEventListener("click", fitReports);
+        }
         
-        if (mapStatus && pulseMap.hasAttribute("data-home-map")) {
-          mapStatus.textContent = points.length + " recent public reports mapped. Select a marker to open its report.";
+        if (mapStatus && isHomeMap) {
+          mapStatus.textContent = points.length + " recent " + (points.length === 1 ? "report" : "reports") + " mapped. Select a marker for details.";
         } else if (mapStatus) {
           var totalReports = Number(pulseMap.getAttribute("data-total-reports")) || points.length;
           mapStatus.textContent =
