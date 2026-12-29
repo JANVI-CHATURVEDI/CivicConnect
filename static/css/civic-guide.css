@@ -190,10 +190,9 @@ html[data-city-theme="dark"] .civic-guide {
     gap: clamp(20px, 4vw, 50px);
     padding: clamp(24px, 5vw, 65px);
     border-radius: 25px;
-    background: linear-gradient(135deg, #0d243c, #103f52);
+    background: var(--guide-surface);
 }
-.privacy-hero h1 { color: #f6fbff; }
-.privacy-hero-copy p { margin: 17px 0 0; max-width: 44ch; color: #d0e4f0; }
+.privacy-hero-copy p { margin: 17px 0 0; max-width: 44ch; }
 .privacy-map { overflow: hidden; margin: 0; border: 1px solid #718d73; border-radius: 17px; background: #142c1e; }
 .privacy-map-grid {
     display: grid;

@@ -45,7 +45,7 @@
             { clipPath: 'inset(0)', opacity: 1, transform: 'translateY(0)' },
         ], 390);
         const introduction = stage.querySelector('p');
-        if (introduction) animate(introduction, [{ opacity: .4, translate: '0 5px' }, { opacity: 1, translate: '0 0' }], 310, 100);
+        if (introduction) animate(introduction, [{ translate: '0 5px' }, { translate: '0 0' }], 310, 100);
         const photo = stage.querySelector('.faq-hero-photo');
         if (photo) animate(photo, [{ clipPath: 'inset(0 18% 0 0)' }, { clipPath: 'inset(0)' }], 480);
     }
