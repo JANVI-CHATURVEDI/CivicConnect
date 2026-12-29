@@ -2,12 +2,23 @@
 <footer class="city-footer">
     <div class="shell city-footer-main">
         <div>{% include '_civic_brand.html' %}<p>Transparent. Accountable. Together.</p></div>
-        <nav aria-label="Footer navigation"><a href="{% url 'home' %}#about">About</a><a href="{% url 'public_reports' %}">Civic Pulse</a><a href="{% url 'site_faq' %}">FAQ</a><a href="{% url 'site_privacy' %}">Privacy</a><a href="{% url 'site_terms' %}">Terms</a></nav>
-        <nav class="city-footer-tools" aria-label="CivicConnect shortcuts">
-            <a href="{% url 'new' %}" aria-label="Report an issue" title="Report an issue"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#send"></use></svg></a>
-            <a href="{% url 'home' %}#how-it-works" data-city-dialog="city-walkthrough" aria-label="Watch how it works" title="Watch how it works"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#play"></use></svg></a>
-            <a href="{% url 'api_stats' %}" aria-label="Public statistics API" title="Public statistics API"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#chart-bar"></use></svg></a>
-            <a href="{% if user.is_authenticated %}{% url 'profile' %}{% else %}{% url 'login' %}{% endif %}" aria-label="{% if user.is_authenticated %}Account{% else %}Sign in{% endif %}" title="{% if user.is_authenticated %}Account{% else %}Sign in{% endif %}"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/lucide-home.svg' %}#user"></use></svg></a>
+        <nav aria-label="Reporting">
+            <strong>Reports</strong>
+            <a href="{% url 'new' %}">Report an issue</a>
+            <a href="{% url 'home' %}#how-it-works">How it works</a>
+            <a href="{% if user.is_authenticated %}{% url 'profile' %}{% else %}{% url 'login' %}{% endif %}">{% if user.is_authenticated %}Account{% else %}Sign in{% endif %}</a>
+        </nav>
+        <nav aria-label="Public information">
+            <strong>Explore</strong>
+            <a href="{% url 'home' %}#about">About</a>
+            <a href="{% url 'public_reports' %}">Civic Pulse</a>
+            <a href="{% url 'api_stats' %}">Public statistics API</a>
+        </nav>
+        <nav aria-label="Footer navigation">
+            <strong>Help &amp; policies</strong>
+            <a href="{% url 'site_faq' %}">FAQ</a>
+            <a href="{% url 'site_privacy' %}">Privacy</a>
+            <a href="{% url 'site_terms' %}">Terms</a>
         </nav>
     </div>
     <p class="shell city-copyright">© {% now "Y" %} CivicConnect. All rights reserved.</p>

@@ -298,7 +298,7 @@ html[data-city-theme="dark"] body.interior-page {
   background: radial-gradient(ellipse 85% 420px at 98% 0, #203e65, transparent 95%), var(--paper);
 }
 
-html[data-city-theme="dark"] .interior-page :is(.page-header, .dash-head, .pulse-head, .auth-aside, .metric-cards .stat) {
+html[data-city-theme="dark"] .interior-page .auth-aside {
   background: linear-gradient(115deg, #162943, #223d60);
   border-color: var(--line);
 }

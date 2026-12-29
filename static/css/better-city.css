@@ -145,6 +145,12 @@ html[data-city-theme="dark"] .city-home :is([data-status="confirmed"], [data-sta
 .city-category:is(:hover,:focus-visible) { color: var(--city-blue); background: var(--city-paper); }
 .city-category:hover .icon:last-child { transform: translate(2px,-2px); color: inherit; }
 
+html[data-city-theme="dark"] :is(.city-categories, .city-updates, .city-feedback) .city-button {
+    background: #194c91;
+    color: white;
+    border-color: #67a4ed;
+}
+html[data-city-theme="dark"] :is(.city-categories, .city-updates, .city-feedback) .city-button:hover { background: #0960c9; }
 .city-how { background: var(--city-paper); margin-top: var(--city-section-gap); }
 .city-walkthrough { grid-template-columns: 1.25fr 1fr; margin-top: 0; padding-block: clamp(40px,5vw,80px); align-items: stretch; }
 .city-steps { list-style: none; margin: 30px 0 0; padding: 0; counter-reset: step; }
@@ -281,8 +287,6 @@ html[data-city-theme="dark"] .city-home :is([data-status="confirmed"], [data-sta
     .city-update-list a { gap: 10px; flex-wrap: wrap; }
     .city-report-image img { width: 64px; height: 66px; }
     .city-update-list [data-status] { max-width: 75px; }
-    .city-category-grid { gap: 8px; }
-    .city-callout { padding: 28px 20px; }
 }
 @media (max-width: 370px) {
     .city-actions .city-button { padding-inline: 7px; }

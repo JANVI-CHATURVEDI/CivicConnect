@@ -50,32 +50,32 @@
 
     <div class="stat-grid metric-cards pulse-metrics">
         <div class="stat">
-            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#file-text"></use></svg>
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg>
             <span class="stat-label">Public reports</span>
             <strong class="stat-value">{{ summary.total }}</strong>
             <span class="stat-detail">Reports matching these filters</span>
         </div>
         <div class="stat">
-            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#circle-check"></use></svg>
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-check"></use></svg>
             <span class="stat-label">Marked resolved</span>
             <strong class="stat-value">{% if summary.resolved_share is not None %}{{ summary.resolved_share }}%{% else %}—{% endif %}</strong>
             <span class="stat-detail">{{ summary.resolved }} reports resolved or confirmed{% if summary.verified_share is not None %} · ✓ {{ summary.verified_share }}% passed a verified check{% endif %}</span>
         </div>
         <div class="stat">
-            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#clock"></use></svg>
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clock"></use></svg>
             <span class="stat-label">Median resolution</span>
             <strong class="stat-value">{% if summary.median_resolution_hours is not None %}{{ summary.median_resolution_hours }}h{% else %}—{% endif %}</strong>
             <span class="stat-detail">Between filing and resolution timestamp</span>
         </div>
         <div class="stat">
-            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#triangle-alert"></use></svg>
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#triangle-alert"></use></svg>
             <span class="stat-label">Open past target</span>
             <strong class="stat-value">{{ summary.overdue }}</strong>
             <span class="stat-detail">{% if summary.overdue_share is not None %}{{ summary.overdue_share }}% of open reports{% else %}No open reports{% endif %}</span>
         </div>
         {% if clustering_enabled %}
         <div class="stat">
-            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/civic-home.svg' %}#chart-bar"></use></svg>
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#chart-bar"></use></svg>
             <span class="stat-label">Grouped issues</span>
             <strong class="stat-value">{{ summary.grouped_issues }}</strong>
             <span class="stat-detail">{{ summary.grouped_issues }} grouped issue{{ summary.grouped_issues|pluralize }}</span>

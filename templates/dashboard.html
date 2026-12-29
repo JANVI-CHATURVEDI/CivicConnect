@@ -20,18 +20,18 @@
                 {% endif %}
             </p>
         </div>
-        <div class="cluster">
+        <div class="cluster queue-shortcuts">
+            <nav class="field-section-links field-form-index" aria-label="Work queue sections">
+                <a href="#queue-filters">Filter reports</a>
+                <a href="#dashboardMap">Queue map</a>
+                <a href="#bulkForm">Report list</a>
+            </nav>
+
             <a class="btn-secondary btn-sm" href="{% url 'export_csv' %}?{{ request.GET.urlencode }}">Export CSV</a>
         </div>
     </div>
 
     {% include '_staff_workspace_nav.html' %}
-
-    <nav class="field-section-links field-form-index" aria-label="Work queue sections">
-        <a href="#queue-filters">Filter reports</a>
-        <a href="#dashboardMap">Queue map</a>
-        <a href="#bulkForm">Report list</a>
-    </nav>
 
     {% if safety_enabled and safety_unacked_count %}
         <div class="safety-banner" role="alert">

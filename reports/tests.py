@@ -260,6 +260,17 @@ class ReportWorkflowTests(TestCase):
 
 @override_settings(GEMINI_API_KEY="")
 class PublicPagesTests(TestCase):
+    def test_home_category_links_preselect_the_matching_report_option(self):
+        home = self.client.get("/")
+        self.client.force_login(User.objects.create_user("category_reporter"))
+        for code, label in Report.CATEGORIES:
+            with self.subTest(category=code):
+                url = f"/report/new/?category={code}"
+                self.assertContains(home, f'href="{url}"')
+                self.assertContains(home, f"<strong>{label}</strong>")
+                response = self.client.get(url)
+                self.assertEqual(response.context["form"]["category"].value(), code)
+
     def test_transparency_page_loads_without_login(self):
         resp = self.client.get("/transparency/")
         self.assertEqual(resp.status_code, 200)
