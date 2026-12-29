@@ -36,4 +36,14 @@ function enableFeedback(section) {
     updateControls();
 }
 
+document.querySelectorAll('img[data-home-photo]').forEach(image => {
+    function updatePhotoAvailability() {
+        image.toggleAttribute('data-photo-ready', image.naturalWidth > 0);
+    }
+
+    image.addEventListener('load', updatePhotoAvailability);
+    image.addEventListener('error', updatePhotoAvailability);
+    if (image.complete) updatePhotoAvailability();
+});
+
 document.querySelectorAll('[data-feedback]').forEach(enableFeedback);

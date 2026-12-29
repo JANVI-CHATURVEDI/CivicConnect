@@ -1,7 +1,7 @@
 {% load static %}
-<a class="city-category{% if photo %} has-photo{% endif %}" href="{% url 'new' %}?category={{ code }}">
+<a class="city-category" href="{% url 'new' %}?category={{ code }}">
     {% include '_category_icon.html' %}
     <span><strong>{{ label }}</strong><small>{{ hint }}</small></span>
     <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-up-right"></use></svg>
-    {% if photo %}<img src="{{ photo.url }}" alt="" width="100" height="84" loading="lazy" decoding="async">{% endif %}
+    {% if photo %}<img data-home-photo src="{{ photo.url }}" alt="" width="100" height="84" loading="lazy" decoding="async">{% endif %}
 </a>
