@@ -288,6 +288,7 @@ def home(request):
         {
             "walkthrough_video": video_path if finders.find(video_path) else None,
             "live_issues": live_issues,
+            "states": STATES,
             "voices": voices,
             "stats": {
                 "total": total,
