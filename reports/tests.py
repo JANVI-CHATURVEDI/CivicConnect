@@ -965,7 +965,7 @@ class PublicDataPrivacyTests(TestCase):
     def test_flagged_report_preview_404(self):
         self.assertEqual(self.client.get(f"/transparency/report/{self.flagged.id}/").status_code, 404)
 
-    def test_civic_pulse_paginates_matching_public_reports(self):
+    def test_civic_pulse_shows_only_five_latest_matching_public_reports(self):
         Report.objects.bulk_create(
             [
                 Report(
@@ -979,13 +979,16 @@ class PublicDataPrivacyTests(TestCase):
                 for number in range(12)
             ]
         )
-        first = self.client.get("/transparency/", {"state": "UP", "category": "road", "period": "all"})
-        self.assertEqual(len(first.context["report_page"]), 12)
-        self.assertContains(first, "state=UP&amp;category=road&amp;period=all&amp;page=2#public-reports")
-        second = self.client.get(
+        response = self.client.get(
             "/transparency/", {"state": "UP", "category": "road", "period": "all", "page": 2}
         )
-        self.assertEqual([row["id"] for row in second.context["report_page"]], [self.public.id])
+        self.assertEqual(
+            [row["title"] for row in response.context["latest_reports"]],
+            [f"Road report {number}" for number in range(11, 6, -1)],
+        )
+        self.assertContains(response, "5 most recent of 13 matching reports")
+        self.assertContains(response, "/transparency/reports/?state=UP&amp;category=road")
+        self.assertNotContains(response, 'aria-label="Public report pages"')
 
     def test_public_directory_searches_public_fields_and_hides_private_details(self):
         response = self.client.get("/transparency/reports/", {"q": "pothole Uttar Pradesh"})

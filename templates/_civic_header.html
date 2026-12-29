@@ -5,7 +5,7 @@
         <nav id="mainNav" class="main-nav city-nav" aria-label="Main navigation">
             <a href="{% url 'home' %}#about">About</a>
             <a href="{% url 'public_reports' %}" {% if request.resolver_match.url_name == 'public_reports' or request.resolver_match.url_name == 'equity_transparency' %}aria-current="page"{% endif %}>Civic Pulse</a>
-            {% if public_explorer %}<a href="{% url 'public_report_directory' %}"{% if request.resolver_match.url_name == 'public_report_directory' %} aria-current="page"{% endif %}>Reports</a>{% endif %}
+            <a href="{% url 'public_report_directory' %}"{% if request.resolver_match.url_name == 'public_report_directory' %} aria-current="page"{% endif %}>Reports</a>
             <a href="{% url 'site_faq' %}" {% if request.resolver_match.url_name == 'site_faq' %}aria-current="page"{% endif %}>FAQ</a>
             <a href="{% url 'site_privacy' %}" {% if request.resolver_match.url_name == 'site_privacy' %}aria-current="page"{% endif %}>Privacy</a>
             <a href="{% url 'site_terms' %}" {% if request.resolver_match.url_name == 'site_terms' %}aria-current="page"{% endif %}>Terms</a>

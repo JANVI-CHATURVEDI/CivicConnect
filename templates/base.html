@@ -26,6 +26,7 @@
     {% block skin_css %}{% endblock %}
     <link rel="stylesheet" href="{% static 'css/civic-elevation.css' %}?v=8">
     <link rel="stylesheet" href="{% static 'css/civic-revamp.css' %}?v=20">
+    {% if request.resolver_match.url_name != 'home' %}<link rel="stylesheet" href="{% static 'css/civic-interior.css' %}?v=1">{% endif %}
     {% block page_css %}{% endblock %}
 </head>
 <body class="{% if request.resolver_match.url_name == 'home' %}home-page{% else %}interior-page{% endif %}{% if public_explorer %} public-explorer-page{% endif %}">
@@ -51,6 +52,7 @@
 <script src="{% static 'app.js' %}?v=9" defer></script>
 <script src="{% static 'better-city.js' %}?v=9" defer></script>
 <script src="{% static 'field-trace.js' %}" defer></script>
+{% if request.resolver_match.url_name != 'home' and not public_explorer %}<script src="{% static 'civic-interior.js' %}" defer></script>{% endif %}
 {% block extra_js %}{% endblock %}
 </body>
 </html>

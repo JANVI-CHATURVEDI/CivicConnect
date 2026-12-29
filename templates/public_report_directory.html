@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}Public report directory — CivicConnect{% endblock %}
 {% block description %}Search, filter and follow public civic reports in CivicConnect’s report directory.{% endblock %}
-{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=3">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=4">{% endblock %}
 
 {% block content %}
 <section class="explorer-hero explorer-directory-hero" data-explorer-hero aria-labelledby="directory-title">
@@ -49,7 +49,7 @@
             <a class="explorer-button explorer-button-outline" href="{{ request.get_full_path }}">Try again</a>
         </div>
         {% elif report_page %}
-            {% include '_public_report_rows.html' with directory=True pagination_target='#directory-results' %}
+            {% include '_public_report_rows.html' with public_rows=report_page directory=True pagination_target='#directory-results' %}
         {% else %}
         <div class="explorer-empty">
             <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#search"></use></svg>

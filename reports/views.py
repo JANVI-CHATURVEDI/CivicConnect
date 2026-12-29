@@ -1455,7 +1455,7 @@ def civic_pulse(request):
             "categories_breakdown": metrics["categories"],
             "statuses_breakdown": metrics["statuses"],
             "points": public.map_points(reports),
-            "report_page": public.public_report_page(reports, request.GET.get("page")),
+            "latest_reports": public.latest_public_reports(reports),
             **public_explorer_filters(filters),
             "analyst_enabled": analyst_enabled,
             "safety_enabled": feature_enabled("SAFETY_LANE"),

@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" defer></script>
 {% endblock %}
-{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=3">{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=4">{% endblock %}
 
 {% block content %}
 <section class="explorer-hero explorer-pulse-hero" aria-labelledby="pulse-title" data-explorer-hero>
@@ -176,9 +176,9 @@
                 <input id="pulse-report-search" type="search" name="q" maxlength="120" placeholder="Search titles, states or categories">
                 <button class="explorer-button explorer-button-outline" type="submit">Search</button>
             </form>
-            {% if report_page %}
-                <p class="explorer-list-count">{{ report_page.start_index }}–{{ report_page.end_index }} of {{ report_page.paginator.count }} reports</p>
-                {% include '_public_report_rows.html' with pagination_target='#public-reports' %}
+            {% if latest_reports %}
+                <p class="explorer-list-count">{{ latest_reports|length }} most recent of {{ summary.total }} matching reports</p>
+                {% include '_public_report_rows.html' with public_rows=latest_reports %}
             {% else %}
                 <div class="explorer-empty"><h3>No public reports match</h3><p>Try a wider period or reset the dashboard filters.</p><a href="{% url 'public_reports' %}">Reset filters</a></div>
             {% endif %}

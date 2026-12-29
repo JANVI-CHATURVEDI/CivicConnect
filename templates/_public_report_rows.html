@@ -1,6 +1,6 @@
 {% load static %}
 <ul class="explorer-report-list" id="pulseList">
-    {% for report in report_page %}
+    {% for report in public_rows %}
     <li>
         <button class="explorer-report-row" type="button" data-preview-id="{{ report.id }}" data-preview-url="{% url 'public_report_preview' report.id %}">
             <span class="explorer-report-photo" aria-hidden="true">

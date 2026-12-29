@@ -11,12 +11,10 @@
         </nav>
     </div>
     <p class="shell city-copyright">© {% now "Y" %} CivicConnect. All rights reserved.</p>
-    {% if request.resolver_match.url_name == 'home' or public_explorer %}
     <svg class="city-footer-sketch" viewBox="0 0 340 94" fill="none" aria-hidden="true">
         <path data-skyline d="M1 92h15V75h10v17h9V68h10v24h9V56h14v36h12V61h9v31h13V77h12V58l11-6 11 6v34h8V48h8v-8h10v52h11V33l13-12 13 12v59h12V60h9v32h10V48h8V34h6V18l11-13 11 13v16h5v14h8v44h12V63h11v29h10V75h10v17h24"/>
         <path d="M180 43h11m-11 9h11m-11 9h11m-11 9h11m-11 9h11m54-49h10m-10 11h10m-10 11h10m-10 11h10m-10 11h10m-10 11h10"/>
     </svg>
-    {% endif %}
     {% if request.resolver_match.url_name == 'home' %}
     <p class="city-photo-credits">Mumbai photography by <a href="https://commons.wikimedia.org/wiki/File:CST,_Mumbai.jpg">Amnydv1710</a> and <a href="https://commons.wikimedia.org/wiki/File:The_Municipal_Corporation_of_Greater_Mumbai.jpg">RaunakYadav350</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · resized and cropped</p>
     {% endif %}

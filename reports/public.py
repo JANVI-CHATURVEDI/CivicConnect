@@ -274,6 +274,7 @@ PUBLIC_REPORT_SORTS = {
 }
 PUBLIC_REPORT_PAGE_SIZE = 12
 PUBLIC_SEARCH_LIMIT = 120
+CIVIC_PULSE_REPORT_LIMIT = 5
 
 
 def public_filter_labels(filters):
@@ -302,21 +303,33 @@ def search_public_reports(qs, search):
     return qs
 
 
-def public_report_page(qs, page_number, sort="newest"):
+def _public_reports_with_photos(reports, sort):
     ordering = PUBLIC_REPORT_SORTS[sort][1]
-    summaries = qs.only(*PUBLIC_REPORT_SUMMARY_FIELDS, "public_image", "public_image_status", "updated_at")
-    summaries = summaries.order_by(*ordering)
-    paginator = Paginator(summaries, PUBLIC_REPORT_PAGE_SIZE)
-    page = paginator.get_page(page_number)
-    page.object_list = [
+    return reports.only(
+        *PUBLIC_REPORT_SUMMARY_FIELDS, "public_image", "public_image_status", "updated_at"
+    ).order_by(*ordering)
+
+
+def _public_report_cards(reports):
+    return [
         {
             **_public_report_summary(report),
             "image": _approved_photo_url(report),
             "created_at": report.created_at,
             "updated_at": report.updated_at,
         }
-        for report in page.object_list
+        for report in reports
     ]
+
+
+def latest_public_reports(reports):
+    return _public_report_cards(_public_reports_with_photos(reports, "newest")[:CIVIC_PULSE_REPORT_LIMIT])
+
+
+def public_report_page(qs, page_number, sort="newest"):
+    paginator = Paginator(_public_reports_with_photos(qs, sort), PUBLIC_REPORT_PAGE_SIZE)
+    page = paginator.get_page(page_number)
+    page.object_list = _public_report_cards(page.object_list)
     return page
 
 
