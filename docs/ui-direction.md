@@ -25,4 +25,10 @@ Supporting guidance: [Carbon's spacing system](https://www.carbondesignsystem.co
 - **Motion:** short hover lifts and restrained entrance animation; reduce or remove them when the user requests reduced motion.
 - **Responsive behavior:** navigation becomes a compact menu, grids collapse without horizontal overflow, and the city hero remains legible on narrow screens.
 
+## Site-wide revamp
+
+The city hero and existing copy remain the visual and editorial anchor. The public pages use a white canvas, navy type, blue rules, and restrained imagery. The staff workspace uses a navy masthead and navigation rail so operational controls are immediately distinct from public content. Metrics form a continuous ledger; report tables and forms use flat boundaries and clear focus states.
+
+This direction follows the large type and contrasting editorial pacing in [OH, LOOK!](https://www.behance.net/gallery/258528333/OH-LOOK-AI-Reference-Moodboard-Platform-UIUX), the documented 12-column grid and 24px gutters in [Solyn](https://www.behance.net/gallery/256422897/Solyn-Visual-reference-platform-for-designers), and the real screen and flow emphasis in [Mobbin](https://mobbin.com/explore). [Awwwards' UI collection](https://www.awwwards.com/websites/ui-design/) informed the balance between expressive public presentation and usable controls. The existing Keyline icon sprite follows [Keyline's](https://keylineicons.com/) consistent 24px drawing grid and stroke family.
+
 The shared rules live in `static/css/civic-elevation.css`, after the existing page styles. Page-specific layout remains with its page stylesheet. Keep text and data bindings intact when adjusting presentation.
