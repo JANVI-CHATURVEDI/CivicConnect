@@ -2,7 +2,7 @@
 {% load static %}
 {% block title %}CivicConnect — Building a Better City{% endblock %}
 {% block description %}Report civic issues, follow their progress, and see recorded repairs in Civic Pulse.{% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=2">{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/better-city.css' %}?v=3">{% endblock %}
 
 
 {% block content %}
@@ -73,12 +73,11 @@
     <section class="shell city-feedback" id="feedback">
         <div><p class="city-overline">What Our Citizens Say</p><h2>Real People.<br>Real Impact.</h2><p>Your reports help build a safer, cleaner and more accountable city.</p><a class="city-button city-button-outline" href="{% url 'public_reports' %}#public-reports">Browse Public Reports <span aria-hidden="true">→</span></a></div>
         <div class="city-feedback-content">
-            <div class="city-feedback-list" data-city-carousel>
+            <div class="city-feedback-list">
                 {% for report in voices %}
                 <article><div class="city-stars" aria-label="Rated {{ report.rating }} out of 5">{% for star in "12345" %}<span aria-hidden="true">{% if forloop.counter <= report.rating %}★{% else %}☆{% endif %}</span>{% endfor %}</div><blockquote>“{{ report.rating_feedback|truncatechars:140 }}”</blockquote><p>{{ report.title|truncatechars:56 }} · {{ report.resolved_at|date:"M Y" }}</p><span class="city-avatar" aria-hidden="true"><svg class="icon"><use href="{% static 'icons/lucide-home.svg' %}#user"></use></svg></span></article>
                 {% endfor %}
             </div>
-            {% if voices|length > 1 %}<div class="city-feedback-arrows" hidden><button type="button" data-city-slide="-1" aria-label="Previous feedback">←</button><button type="button" data-city-slide="1" aria-label="Next feedback">→</button></div>{% endif %}
         </div>
     </section>
     {% endif %}

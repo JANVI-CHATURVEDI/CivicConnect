@@ -40,37 +40,4 @@
         video.addEventListener("playing", () => { videoNotice.hidden = true; });
         videoDialog.addEventListener("close", () => { video.pause(); });
     }
-
-    const carousel = document.querySelector("[data-city-carousel]");
-    const controls = document.querySelector(".city-feedback-arrows");
-    if (!carousel || !controls) return;
-
-    const previous = controls.querySelector('[data-city-slide="-1"]');
-    const next = controls.querySelector('[data-city-slide="1"]');
-    if (!previous || !next || !carousel.firstElementChild) return;
-    const syncControls = () => {
-        const end = carousel.scrollWidth - carousel.clientWidth;
-        controls.hidden = end < 2;
-        previous.disabled = carousel.scrollLeft <= 1;
-        next.disabled = carousel.scrollLeft >= end - 1;
-    };
-
-    controls.addEventListener("click", (event) => {
-        if (!(event.target instanceof Element)) return;
-        const button = event.target.closest("[data-city-slide]");
-        if (!button) return;
-        const card = carousel.firstElementChild;
-        const gap = Number.parseFloat(getComputedStyle(carousel).columnGap) || 0;
-        carousel.scrollBy({
-            left: (card.getBoundingClientRect().width + gap) * Number(button.dataset.citySlide),
-            behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-        });
-    });
-    carousel.addEventListener("scroll", syncControls, { passive: true });
-    if ("ResizeObserver" in window) {
-        new ResizeObserver(syncControls).observe(carousel);
-    } else {
-        window.addEventListener("resize", syncControls);
-    }
-    syncControls();
 })();
