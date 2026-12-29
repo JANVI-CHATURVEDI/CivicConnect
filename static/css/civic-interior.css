@@ -1,16 +1,16 @@
 body.interior-page {
-    --civic-paper: #f1e8d7;
-    --civic-canvas: #fbf5e8;
-    --civic-wash: #ede4d2;
-    --civic-inset: #ece0cc;
+    --civic-paper: #fff;
+    --civic-canvas: #fff;
+    --civic-wash: #f6f8f7;
+    --civic-inset: #f2f5f3;
     --civic-ink: #192d23;
     --civic-muted: #465545;
-    --civic-rule: #d5c9b5;
-    --civic-illustration: #ad9675;
+    --civic-rule: #d6ddd8;
+    --civic-illustration: #8c9a91;
     --civic-forest: #142c1e;
     --civic-blue: #326344;
     --civic-navy: var(--civic-forest);
-    --civic-light: #fff8e8;
+    --civic-light: #fff;
     --civic-action: var(--civic-forest);
     --civic-action-hover: #315a41;
     --civic-action-label: var(--civic-light);
@@ -46,8 +46,8 @@ html[data-city-theme="dark"] body.interior-page {
     --civic-rule: #526853;
     --civic-illustration: #938268;
     --civic-blue: #dfc59d;
-    --civic-action: #ead9bd;
-    --civic-action-hover: #f5e8d2;
+    --civic-action: #fff;
+    --civic-action-hover: #e7ede8;
     --civic-action-label: var(--civic-forest);
     --civic-shadow: 0 12px 36px #0c140e30;
     background: var(--civic-paper);
