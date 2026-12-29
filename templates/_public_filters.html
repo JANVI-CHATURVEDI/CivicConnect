@@ -1,0 +1,23 @@
+<label class="explorer-select"><span>State</span>
+    <select name="state">
+        <option value="">All states</option>
+        {% for code, label in states %}<option value="{{ code }}" {% if filters.state == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+</label>
+<label class="explorer-select"><span>Category</span>
+    <select name="category">
+        <option value="">All categories</option>
+        {% for code, label in categories %}<option value="{{ code }}" {% if filters.category == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+</label>
+<label class="explorer-select"><span>Status</span>
+    <select name="status">
+        <option value="">All statuses</option>
+        {% for code, label in statuses %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+</label>
+<label class="explorer-select"><span>Time period</span>
+    <select name="period">
+        {% for key, meta in periods %}<option value="{{ key }}" {% if filters.period == key %}selected{% endif %}>{{ meta.0 }}</option>{% endfor %}
+    </select>
+</label>

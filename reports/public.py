@@ -14,7 +14,7 @@ from statistics import median
 from django.conf import settings
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Count, F
+from django.db.models import Count, F, Q
 from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 
@@ -112,13 +112,13 @@ def summary_metrics(qs):
     }
 
 
-def clean_public_filters(get):
+def clean_public_filters(get, default_period="90d"):
     """Validate transparency filters once for the page and JSON endpoints."""
     filters = {
         "state": get.get("state", ""),
         "category": get.get("category", ""),
         "status": get.get("status", ""),
-        "period": get.get("period", "90d"),
+        "period": get.get("period", default_period),
     }
     if filters["state"] not in dict(STATES):
         filters["state"] = ""
@@ -127,7 +127,7 @@ def clean_public_filters(get):
     if filters["status"] not in dict(Report.STATUS):
         filters["status"] = ""
     if filters["period"] not in PUBLIC_PERIODS:
-        filters["period"] = "90d"
+        filters["period"] = default_period
     return filters
 
 
@@ -259,17 +259,64 @@ def _public_report_summary(report):
     }
 
 
-def _public_report_list(qs):
-    return qs.only("id", "title", "category", "status", "state", "created_at").order_by("-created_at", "-pk")
+PUBLIC_REPORT_SUMMARY_FIELDS = ("id", "title", "category", "status", "state", "created_at")
 
 
 def public_report_rows(qs, limit=12):
-    return [_public_report_summary(report) for report in _public_report_list(qs)[:limit]]
+    reports = qs.only(*PUBLIC_REPORT_SUMMARY_FIELDS).order_by("-created_at", "-pk")
+    return [_public_report_summary(report) for report in reports[:limit]]
 
 
-def public_report_page(qs, page_number):
-    page = Paginator(_public_report_list(qs), 12).get_page(page_number)
-    page.object_list = [_public_report_summary(report) for report in page.object_list]
+PUBLIC_REPORT_SORTS = {
+    "newest": ("Newest", ("-created_at", "-pk")),
+    "oldest": ("Oldest", ("created_at", "pk")),
+    "updated": ("Recently updated", ("-updated_at", "-pk")),
+}
+PUBLIC_REPORT_PAGE_SIZE = 12
+PUBLIC_SEARCH_LIMIT = 120
+
+
+def public_filter_labels(filters):
+    choices = {
+        "state": dict(STATES),
+        "category": dict(Report.CATEGORIES),
+        "status": dict(Report.STATUS),
+        "period": {key: label for key, (label, _) in PUBLIC_PERIODS.items()},
+    }
+    return [choices[field][value] for field, value in filters.items() if value]
+
+
+def search_public_reports(qs, search):
+    label_choices = (
+        ("state", STATES),
+        ("category", Report.CATEGORIES),
+        ("status", Report.STATUS),
+    )
+    for word in search.split()[:10]:
+        matches = Q(title__icontains=word)
+        for field, choices in label_choices:
+            matching_codes = [code for code, label in choices if word.casefold() in label.casefold()]
+            if matching_codes:
+                matches |= Q(**{f"{field}__in": matching_codes})
+        qs = qs.filter(matches)
+    return qs
+
+
+def public_report_page(qs, page_number, sort="newest"):
+    ordering = PUBLIC_REPORT_SORTS[sort][1]
+    summaries = qs.only(*PUBLIC_REPORT_SUMMARY_FIELDS, "public_image", "public_image_status", "updated_at")
+    summaries = summaries.order_by(*ordering)
+    paginator = Paginator(summaries, PUBLIC_REPORT_PAGE_SIZE)
+    page = paginator.get_page(page_number)
+    page.object_list = [
+        {
+            **_public_report_summary(report),
+            "image": _approved_photo_url(report),
+            "created_at": report.created_at,
+            "updated_at": report.updated_at,
+        }
+        for report in page.object_list
+    ]
     return page
 
 
@@ -293,15 +340,18 @@ def map_points(qs, limit=1500):
     return points
 
 
+def _approved_photo_url(report):
+    if report.public_image and report.public_image_status == "ready":
+        return report.public_image.url
+    return ""
+
+
 def public_report_preview(report):
     """Only fields that are safe to show on an anonymous page.
 
     Photo policy: public previews expose only the derived blurred image when
     it is ready. Originals and old thumbnails are never returned.
     """
-    image_url = (
-        report.public_image.url if report.public_image and report.public_image_status == "ready" else ""
-    )
     return {
         "id": report.id,
         "title": report.title,
@@ -313,7 +363,7 @@ def public_report_preview(report):
         "created": report.created_at.strftime("%d %b %Y"),
         "updated": report.updated_at.strftime("%d %b %Y"),
         "has_resolution": bool(report.resolved_at),
-        "image": image_url,
+        "image": _approved_photo_url(report),
     }
 
 

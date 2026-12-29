@@ -12,7 +12,7 @@ from django.contrib.auth.views import LoginView
 from django.contrib.staticfiles import finders
 from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q, Window
 from django.db.models.functions import RowNumber
 from django.http import Http404, HttpResponse, HttpResponseForbidden, HttpResponseRedirect, JsonResponse
@@ -144,9 +144,7 @@ def _report_categories(choices):
         "other": ("circle-alert", "Other public safety concerns"),
     }
     return [
-        (code, label, *category_details.get(code, ("circle-alert", "")))
-        for code, label in choices
-        if code
+        (code, label, *category_details.get(code, ("circle-alert", ""))) for code, label in choices if code
     ]
 
 
@@ -1429,6 +1427,18 @@ def dashboard_map_data(request):
     return JsonResponse({"reports": _report_geo_payload(qs)})
 
 
+def public_explorer_filters(filters):
+    return {
+        "public_explorer": True,
+        "filters": filters,
+        "active_filter_labels": public.public_filter_labels(filters),
+        "states": STATES,
+        "categories": Report.CATEGORIES,
+        "statuses": Report.STATUS,
+        "periods": public.PUBLIC_PERIODS.items(),
+    }
+
+
 @require_GET
 def civic_pulse(request):
     filters = public.clean_public_filters(request.GET)
@@ -1446,11 +1456,7 @@ def civic_pulse(request):
             "statuses_breakdown": metrics["statuses"],
             "points": public.map_points(reports),
             "report_page": public.public_report_page(reports, request.GET.get("page")),
-            "filters": filters,
-            "states": STATES,
-            "categories": Report.CATEGORIES,
-            "statuses": Report.STATUS,
-            "periods": public.PUBLIC_PERIODS.items(),
+            **public_explorer_filters(filters),
             "analyst_enabled": analyst_enabled,
             "safety_enabled": feature_enabled("SAFETY_LANE"),
             "clustering_enabled": feature_enabled("CLUSTERING"),
@@ -1458,6 +1464,31 @@ def civic_pulse(request):
             "latest_briefing": latest_briefing,
         },
     )
+
+
+@require_GET
+def public_report_directory(request):
+    filters = public.clean_public_filters(request.GET, default_period="all")
+    search = request.GET.get("q", "").strip()[: public.PUBLIC_SEARCH_LIMIT]
+    sort = request.GET.get("sort", "newest")
+    if sort not in public.PUBLIC_REPORT_SORTS:
+        sort = "newest"
+    context = {
+        **public_explorer_filters(filters),
+        "search_query": search,
+        "search_limit": public.PUBLIC_SEARCH_LIMIT,
+        "sort": sort,
+        "sort_choices": [(key, label) for key, (label, _) in public.PUBLIC_REPORT_SORTS.items()],
+    }
+    try:
+        reports = public.apply_public_filters(public.public_reports(), **filters)
+        matching_reports = public.search_public_reports(reports, search)
+        context["report_page"] = public.public_report_page(matching_reports, request.GET.get("page"), sort)
+    except OperationalError:
+        log.warning("Public report directory database unavailable")
+        context["directory_unavailable"] = True
+        return render(request, "public_report_directory.html", context, status=503)
+    return render(request, "public_report_directory.html", context)
 
 
 @require_GET

@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Public report directory — CivicConnect{% endblock %}
+{% block description %}Search, filter and follow public civic reports in CivicConnect’s report directory.{% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=3">{% endblock %}
+
+{% block content %}
+<section class="explorer-hero explorer-directory-hero" data-explorer-hero aria-labelledby="directory-title">
+    <div class="shell explorer-hero-inner">
+        <div>
+            <p class="explorer-kicker">Public report directory</p>
+            <h1 id="directory-title"><span>Every report. Every update.</span> <span>Every step towards change.</span></h1>
+            <p>Find public reports, check their latest status, and see which issues have been resolved.</p>
+            <a class="explorer-text-link" href="{% url 'public_reports' %}">← Back to Civic Pulse</a>
+        </div>
+        {% if not directory_unavailable %}
+        <div class="explorer-directory-total"><strong data-count-up>{{ report_page.paginator.count }}</strong><span>Matching reports</span></div>
+        {% endif %}
+    </div>
+</section>
+
+<div class="shell explorer-content explorer-directory">
+    <form class="explorer-toolbar explorer-directory-toolbar" method="get" aria-label="Search and filter public reports" data-explorer-form>
+        <label class="explorer-directory-search" for="directory-search"><span>Search public reports</span>
+            <input id="directory-search" type="search" name="q" value="{{ search_query }}" maxlength="{{ search_limit }}" placeholder="Search by title, state, category or status">
+        </label>
+        <label class="explorer-select"><span>Sort by</span>
+            <select name="sort">
+                {% for key, label in sort_choices %}<option value="{{ key }}" {% if key == sort %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+        </label>
+        {% include '_public_filters.html' %}
+        <div class="explorer-toolbar-actions">
+            <button class="explorer-button" type="submit">Show reports <span aria-hidden="true">→</span></button>
+            <a class="explorer-button explorer-button-outline" href="{% url 'public_report_directory' %}">Clear filters</a>
+        </div>
+    </form>
+    <p class="explorer-filter-state"><strong>Showing</strong> {{ active_filter_labels|join:" · " }}{% if search_query %} · “{{ search_query }}”{% endif %}</p>
+
+    <section class="explorer-panel explorer-directory-results" id="directory-results" aria-labelledby="directory-results-title">
+        <div class="explorer-panel-heading">
+            <h2 id="directory-results-title">Public reports</h2>
+            {% if report_page %}<p>{{ report_page.start_index }}–{{ report_page.end_index }} of {{ report_page.paginator.count }}</p>{% endif %}
+        </div>
+        {% if directory_unavailable %}
+        <div class="explorer-empty" role="status">
+            <h3>The report directory is temporarily unavailable.</h3>
+            <p>Your filters are still in place. Try loading the reports again in a moment.</p>
+            <a class="explorer-button explorer-button-outline" href="{{ request.get_full_path }}">Try again</a>
+        </div>
+        {% elif report_page %}
+            {% include '_public_report_rows.html' with directory=True pagination_target='#directory-results' %}
+        {% else %}
+        <div class="explorer-empty">
+            <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#search"></use></svg>
+            <h3>No reports match your filters.</h3>
+            <p>Try a different search or widen the date range.</p>
+            <a class="explorer-button explorer-button-outline" href="{% url 'public_report_directory' %}">Clear filters</a>
+        </div>
+        {% endif %}
+    </section>
+</div>
+
+{% include '_public_report_preview.html' %}
+{% endblock %}
+{% block extra_js %}{% include '_public_explorer_scripts.html' %}{% endblock %}

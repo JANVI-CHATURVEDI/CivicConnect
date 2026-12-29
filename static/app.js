@@ -1025,6 +1025,18 @@
         attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
       }).addTo(pulse);
 
+      var mapSection = pulseMap.closest(".explorer-map");
+      var expandMap = mapSection && $("[data-expand-map]", mapSection);
+      if (expandMap) {
+        expandMap.hidden = false;
+        expandMap.addEventListener("click", function () {
+          var expanded = mapSection.classList.toggle("is-expanded");
+          expandMap.setAttribute("aria-expanded", String(expanded));
+          expandMap.textContent = expanded ? "Restore map size" : "Expand map";
+          pulse.invalidateSize();
+        });
+      }
+
       if (!points.length) {
         if (mapStatus) mapStatus.textContent = "No public reports have map coordinates in this view.";
       } else {
@@ -1036,21 +1048,36 @@
             var publicMarker = L.marker([point.lat, point.lng], {
               icon: L.divIcon({ className: "civic-map-pin", iconSize: [22, 22], iconAnchor: [11, 11] }),
               title: point.title + " · " + point.status_label,
-              alt: point.title,
               keyboard: true,
-            }).addTo(pulse);
-            var markerElement = publicMarker.getElement();
-            markerElement.dataset.status = point.status;
-            markerElement.dataset.previewId = point.id;
-            markerElement.dataset.previewUrl = previewTemplate.replace(/0\/$/, point.id + "/");
-            markerElement.style.setProperty("--marker-delay", Math.min(index, 12) * 30 + "ms");
-            publicMarker.on("click", function () { openPublicReportPreview(markerElement); });
-            markerElement.addEventListener("keydown", function (event) {
-              if (event.key !== "Enter" && event.key !== " ") return;
-              event.preventDefault();
-              event.stopPropagation();
-              openPublicReportPreview(markerElement);
             });
+            function openMarkerPreview() {
+              var element = publicMarker.getElement();
+              if (!element) return;
+              $all(".civic-map-pin.is-selected", pulseMap).forEach(function (previous) {
+                previous.classList.remove("is-selected");
+              });
+              element.classList.add("is-selected");
+              openPublicReportPreview(element);
+            }
+
+            publicMarker.on("add", function () {
+              var markerElement = publicMarker.getElement();
+              if (!markerElement) return;
+              markerElement.dataset.status = point.status;
+              markerElement.dataset.previewId = point.id;
+              markerElement.dataset.previewUrl = previewTemplate.replace(/0\/$/, point.id + "/");
+              markerElement.style.setProperty("--marker-delay", Math.min(index, 12) * 30 + "ms");
+              markerElement.setAttribute("aria-label", point.title + " · " + point.status_label);
+              markerElement.onkeydown = function (event) {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                event.stopPropagation();
+                openMarkerPreview();
+              };
+            });
+            publicMarker.on("click", openMarkerPreview);
+            if (cluster) cluster.addLayer(publicMarker);
+            else publicMarker.addTo(pulse);
             return;
           }
 
@@ -1088,7 +1115,7 @@
           { padding: [25, 25], maxZoom: 11 }
         );
         
-        if (mapStatus && previewTemplate) {
+        if (mapStatus && pulseMap.hasAttribute("data-home-map")) {
           mapStatus.textContent = points.length + " recent public reports mapped. Select a marker to open its report.";
         } else if (mapStatus) {
           var totalReports = Number(pulseMap.getAttribute("data-total-reports")) || points.length;
@@ -1100,7 +1127,7 @@
             (totalReports === 1 ? "" : "s") +
             " mapped" +
             (totalReports > points.length ? " (unmapped reports appear in the list below)" : "") +
-            (cluster && !previewTemplate ? ". Markers group as you zoom out." : ".");
+            (cluster ? ". Markers group as you zoom out." : ".");
         }
       }
     }
@@ -1285,6 +1312,7 @@
     });
     previewDialog.addEventListener("close", function () {
       if (previewRequest) previewRequest.abort();
+      if (previewTrigger) previewTrigger.classList.remove("is-selected");
       if (previewTrigger && previewTrigger.isConnected) previewTrigger.focus({ preventScroll: true });
     });
 

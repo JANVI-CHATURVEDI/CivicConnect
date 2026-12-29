@@ -6,78 +6,70 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" defer></script>
 {% endblock %}
+{% block page_css %}<link rel="stylesheet" href="{% static 'css/public-explorer.css' %}?v=3">{% endblock %}
 
 {% block content %}
-<div class="shell page" id="pulse">
-    <div class="pulse-head">
-        <span class="eyebrow">Public data explorer</span>
-        <h1>Civic Pulse</h1>
+<section class="explorer-hero explorer-pulse-hero" aria-labelledby="pulse-title" data-explorer-hero>
+    <picture class="explorer-hero-photo">
+        <source media="(max-width: 760px)" srcset="{% static 'images/civic-waterfront-mobile.webp' %}">
+        <img src="{% static 'images/civic-waterfront.webp' %}" alt="" fetchpriority="high" decoding="async">
+    </picture>
+    <div class="shell explorer-hero-inner">
+        <p class="explorer-kicker">Public data explorer</p>
+        <h1 id="pulse-title">Civic Pulse</h1>
         <p>Explore reported issues and see how they’re progressing. Filter by location, category, or status to see what’s happening in your area.</p>
-        <nav class="field-section-links" aria-label="Explore Civic Pulse">
+        <nav class="explorer-shortcuts" aria-label="Explore Civic Pulse">
             <a href="#report-map">Report map</a>
             <a href="#public-reports">Public reports</a>
             {% if analyst_enabled %}<a href="#pulseAnalyst">Ask Civic Pulse</a>{% endif %}
             {% if equity_enabled %}<a href="{% url 'equity_transparency' %}">Fix-time equity audit</a>{% endif %}
         </nav>
     </div>
+</section>
 
-    <form class="pulse-filters" method="get" aria-label="Filter Civic Pulse">
-        <label class="pulse-filter"><span>State</span>
-        <select name="state">
-            <option value="">All states</option>
-            {% for code, label in states %}<option value="{{ code }}" {% if filters.state == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select></label>
-        <label class="pulse-filter"><span>Category</span>
-        <select name="category">
-            <option value="">All categories</option>
-            {% for code, label in categories %}<option value="{{ code }}" {% if filters.category == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select></label>
-        <label class="pulse-filter"><span>Status</span>
-        <select name="status">
-            <option value="">All statuses</option>
-            {% for code, label in statuses %}<option value="{{ code }}" {% if filters.status == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
-        </select></label>
-        <label class="pulse-filter"><span>Time period</span>
-        <select name="period">
-            {% for key, meta in periods %}<option value="{{ key }}" {% if filters.period == key %}selected{% endif %}>{{ meta.0 }}</option>{% endfor %}
-        </select></label>
-        <div class="filter-actions">
-            <button class="btn-primary btn-sm" type="submit">Apply filters</button>
-            <a class="btn-ghost btn-sm" href="{% url 'public_reports' %}">Reset</a>
+<div class="shell explorer-content" id="pulse">
+    <form class="explorer-toolbar" method="get" aria-label="Filter Civic Pulse" data-explorer-form>
+        {% include '_public_filters.html' %}
+        <div class="explorer-toolbar-actions">
+            <button class="explorer-button" type="submit">Apply filters <span aria-hidden="true">→</span></button>
+            <a class="explorer-button explorer-button-outline" href="{% url 'public_reports' %}">Reset</a>
         </div>
     </form>
+    <p class="explorer-filter-state"><strong>Showing</strong> {{ active_filter_labels|join:" · " }}</p>
 
-    <div class="stat-grid metric-cards pulse-metrics">
+    <div class="explorer-metrics" aria-label="Civic Pulse statistics">
         <div class="stat">
             <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg>
             <span class="stat-label">Public reports</span>
-            <strong class="stat-value">{{ summary.total }}</strong>
+            <strong class="stat-value" data-count-up>{{ summary.total }}</strong>
             <span class="stat-detail">Reports matching these filters</span>
         </div>
         <div class="stat">
             <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-check"></use></svg>
             <span class="stat-label">Marked resolved</span>
-            <strong class="stat-value">{% if summary.resolved_share is not None %}{{ summary.resolved_share }}%{% else %}—{% endif %}</strong>
+            <strong class="stat-value" data-count-up>{% if summary.resolved_share is not None %}{{ summary.resolved_share }}%{% else %}—{% endif %}</strong>
             <span class="stat-detail">{{ summary.resolved }} reports resolved or confirmed{% if summary.verified_share is not None %} · ✓ {{ summary.verified_share }}% passed a verified check{% endif %}</span>
         </div>
         <div class="stat">
             <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clock"></use></svg>
             <span class="stat-label">Median resolution</span>
-            <strong class="stat-value">{% if summary.median_resolution_hours is not None %}{{ summary.median_resolution_hours }}h{% else %}—{% endif %}</strong>
+            <strong class="stat-value" data-count-up>{% if summary.median_resolution_hours is not None %}{{ summary.median_resolution_hours }}h{% else %}—{% endif %}</strong>
             <span class="stat-detail">Between filing and resolution timestamp</span>
         </div>
         <div class="stat">
             <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#triangle-alert"></use></svg>
             <span class="stat-label">Open past target</span>
-            <strong class="stat-value">{{ summary.overdue }}</strong>
+            <strong class="stat-value" data-count-up>{{ summary.overdue }}</strong>
             <span class="stat-detail">{% if summary.overdue_share is not None %}{{ summary.overdue_share }}% of open reports{% else %}No open reports{% endif %}</span>
         </div>
         {% if clustering_enabled %}
         <div class="stat">
             <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#chart-bar"></use></svg>
             <span class="stat-label">Grouped issues</span>
-            <strong class="stat-value">{{ summary.grouped_issues }}</strong>
+            <strong class="stat-value" data-count-up>{{ summary.grouped_issues }}</strong>
             <span class="stat-detail">{{ summary.grouped_issues }} grouped issue{{ summary.grouped_issues|pluralize }}</span>
         </div>
         {% endif %}
@@ -85,77 +77,39 @@
         <div class="stat">
             <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg>
             <span class="stat-label">Safety-critical resolved in SLA</span>
-            <strong class="stat-value">{{ summary.safety_resolved_within_sla }}</strong>
+            <strong class="stat-value" data-count-up>{{ summary.safety_resolved_within_sla }}</strong>
             <span class="stat-detail">Count only; no locations shown</span>
         </div>
         {% endif %}
     </div>
 
-    <div class="pulse-grid" id="report-map">
-        <div>
-            <div class="panel">
-                <div class="panel-head">
-                    <h2>Report map</h2>
-                    <span class="small muted">Rounded to ~100 m · {{ points|length }} mapped point{{ points|length|pluralize }}</span>
-                </div>
-                <div id="pulseMap" class="pulse-map" aria-label="Map of public reports" data-total-reports="{{ summary.total }}"></div>
-                <div class="map-status">
-                    <span id="mapStatus">Loading map…</span>
-                    <div class="map-legend" role="group" aria-label="Map legend">
-                        <span><i class="legend-dot" style="background:#33607d"></i>Reported</span>
-                        <span><i class="legend-dot" style="background:#a5691a"></i>Assigned / acknowledged</span>
-                        <span><i class="legend-dot" style="background:#8c4a2f"></i>In progress</span>
-                        <span><i class="legend-dot" style="background:#226047"></i>Resolved</span>
-                        <span><i class="legend-dot" style="background:#0d4f46"></i>Confirmed</span>
-                        <span><i class="legend-dot" style="background:#9d352e"></i>Reopened</span>
-                    </div>
+    <div class="explorer-map-grid">
+        <section class="explorer-panel explorer-map" id="report-map" aria-labelledby="explorer-map-title">
+            <div class="explorer-panel-heading">
+                <div><h2 id="explorer-map-title">Civic map</h2><p>Rounded to ~100 m · {{ points|length }} mapped point{{ points|length|pluralize }}</p></div>
+                <button class="explorer-button explorer-button-outline map-expand" type="button" data-expand-map hidden aria-controls="pulseMap" aria-expanded="false">Expand map</button>
+            </div>
+            <div id="pulseMap" aria-label="Map of public reports" data-total-reports="{{ summary.total }}"
+                 data-preview-template="{% url 'public_report_preview' 0 %}"></div>
+            <div class="explorer-map-caption">
+                <p id="mapStatus" role="status">Explore the public reports below for the details.</p>
+                <div class="map-legend" role="group" aria-label="Map legend">
+                    <span><i class="legend-dot" data-status="reported"></i>Reported</span>
+                    <span><i class="legend-dot" data-status="assigned"></i>Assigned / acknowledged</span>
+                    <span><i class="legend-dot" data-status="progress"></i>In progress</span>
+                    <span><i class="legend-dot" data-status="resolved"></i>Resolved</span>
+                    <span><i class="legend-dot" data-status="confirmed"></i>Confirmed</span>
+                    <span><i class="legend-dot" data-status="reopened"></i>Reopened</span>
                 </div>
             </div>
-
-            <section class="panel pulse-reports" id="public-reports" aria-labelledby="public-reports-title">
-                <div class="panel-head">
-                    <h2 id="public-reports-title">Public reports</h2>
-                    {% if report_page.paginator.count %}
-                        <span class="small muted">{{ report_page.start_index }}–{{ report_page.end_index }} of {{ report_page.paginator.count }}</span>
-                    {% endif %}
-                </div>
-                <div class="panel-body">
-                    <div class="pulse-list" id="pulseList">
-                        {% for report in report_page %}
-                            <button class="pulse-report-row" type="button" data-preview-id="{{ report.id }}"
-                                    data-preview-url="{% url 'public_report_preview' report.id %}">
-                                <span>
-                                    <strong>{{ report.title }}</strong>
-                                    <small>{{ report.category_label }} · {{ report.state|default:"State not recorded" }} · {{ report.created }}</small>
-                                </span>
-                                <span class="pulse-report-status">{{ report.status_label }}</span>
-                            </button>
-                        {% empty %}
-                            <div class="empty-state"><h3>No public reports in this view</h3><p>Try a wider period or clear the filters.</p></div>
-                        {% endfor %}
-                    </div>
-                    {% if report_page.paginator.num_pages > 1 %}
-                        <nav class="pulse-pagination" aria-label="Public report pages">
-                            {% if report_page.has_previous %}
-                                <a class="btn-secondary btn-sm" rel="prev" href="{% querystring page=report_page.previous_page_number %}#public-reports">Previous</a>
-                            {% endif %}
-                            <span class="small muted">Page {{ report_page.number }} of {{ report_page.paginator.num_pages }}</span>
-                            {% if report_page.has_next %}
-                                <a class="btn-secondary btn-sm" rel="next" href="{% querystring page=report_page.next_page_number %}#public-reports">Next</a>
-                            {% endif %}
-                        </nav>
-                    {% endif %}
-                </div>
-            </section>
-        </div>
-
-        <aside class="pulse-side">
-            <section class="panel">
-                <div class="panel-head"><h2>Reports over time</h2></div>
-                <div class="panel-body">
-                    <div class="trend" aria-hidden="true">
+        </section>
+        <aside class="explorer-analytics" id="pulse-analytics" aria-label="Report analytics">
+            <section class="explorer-panel">
+                <div class="explorer-panel-heading"><h2>Reports over time</h2></div>
+                <div class="explorer-panel-body">
+                    <div class="explorer-trend" aria-hidden="true">
                         {% for point in trend %}
-                            <div class="trend-bar" style="height:{% if point.share %}{{ point.share }}%{% else %}2%{% endif %}" title="{{ point.label }}: {{ point.count }} reports"></div>
+                            <div class="explorer-trend-bar" style="height:{{ point.share|default:0 }}%" title="{{ point.label }}: {{ point.count }} reports"></div>
                         {% endfor %}
                     </div>
                     <div class="pulse-trend-range small muted" aria-hidden="true">
@@ -174,14 +128,14 @@
                 </div>
             </section>
 
-            <section class="panel">
-                <div class="panel-head"><h2>By category</h2></div>
-                <div class="panel-body">
+            <section class="explorer-panel">
+                <div class="explorer-panel-heading"><h2>By category</h2></div>
+                <div class="explorer-panel-body">
                     <div class="breakdown">
                         {% for row in categories_breakdown %}
                             <div>
                                 <div class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
-                                <div class="breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
+                                <div class="explorer-breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
                             </div>
                         {% empty %}
                             <p class="small muted">No category data in this view.</p>
@@ -190,14 +144,14 @@
                 </div>
             </section>
 
-            <section class="panel">
-                <div class="panel-head"><h2>By status</h2></div>
-                <div class="panel-body">
+            <section class="explorer-panel">
+                <div class="explorer-panel-heading"><h2>By status</h2></div>
+                <div class="explorer-panel-body">
                     <div class="breakdown">
                         {% for row in statuses_breakdown %}
                             <div>
                                 <div class="breakdown-row"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
-                                <div class="breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
+                                <div class="explorer-breakdown-bar" aria-hidden="true"><span style="width:{{ row.share }}%"></span></div>
                             </div>
                         {% empty %}
                             <p class="small muted">No status data in this view.</p>
@@ -208,21 +162,44 @@
         </aside>
     </div>
 
+    <section class="explorer-panel explorer-preview-list" id="public-reports" aria-labelledby="public-reports-title">
+        <div class="explorer-preview-intro">
+            <p class="explorer-kicker">Public reports</p>
+            <h2 id="public-reports-title">See what’s happening.</h2>
+            <p>Read the public record and follow the response to individual issues.</p>
+            <a class="explorer-button" href="{% url 'public_report_directory' %}{% querystring state=filters.state category=filters.category status=filters.status period=filters.period page=None %}">View all reports <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="explorer-preview-results">
+            <form class="explorer-preview-search" method="get" action="{% url 'public_report_directory' %}" aria-label="Search public reports" data-explorer-form>
+                {% for key, value in filters.items %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+                <label class="sr-only" for="pulse-report-search">Search the report directory</label>
+                <input id="pulse-report-search" type="search" name="q" maxlength="120" placeholder="Search titles, states or categories">
+                <button class="explorer-button explorer-button-outline" type="submit">Search</button>
+            </form>
+            {% if report_page %}
+                <p class="explorer-list-count">{{ report_page.start_index }}–{{ report_page.end_index }} of {{ report_page.paginator.count }} reports</p>
+                {% include '_public_report_rows.html' with pagination_target='#public-reports' %}
+            {% else %}
+                <div class="explorer-empty"><h3>No public reports match</h3><p>Try a wider period or reset the dashboard filters.</p><a href="{% url 'public_reports' %}">Reset filters</a></div>
+            {% endif %}
+        </div>
+    </section>
+
     {% if analyst_enabled %}
-    <section class="panel analyst-panel" id="pulseAnalyst" style="margin-bottom:20px"
+    <section class="explorer-panel explorer-analyst" id="pulseAnalyst"
              data-analyst-url="{% url 'analyst_api' %}">
-        <div class="panel-head">
+        <div class="explorer-panel-heading">
             <h2>Ask Civic Pulse</h2>
             <span class="small muted">Public aggregate data only</span>
         </div>
-        <div class="panel-body">
+        <div class="explorer-panel-body">
             <form id="analystForm" class="analyst-form" method="post" action="{% url 'analyst_api' %}" novalidate>
                 {% csrf_token %}
                 <label class="sr-only" for="analystQuestion">Ask a question about public report data</label>
                 <input id="analystQuestion" name="question" type="text" maxlength="300"
                        placeholder="e.g. Which category is slowest in the last 90 days?"
                        autocomplete="off" required>
-                <button class="btn-primary btn-sm" type="submit">Ask</button>
+                <button class="explorer-button" type="submit">Ask</button>
             </form>
             <div class="analyst-examples" role="group" aria-label="Example questions">
                 <button type="button" class="chip" data-analyst-example="Which category is slowest in the last 90 days?">Slowest category (90 days)</button>
@@ -240,12 +217,12 @@
         </div>
     </section>
     {% if latest_briefing %}
-    <section class="panel weekly-briefing" id="weeklyBriefing" style="margin-bottom:20px">
-        <div class="panel-head">
+    <section class="explorer-panel weekly-briefing" id="weeklyBriefing">
+        <div class="explorer-panel-heading">
             <h2>Weekly public briefing</h2>
             <span class="small muted">Week of {{ latest_briefing.week_start|date:"d M Y" }}</span>
         </div>
-        <div class="panel-body">
+        <div class="explorer-panel-body">
             <p>{{ latest_briefing.text }}</p>
             <p class="field-help">{% if latest_briefing.source == "gemini" %}AI-assisted summary of public aggregate numbers (numbers checked).{% else %}Template summary of public aggregate numbers.{% endif %} Operational data only; not an audit of service quality.</p>
         </div>
@@ -253,20 +230,15 @@
     {% endif %}
     {% endif %}
 
-    <section class="public-note" id="method">
-        <h2 style="font-size:1.1rem;font-family:var(--font-sans);letter-spacing:0">What this data is — and is not</h2>
+    <section class="explorer-panel explorer-method" id="method">
+        <h2>What this data is — and is not</h2>
         <p><strong>Public-safe by design.</strong> Civic Pulse excludes reports flagged for triage review or spam. It never returns reporter names, contact details, private staff notes, or exact coordinates. Locations are rounded to three decimal places before publication.</p>
         <p><strong>Operational, not audited.</strong> “Resolved” means a staff member recorded a resolution. It is not an independent inspection, and residents may reopen a report. Small samples can make percentages noisy, so the report count is shown beside each view.</p>
         <p><strong>Cached for stability.</strong> Aggregate views are cached briefly to keep the public explorer responsive. A filter change may take a short moment to appear. Report text is user-submitted and may contain mistakes.</p>
     </section>
 </div>
-
 {% include '_public_report_preview.html' %}
-
 {{ points|json_script:"pulse-points" }}
 {% endblock %}
 
-{% block extra_js %}
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-{% endblock %}
+{% block extra_js %}{% include '_public_explorer_scripts.html' %}{% endblock %}

@@ -1,0 +1,31 @@
+{% load static %}
+<ul class="explorer-report-list" id="pulseList">
+    {% for report in report_page %}
+    <li>
+        <button class="explorer-report-row" type="button" data-preview-id="{{ report.id }}" data-preview-url="{% url 'public_report_preview' report.id %}">
+            <span class="explorer-report-photo" aria-hidden="true">
+                <svg class="icon"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg>
+                {% if report.image %}<img data-home-photo src="{{ report.image }}" alt="" width="104" height="68" loading="lazy" decoding="async">{% endif %}
+            </span>
+            <span class="explorer-report-copy">
+                <strong>{{ report.title }}</strong>
+                <small>{{ report.category_label }} · {{ report.state|default:"State not recorded" }} · <time datetime="{{ report.created_at|date:'c' }}">{{ report.created }}</time></small>
+                {% if directory and report.updated_at > report.created_at %}<small>Updated <time datetime="{{ report.updated_at|date:'c' }}">{{ report.updated_at|date:"j M Y" }}</time></small>{% endif %}
+            </span>
+            <span class="explorer-status" data-report-status="{{ report.status }}">{{ report.status_label }}</span>
+            <svg class="icon explorer-report-arrow" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-right"></use></svg>
+        </button>
+    </li>
+    {% endfor %}
+</ul>
+{% if report_page.paginator.num_pages > 1 %}
+<nav class="explorer-pagination" aria-label="Public report pages">
+    {% if report_page.has_previous %}
+        <a class="explorer-button explorer-button-outline" rel="prev" href="{% querystring page=report_page.previous_page_number %}{{ pagination_target }}">Previous</a>
+    {% endif %}
+    <span aria-current="page">Page {{ report_page.number }} of {{ report_page.paginator.num_pages }}</span>
+    {% if report_page.has_next %}
+        <a class="explorer-button explorer-button-outline" rel="next" href="{% querystring page=report_page.next_page_number %}{{ pagination_target }}">Next</a>
+    {% endif %}
+</nav>
+{% endif %}

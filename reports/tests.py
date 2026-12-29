@@ -7,6 +7,7 @@ from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from . import public
 from .ai import duplicates, gemini_client, rule_engine, service
 from .models import Comment, Notification, Profile, Report, StatusEvent, Vote
 from .permissions import staff_scope
@@ -986,6 +987,69 @@ class PublicDataPrivacyTests(TestCase):
         )
         self.assertEqual([row["id"] for row in second.context["report_page"]], [self.public.id])
 
+    def test_public_directory_searches_public_fields_and_hides_private_details(self):
+        response = self.client.get("/transparency/reports/", {"q": "pothole Uttar Pradesh"})
+        self.assertEqual([row["id"] for row in response.context["report_page"]], [self.public.id])
+        self.assertContains(response, f'data-preview-url="/transparency/report/{self.public.id}/"')
+        self.assertNotContains(response, "12 Secret Lane")
+        for search in ("Secret Lane", "Secret long description", "Flagged one", "Spam one"):
+            with self.subTest(search=search):
+                response = self.client.get("/transparency/reports/", {"q": search})
+                self.assertEqual(response.context["report_page"].paginator.count, 0)
+                self.assertContains(response, "No reports match your filters.")
+
+    def test_directory_pagination_preserves_filters_and_sort(self):
+        Report.objects.bulk_create(
+            [
+                Report(
+                    citizen=self.user,
+                    title=f"Road report {index}",
+                    category="road",
+                    state="UP",
+                    latitude=26.45,
+                    longitude=80.30,
+                )
+                for index in range(13)
+            ]
+        )
+        filters = {"q": "road", "state": "UP", "category": "road", "period": "all", "sort": "oldest"}
+        with self.assertNumQueries(2):
+            public.public_report_page(public.public_reports(), 1)
+        first = self.client.get("/transparency/reports/", filters)
+        page = first.context["report_page"]
+        self.assertEqual(page.paginator.count, 14)
+        self.assertEqual(page[0]["id"], self.public.id)
+        self.assertEqual(len(page), 12)
+        self.assertContains(
+            first, "q=road&amp;state=UP&amp;category=road&amp;period=all&amp;sort=oldest&amp;page=2"
+        )
+        second = self.client.get("/transparency/reports/", {**filters, "page": 2})
+        self.assertEqual(
+            [row["title"] for row in second.context["report_page"]], ["Road report 11", "Road report 12"]
+        )
+
+    def test_directory_only_shows_ready_public_photos(self):
+        Report.objects.filter(pk=self.public.pk).update(
+            image="reports/private-original.jpg",
+            public_image="public/approved.jpg",
+            public_image_status="ready",
+        )
+        self.assertContains(self.client.get("/transparency/reports/"), "/media/public/approved.jpg")
+        Report.objects.filter(pk=self.public.pk).update(public_image_status="withheld")
+        response = self.client.get("/transparency/reports/")
+        self.assertNotContains(response, "/media/public/approved.jpg")
+        self.assertNotContains(response, "private-original.jpg")
+
+    def test_directory_database_error_renders_retry_state(self):
+        from unittest.mock import patch
+
+        from django.db import OperationalError
+
+        with patch("reports.views.public.public_report_page", side_effect=OperationalError):
+            response = self.client.get("/transparency/reports/", {"q": "pothole"})
+        self.assertContains(response, "The report directory is temporarily unavailable.", status_code=503)
+        self.assertContains(response, 'href="/transparency/reports/?q=pothole"', status_code=503)
+
     def test_civic_pulse_removes_flagged_report_even_with_cached_totals(self):
         self.assertContains(self.client.get("/transparency/"), self.public.title)
         Report.objects.filter(pk=self.public.pk).update(needs_review=True)
@@ -1904,7 +1968,9 @@ class SupabaseDatabaseConfigTests(TestCase):
 
         for port in (5432, 6543):
             with self.subTest(port=port):
-                config = database_url_config(f"postgresql://u:p@aws-1-eu-west-1.pooler.supabase.com:{port}/db")
+                config = database_url_config(
+                    f"postgresql://u:p@aws-1-eu-west-1.pooler.supabase.com:{port}/db"
+                )
                 self.assertEqual(config["CONN_MAX_AGE"], 0)
                 self.assertEqual(config.get("DISABLE_SERVER_SIDE_CURSORS", False), port == 6543)
 
