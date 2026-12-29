@@ -251,9 +251,38 @@ body.interior-page {
     box-shadow: var(--civic-panel-shadow);
 }
 
+.console-page .metric-cards { margin-bottom: clamp(22px, 3vw, 36px); }
+.console-layout { margin-top: 0; }
+.interior-page .console-leaderboard { border: 0; border-radius: 0; box-shadow: none; }
+.console-measure-note { margin: 0; }
+.console-page .data-table--compact td { font-size: .9rem; }
+
+@media (max-width: 720px) {
+    .console-page .stack-table tbody tr {
+        gap: 0 14px;
+        padding: 12px 16px 18px;
+    }
+
+    .console-page .stack-table tbody .cell-issue {
+        padding-block: 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 1.0625rem;
+    }
+
+    .console-page .stack-table td[data-label]::before {
+        font: 600 .7rem/1.35 var(--font-mono);
+        letter-spacing: .04em;
+        text-transform: uppercase;
+    }
+}
+
 html[data-city-theme="dark"] .interior-page :is(.page-header, .dash-head, .pulse-head, .auth-aside) p,
 html[data-city-theme="dark"] .interior-page .stat-detail {
     color: #c8d9ef;
+}
+
+html[data-city-theme="dark"] .interior-page .stat-value {
+    color: #f4f8ff;
 }
 
 html[data-city-theme="dark"] .interior-page :is(.page-header, .dash-head, .pulse-head, .auth-aside, .error-page) .eyebrow {
@@ -263,6 +292,11 @@ html[data-city-theme="dark"] .interior-page :is(.page-header, .dash-head, .pulse
 html[data-city-theme="dark"] .interior-page .data-table th {
     background: #223a5b;
     color: #d7e5f8;
+}
+
+html[data-city-theme="dark"] .interior-page .data-table tbody tr:hover,
+html[data-city-theme="dark"] .interior-page .report-row:hover {
+    background: #254061;
 }
 
 .civic-guide {
@@ -527,6 +561,12 @@ html[data-city-theme="dark"] .city-home .city-impact {
     .city-home .city-feedback-list article {
         min-height: 180px;
     }
+}
+
+@media (max-width: 340px) {
+    .site-header.city-header .header-inner { gap: 6px; }
+    .site-header.city-header .civic-brand { gap: 8px; font-size: 15px; }
+    .site-header.city-header .city-nav-tools { gap: 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

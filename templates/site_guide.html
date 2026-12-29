@@ -1,14 +1,39 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}CivicConnect guide{% endblock %}
-{% block skin_css %}<link rel="stylesheet" href="{% static 'css/civic-guide.css' %}">{% endblock %}
+{% block skin_css %}<link rel="stylesheet" href="{% static 'css/civic-guide.css' %}?v=3">{% endblock %}
 {% block content %}
 <div class="shell civic-guide guide-page">
-    <header class="terms-hero"><h1>CivicConnect guide</h1></header>
-    <div class="guide-directory">
-        <a id="faq" class="guide-surface" href="{% url 'site_faq' %}">Frequently asked questions <span aria-hidden="true">→</span></a>
-        <a id="privacy" class="guide-surface" href="{% url 'site_privacy' %}">Privacy in the public record <span aria-hidden="true">→</span></a>
-        <a id="terms" class="guide-surface" href="{% url 'site_terms' %}">Terms of use <span aria-hidden="true">→</span></a>
-    </div>
+    <header class="guide-hero">
+        <div>
+            <span class="eyebrow">Resources</span>
+            <h1>CivicConnect guide</h1>
+            <p>From your first report to checking whether the work is done.</p>
+        </div>
+        <span class="guide-hero-count" aria-hidden="true">01 — 03</span>
+    </header>
+    <nav class="guide-directory" aria-label="Guide topics">
+        <a id="faq" class="guide-surface" href="{% url 'site_faq' %}">
+            <span class="guide-card-number">01 / 03</span>
+            <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#clipboard-list"></use></svg>
+            <strong>Frequently asked questions</strong>
+            <span class="guide-card-description">From your first report to checking whether the work is done.</span>
+            <span class="guide-card-action">Explore questions <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-up-right"></use></svg></span>
+        </a>
+        <a id="privacy" class="guide-surface" href="{% url 'site_privacy' %}">
+            <span class="guide-card-number">02 / 03</span>
+            <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#shield-check"></use></svg>
+            <strong>Privacy in the public record</strong>
+            <span class="guide-card-description">Reporter details and exact locations stay out of the public view.</span>
+            <span class="guide-card-action">Read privacy details <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-up-right"></use></svg></span>
+        </a>
+        <a id="terms" class="guide-surface" href="{% url 'site_terms' %}">
+            <span class="guide-card-number">03 / 03</span>
+            <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#file-text"></use></svg>
+            <strong>Terms of use</strong>
+            <span class="guide-card-description">How to use CivicConnect responsibly, from writing a report to checking the outcome.</span>
+            <span class="guide-card-action">Read the terms <svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-up-right"></use></svg></span>
+        </a>
+    </nav>
 </div>
 {% endblock %}

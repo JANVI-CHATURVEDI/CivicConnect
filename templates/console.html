@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}National console — CivicConnect{% endblock %}
 {% block content %}
-<div class="shell page">
+<div class="shell page console-page">
     <div class="page-header">
         <div>
             <span class="eyebrow">Super admin</span>
@@ -20,13 +20,13 @@
         <div class="stat"><span class="stat-label">Needs review</span><strong class="stat-value">{{ queue.needs_review }}</strong><span class="stat-detail">Flagged by automated triage</span></div>
     </div>
 
-    <div class="split" style="margin-top:20px">
+    <div class="split console-layout">
         <div class="stack">
             <section class="panel">
                 <div class="panel-head"><h2>State leaderboard</h2><span class="small muted">Ordered by SLA compliance, then resolutions</span></div>
-                <div class="table-wrap" style="border:0">
+                <div class="table-wrap console-leaderboard">
                     <table class="data-table data-table--compact stack-table">
-                        <thead><tr><th>State</th><th>Total</th><th>Resolved</th><th>SLA compliance</th><th>Avg rating</th><th>Open</th></tr></thead>
+                        <thead><tr><th scope="col">State</th><th scope="col">Total</th><th scope="col">Resolved</th><th scope="col">SLA compliance</th><th scope="col">Avg rating</th><th scope="col">Open</th></tr></thead>
                         <tbody>
                             {% for row in rows %}
                                 <tr>
@@ -118,7 +118,7 @@
             </section>
             <section class="panel">
                 <div class="panel-body">
-                    <p class="small muted" style="margin:0">SLA compliance here is 100% minus the share of reports that are past their target and still open. It is an operational indicator, not a public claim of service quality.</p>
+                    <p class="small muted console-measure-note">SLA compliance here is 100% minus the share of reports that are past their target and still open. It is an operational indicator, not a public claim of service quality.</p>
                 </div>
             </section>
         </aside>
