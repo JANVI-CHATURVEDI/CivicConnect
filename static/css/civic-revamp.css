@@ -336,27 +336,10 @@ html[data-city-theme="dark"] .interior-page :is(.form-control, .pulse-filters se
 html[data-city-theme="dark"] .interior-page :is(.workspace-nav a:not([aria-current]):hover, .data-table tbody tr:hover, .field-section-links a:hover) { color: #eff6ff; background: #274261; }
 html[data-city-theme="dark"] .city-nav-tools .city-header-report { background: #1763ce; border-color: #5695eb; }
 
-.city-footer {
-    background: url("../images/civic-footer-skyline.svg") right 4% bottom 0 / min(30vw,340px) auto no-repeat, #091629;
-    padding-block: 52px 32px;
-}
-.city-footer::before, .city-footer::after { display: none; }
-.city-footer .city-footer-main { display: grid; grid-template-columns: 2fr repeat(3,1fr); align-items: start; gap: 28px; padding-bottom: 36px; }
-.city-footer .city-footer-main p { margin: 10px 0 0; font-size: .875rem; color: #bccde2; }
-.city-footer .city-footer-main nav { display: grid; justify-items: start; gap: 0; font-size: .9rem; }
-.city-footer nav strong { color: #fff; margin-bottom: 10px; }
-.city-footer nav a, .city-footer nav a + a { padding: 7px 0; border: 0; color: #ccdbed; }
-.city-footer nav a:hover { color: white; text-decoration: underline; text-underline-offset: 4px; }
-.city-footer .city-copyright { margin-top: 26px; color: #bccde2; font-size: .8rem; }
-@media (max-width: 800px) {
-    .city-footer .city-footer-main { grid-template-columns: repeat(3,1fr); }
-    .city-footer-main > div { grid-column: 1 / -1; }
-}
-@media (max-width: 530px) {
-    .city-footer .city-footer-main { grid-template-columns: 1fr 1fr; gap: 24px 16px; }
-    .city-footer nav a, .city-footer nav a + a { padding-block: 10px; }
-    .city-footer .city-copyright { max-width: 94%; padding-right: 25%; }
-}
+.city-footer .city-footer-tools a { width: 40px; min-height: 44px; }
+.city-footer .city-footer-main { padding-block: 18px 28px; }
+.city-footer .city-footer-main p { margin-top: 8px; }
+.city-footer .city-footer-tools a:hover { background: #213654; border-radius: 10px; }
 
 @media (max-width: 960px) {
     .site-header.city-header #mainNav.is-open {
