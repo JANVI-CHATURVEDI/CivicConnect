@@ -44,7 +44,9 @@ def filter_reports(reports: QuerySet[Report], filters: QueryDict) -> QuerySet[Re
 def attention_conditions(now: datetime) -> dict[str, Q]:
     return {
         "overdue": Q(sla_due__lt=now) & ~Q(status__in=("resolved", "confirmed")),
-        "review": Q(needs_review=True),
+        "review": Q(needs_review=True) | Q(photo_check_status="pending"),
+        "routing": ~Q(routing_issue=""),
+        "unassigned": Q(assigned_to__isnull=True) & ~Q(status__in=("resolved", "confirmed")),
         "escalated": Q(
             priority__in=("high", "critical"),
             status__in=("reported", "acknowledged"),

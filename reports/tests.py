@@ -7,6 +7,8 @@ from django.db import transaction
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from reports.test_upload_fixture import sample_report_photo
+
 from . import public
 from .ai import duplicates, gemini_client, rule_engine, service
 from .models import Comment, Notification, Profile, Report, StatusEvent, Vote
@@ -109,9 +111,11 @@ class ReportWorkflowTests(TestCase):
             "address": "MG Road",
             "state": "UP",
         }
+        data["image"] = sample_report_photo()
         data.update(overrides)
         self.client.login(username="citizen1", password="CitizenPass123")
-        return self.client.post("/report/new/", data)
+        with patch("reports.services.routing_issue_for", return_value=""):
+            return self.client.post("/report/new/", data)
 
     def test_report_without_location_is_rejected(self):
         resp = self._submit_report(latitude="", longitude="")
@@ -469,7 +473,9 @@ class WorkflowTests2(TestCase):
 
     def test_citizen_confirm_and_reopen(self):
         self.client.login(username="c1", password="Pass12345")
-        self.client.post(f"/reports/{self.rep.id}/confirm/", {"rating": "5", "feedback": "great"})
+        self.client.post(
+            f"/reports/{self.rep.id}/confirm/", {"outcome": "fixed", "rating": "5", "feedback": "great"}
+        )
         self.rep.refresh_from_db()
         self.assertEqual(self.rep.status, "confirmed")
         self.client.post(f"/reports/{self.rep.id}/reopen/")
@@ -780,7 +786,7 @@ class LifecycleAndAssignmentTests(TestCase):
         self.report.resolved_at = old_time
         self.report.save()
         self.client.login(username="lc_cit", password="Pass12345")
-        self.client.post(f"/reports/{self.report.id}/confirm/", {"rating": "4"})
+        self.client.post(f"/reports/{self.report.id}/confirm/", {"outcome": "fixed", "rating": "4"})
         self.report.refresh_from_db()
         self.assertEqual(self.report.status, "confirmed")
         self.assertAlmostEqual(self.report.resolved_at, old_time, delta=timedelta(seconds=1))
@@ -789,7 +795,7 @@ class LifecycleAndAssignmentTests(TestCase):
         self.report.status = "resolved"
         self.report.save()
         self.client.login(username="lc_other", password="Pass12345")
-        self.client.post(f"/reports/{self.report.id}/confirm/", {"rating": "5"})
+        self.client.post(f"/reports/{self.report.id}/confirm/", {"outcome": "fixed", "rating": "5"})
         self.report.refresh_from_db()
         self.assertEqual(self.report.status, "resolved")
 
@@ -1187,12 +1193,16 @@ class ApiLifecycleTests(TestCase):
         self.client.login(username="api_user", password="Pass12345")
         resp = self.client.post(
             "/api/reports/",
-            data=(
-                '{"title":"Deep water leak","description":"Water is pouring across the road",'
-                '"category":"water","state":"UP","latitude":"26.45","longitude":"80.31",'
-                '"status":"resolved"}'
-            ),
-            content_type="application/json",
+            {
+                "title": "Deep water leak",
+                "description": "Water is pouring across the road",
+                "category": "water",
+                "state": "UP",
+                "latitude": "26.45",
+                "longitude": "80.31",
+                "status": "resolved",
+                "image": sample_report_photo(),
+            },
         )
         self.assertEqual(resp.status_code, 201, resp.content)
         report = Report.objects.get(title="Deep water leak")
@@ -1824,11 +1834,15 @@ class ApiUnificationTests(TestCase):
         self.client.login(username="au_user", password="Pass12345")
         resp = self.client.post(
             "/api/reports/",
-            data=(
-                '{"title":"Buy now","description":"click here free money http://x",'
-                '"category":"road","state":"UP","latitude":"26.45","longitude":"80.31"}'
-            ),
-            content_type="application/json",
+            {
+                "title": "Buy now",
+                "description": "click here free money http://x",
+                "category": "road",
+                "state": "UP",
+                "latitude": "26.45",
+                "longitude": "80.31",
+                "image": sample_report_photo(),
+            },
         )
         self.assertEqual(resp.status_code, 201, resp.content)
         report = Report.objects.get(title="Buy now")

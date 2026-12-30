@@ -19,3 +19,17 @@ def scrub_text(text):
     cleaned = EMAIL_RE.sub("[email]", cleaned)
     cleaned = PHONE_RE.sub("[phone]", cleaned)
     return cleaned
+
+
+TITLE_IDENTIFIER_RE = re.compile(
+    r"(?i)\b(?:my name is|reported by|resident(?: name)?|name|home address|address)\s*[:=]?\s+[^,;|]+"
+    r"|\b(?:Mr|Mrs|Ms|Dr)\.?\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?"
+    r"|(?<!\w)@[\w.-]+"
+    r"|\b(?:flat|apartment|house)\s+(?:no\.?\s*)?#?\d+[A-Za-z]?(?:[ /-]\d+)?"
+    r"|\b\d{1,5}\s+(?:[A-Za-z]+\s+){1,4}(?:street|road|avenue|lane|drive)\b"
+)
+
+
+def public_title(text):
+    """Remove structured contact details and recognisable personal identifiers from a public title."""
+    return TITLE_IDENTIFIER_RE.sub("[redacted]", scrub_text(text))

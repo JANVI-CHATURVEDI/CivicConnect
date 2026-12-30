@@ -63,7 +63,7 @@ def can_assign(user, report):
 
 def is_eligible_officer(report, officer):
     """Assignment requires the same state, plus department when both exist."""
-    if officer is None:
+    if officer is None or report.routing_issue:
         return False
     profile = get_profile(officer)
     if profile.role != "officer":

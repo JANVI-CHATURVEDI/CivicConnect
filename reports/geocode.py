@@ -437,14 +437,14 @@ def geocode_address(query, limit=1):
             }, 503
 
 
-def reverse_geocode(latitude, longitude):
+def reverse_geocode(latitude, longitude, *, for_routing=False):
     """Return ``(payload, status_code)`` for a rounded coordinate lookup.
 
     Uses the shared cache, Nominatim first, then Geoapify when configured.
     The caller owns rate limiting; this helper only caches successful lookups.
     """
     lat, lon = float(latitude), float(longitude)
-    key = f"geo:{round(lat, 3)}:{round(lon, 3)}"
+    key = f"geo:route:{lat:.7f}:{lon:.7f}" if for_routing else f"geo:{round(lat, 3)}:{round(lon, 3)}"
     hit = cache.get(key)
     if hit:
         return {"success": True, **hit}, 200
@@ -470,6 +470,8 @@ def reverse_geocode(latitude, longitude):
             "address": pretty or "Address not found",
             "state": STATE_NAME_LOOKUP.get((address.get("state") or "").strip().lower(), ""),
         }
+        if for_routing:
+            payload["country_code"] = str(address.get("country_code") or "").lower()
         cache.set(key, payload, 86400)
         return {"success": True, **payload}, 200
     except (requests.RequestException, ValueError, TypeError, KeyError):
@@ -496,6 +498,8 @@ def reverse_geocode(latitude, longitude):
                 "address": props.get("formatted") or "Address not found",
                 "state": STATE_NAME_LOOKUP.get((props.get("state") or "").strip().lower(), ""),
             }
+            if for_routing:
+                payload["country_code"] = str(props.get("country_code") or "").lower()
             cache.set(key, payload, 86400)
             return {"success": True, **payload}, 200
         except (requests.RequestException, ValueError, TypeError, KeyError):

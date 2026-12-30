@@ -31,7 +31,7 @@ PUBLIC_PERIODS = {
 
 def public_reports():
     """Return the public-safe report queryset: no flagged or spam rows."""
-    return Report.objects.exclude(needs_review=True).exclude(flag_reason="spam")
+    return Report.objects.filter(routing_issue="").exclude(needs_review=True).exclude(flag_reason="spam")
 
 
 def period_start(period):
@@ -247,7 +247,7 @@ def _public_report_summary(report):
     """Return the public-safe summary fields shared by list surfaces."""
     return {
         "id": report.id,
-        "title": report.title[:120],
+        "title": report.public_title[:120],
         "category": report.category,
         "category_label": report.get_category_display(),
         "status": report.status,
@@ -304,7 +304,11 @@ def search_public_reports(qs, search):
 def _public_reports_with_photos(reports, sort):
     ordering = PUBLIC_REPORT_SORTS[sort][1]
     return reports.only(
-        *PUBLIC_REPORT_SUMMARY_FIELDS, "public_image", "public_image_status", "updated_at"
+        *PUBLIC_REPORT_SUMMARY_FIELDS,
+        "public_image",
+        "public_image_status",
+        "photo_check_status",
+        "updated_at",
     ).order_by(*ordering)
 
 
@@ -352,7 +356,11 @@ def map_points(qs, limit=1500):
 
 
 def _approved_photo_url(report):
-    if report.public_image and report.public_image_status == "ready":
+    if (
+        report.public_image
+        and report.public_image_status == "ready"
+        and report.photo_check_status not in ("pending", "rejected")
+    ):
         return report.public_image.url
     return ""
 
@@ -365,7 +373,7 @@ def public_report_preview(report):
     """
     return {
         "id": report.id,
-        "title": report.title,
+        "title": report.public_title,
         "category": report.category,
         "category_label": report.get_category_display(),
         "status": report.status,
@@ -404,11 +412,16 @@ def grouped_issue_count(state="", category="", period="90d"):
 
 
 def public_dashboard_metrics(qs, *, state, category, status, period):
-    cache_key = f"civic-pulse:metrics:v1:{state}:{category}:{status}:{period}"
+    cache_key = f"civic-pulse:metrics:v2:{state}:{category}:{status}:{period}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
     summary = summary_metrics(qs)
+    resolved_scope = apply_public_filters(public_reports(), state=state, category=category, period="all")
+    now = timezone.now()
+    summary["resolved_last_30_days"] = resolved_scope.filter(
+        status__in=("resolved", "confirmed"), resolved_at__gte=now - timedelta(days=30), resolved_at__lte=now
+    ).count()
     summary["grouped_issues"] = grouped_issue_count(state=state, category=category, period=period)
     payload = {
         "summary": summary,

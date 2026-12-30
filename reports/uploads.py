@@ -107,7 +107,8 @@ def is_public_media_path(path):
     from .models import Report
 
     return (
-        Report.objects.filter(public_image=path, public_image_status="ready")
+        Report.objects.filter(public_image=path, public_image_status="ready", routing_issue="")
+        .exclude(photo_check_status__in=("pending", "rejected"))
         .exclude(needs_review=True)
         .exclude(flag_reason="spam")
         .exists()

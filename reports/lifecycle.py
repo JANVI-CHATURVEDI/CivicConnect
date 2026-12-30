@@ -19,7 +19,7 @@ STAFF_TRANSITIONS = {
     "acknowledged": {"assigned", "progress", "resolved"},
     "assigned": {"acknowledged", "progress", "resolved"},
     "progress": {"resolved"},
-    "resolved": {"progress", "confirmed"},
+    "resolved": {"progress"},
     "confirmed": {"progress"},
     "reopened": {"acknowledged", "assigned", "progress", "resolved"},
 }
@@ -47,6 +47,8 @@ def allowed_transitions(report, user, profile):
     if report.citizen_id == user.id:
         return set(CITIZEN_TRANSITIONS.get(report.status, set()))
     if profile.role in STAFF_ROLES:
+        if report.routing_issue:
+            return set()
         if profile.role == "admin" and (not report.state or report.state != profile.state):
             return set()
         if profile.role == "officer" and report.assigned_to_id != user.id:
@@ -64,7 +66,9 @@ def transition_report(report, new_status, actor, profile, note=""):
     from .models import Report, StatusEvent
 
     with transaction.atomic():
-        locked = Report.objects.select_for_update().get(pk=report.pk)
+        locked = Report.objects.select_for_update().filter(pk=report.pk).first()
+        if locked is None:
+            raise InvalidTransition("This report no longer exists.")
         allowed = allowed_transitions(locked, actor, profile)
         if new_status not in allowed:
             raise InvalidTransition(

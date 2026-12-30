@@ -2,6 +2,7 @@ import csv
 import json
 import logging
 from datetime import timedelta
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib import messages
@@ -11,6 +12,7 @@ from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
 from django.contrib.staticfiles import finders
 from django.core.cache import cache
+from django.core.files.uploadedfile import UploadedFile
 from django.core.paginator import Paginator
 from django.db import IntegrityError, OperationalError, transaction
 from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q, Window
@@ -187,66 +189,15 @@ def _clean_uploads(uploads):
     return cleaned_list, gps_hint, None
 
 
-def _check_images_for_submission(cleaned_list, title, description, category=""):
-    """Require AI confirmation that every uploaded photo shows a public issue.
-
-    Returns ``(error_message, retry)``; ``(None, False)`` means every photo was
-    checked and matched. No rules fallback title/category is used on failure.
-    """
-    transcript = f"{title or ''} {description or ''}".strip()
-    retry_message = (
-        "AI could not check the photo right now. Your draft and photo were kept. Please try again."
-    )
-    for index, cleaned in enumerate(cleaned_list):
-        image_bytes, _mime = _read_upload(cleaned)
-        if not image_bytes:
-            return retry_message, True
-        try:
-            result = quick_draft_ai.generate_quick_draft(
-                transcript=transcript,
-                image_bytes=image_bytes,
-                lang="en",
-            )
-        except Exception:
-            log.exception("Image check failed before submission")
-            return retry_message, True
-        check = result.get("image_check")
-        if check is None:
-            draft = result.get("draft") or {}
-            verdict = str(draft.get("photo_match") or "").strip().lower()
-            if verdict in ("mismatch", "unclear"):
-                check = verdict
-            elif draft.get("title") or draft.get("category"):
-                check = "match"
-            else:
-                check = "error"
-        if check == "match":
-            continue
-        if check in ("mismatch", "unclear"):
-            message = result.get("message")
-            if message:
-                return message, False
-            if check == "mismatch":
-                return (
-                    f"Photo {index + 1} does not show a public infrastructure problem. "
-                    "Please send another photo.",
-                    False,
-                )
-            return (
-                f"Photo {index + 1} is unclear. Please send a clearer photo of the issue.",
-                False,
-            )
-        return retry_message, True
-    return None, False
-
-
 def _save_extra_photos(report, cleaned_list, replace=False):
     """Store second and later photos after AI checks passed."""
     if replace:
         report.photos.all().delete()
     for cleaned in cleaned_list:
         cleaned.seek(0)
-        photo = ReportPhoto(report=report, ai_status="match")
+        photo = ReportPhoto(
+            report=report, ai_status="" if report.photo_check_status == "pending" else "match"
+        )
         photo.image.save(cleaned.name, cleaned, save=True)
         thumb = make_thumbnail(photo.image)
         if thumb:
@@ -297,6 +248,7 @@ def home(request):
     category_photos = {
         report.category: report.public_image
         for report in qs.filter(public_image_status="ready", public_image__isnull=False)
+        .exclude(photo_check_status__in=("pending", "rejected"))
         .exclude(public_image="")
         .annotate(
             category_photo_rank=Window(
@@ -367,7 +319,16 @@ def signup(request):
 
 @login_required
 def new(request):
-    initial = {}
+    initial = {"submission_key": uuid4()}
+    if request.method == "POST":
+        try:
+            submission_key = UUID(request.POST.get("submission_key", ""))
+        except ValueError:
+            submission_key = None
+        if submission_key:
+            existing = Report.objects.filter(citizen=request.user, submission_key=submission_key).first()
+            if existing:
+                return redirect("success", existing.pk)
     requested_category = request.GET.get("category")
     if requested_category in dict(Report.CATEGORIES):
         initial["category"] = requested_category
@@ -394,6 +355,7 @@ def new(request):
             return render(request, "form.html", _form_context(form))
         report = form.save(commit=False)
         report.citizen = request.user
+        report.submission_key = form.cleaned_data.get("submission_key") or uuid4()
         other_issue = form.cleaned_data.get("other_issue", "").strip()
         if other_issue:
             report.description = (
@@ -408,25 +370,31 @@ def new(request):
         except LocationRequired as exc:
             form.add_error("latitude", str(exc))
             return render(request, "form.html", _form_context(form))
-        if cleaned_list:
-            check_error, _retry = _check_images_for_submission(
-                cleaned_list, report.title, report.description, report.category
-            )
-            if check_error:
-                form.add_error("image", check_error)
-                return render(request, "form.html", _form_context(form))
-            report.image.save(cleaned_list[0].name, cleaned_list[0], save=False)
-        first_bytes, first_mime = _read_upload(cleaned_list[0]) if cleaned_list else (None, None)
+        if not cleaned_list:
+            form.add_error("image", "Attach a photo of the issue before submitting.")
+            return render(request, "form.html", _form_context(form))
+        check_error, pending = services.check_submission_photos(
+            cleaned_list, report.title, report.description
+        )
+        if check_error and not pending:
+            form.add_error("image", check_error)
+            return render(request, "form.html", _form_context(form))
+        report.photo_check_status = "pending" if pending else "checked"
+        report.image = cleaned_list[0]
+        first_bytes, first_mime = _read_upload(cleaned_list[0]) if not pending else (None, None)
         analysis = _run_analysis_and_apply(report, first_bytes, first_mime)
         try:
-            services.persist_new_report(report, actor=request.user, analysis=analysis)
+            saved = services.persist_new_report(report, actor=request.user, analysis=analysis)
         except LocationRequired as exc:
             form.add_error("latitude", str(exc))
             return render(request, "form.html", _form_context(form))
+        if saved is not report:
+            return redirect("success", saved.pk)
         if cleaned_list:
             _save_thumbnail(report)
             _save_extra_photos(report, cleaned_list[1:])
-            privacy_blur.schedule_public_image(report.pk)
+            if not pending:
+                privacy_blur.schedule_public_image(report.pk)
         if analysis["duplicates"]:
             messages.warning(
                 request,
@@ -440,7 +408,8 @@ def new(request):
 def _save_thumbnail(report):
     thumb = make_thumbnail(report.image)
     if thumb:
-        report.image_thumb.save(f"thumb_{report.pk}.jpg", thumb, save=True)
+        report.image_thumb.save(f"thumb_{report.pk}.jpg", thumb, save=False)
+        report.save(update_fields=["image_thumb"])
 
 
 @login_required
@@ -723,6 +692,9 @@ def _detail_context(request, report):
             assign_note = assign_reason(report)
     return {
         "report": report,
+        "public_duplicate": public.public_reports().filter(pk=report.duplicate_of_id).first()
+        if report.duplicate_of_id
+        else None,
         "analysis": report.analyses.order_by("-created_at").first(),
         "latest_check": latest_check,
         "resolution_verify_enabled": resolution_verify.feature_enabled("RESOLUTION_VERIFY"),
@@ -735,7 +707,9 @@ def _detail_context(request, report):
         "profile": profile,
         "officers": officers,
         "assign_note": assign_note,
+        "routing_states": STATES,
         "allowed_statuses": transitions,
+        "can_reopen": any(item["code"] == "reopened" for item in transitions),
         "can_assign": perm.can_assign(request.user, report),
         "can_change_status": perm.can_change_status(request.user, report),
         "can_handle_safety": feature_enabled("SAFETY_LANE") and perm.can_handle_safety(request.user, report),
@@ -1138,7 +1112,9 @@ def safety_ack(request, pk):
         messages.error(request, "This report is not flagged safety-critical.")
         return _redirect_after_action(request, report)
     with transaction.atomic():
-        locked = Report.objects.select_for_update().get(pk=report.pk)
+        locked = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if not perm.can_handle_safety(request.user, locked):
+            return HttpResponseForbidden("You don't have permission to update this report.")
         if locked.safety_ack_at is None:
             locked.safety_ack_at = timezone.now()
             locked.safety_ack_by = request.user
@@ -1168,7 +1144,9 @@ def safety_downgrade(request, pk):
         messages.error(request, "A reason is required to downgrade a safety-critical report.")
         return _redirect_after_action(request, report)
     with transaction.atomic():
-        locked = Report.objects.select_for_update().get(pk=report.pk)
+        locked = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if not perm.can_handle_safety(request.user, locked):
+            return HttpResponseForbidden("You don't have permission to update this report.")
         if not locked.safety_critical:
             messages.info(request, "This report is not flagged safety-critical.")
             return _redirect_after_action(request, report)
@@ -1252,7 +1230,12 @@ def upload_resolution_photo(request, pk):
         messages.error(request, "This report has no original photo to compare against.")
         return redirect("detail", pk=pk)
     with transaction.atomic():
-        locked = Report.objects.select_for_update().get(pk=report.pk)
+        locked = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if not perm.can_change_status(request.user, locked):
+            return HttpResponseForbidden("You don't have permission to update that report.")
+        if not locked.image:
+            messages.error(request, "This report has no original photo to compare against.")
+            return redirect("detail", pk=pk)
         _save_resolution_photo(locked, cleaned, gps_hint)
         StatusEvent.objects.create(
             report=locked,
@@ -1345,6 +1328,7 @@ def dashboard(request):
         progress=Count("id", filter=Q(status="progress")),
         resolved=Count("id", filter=Q(status__in=("resolved", "confirmed"))),
         review=Count("id", filter=attention_filters["review"]),
+        routing=Count("id", filter=attention_filters["routing"]),
         overdue=Count("id", filter=attention_filters["overdue"]),
     )
     queue_reports = (
@@ -1561,7 +1545,10 @@ def public_map_data(request):
 @require_GET
 def public_report_preview(request, pk):
     report = get_object_or_404(public.public_reports(), pk=pk)
-    return JsonResponse(public.public_report_preview(report))
+    preview = public.public_report_preview(report)
+    if request.GET.get("view") == "page":
+        return render(request, "public_preview_page.html", {"preview": preview})
+    return JsonResponse(preview)
 
 
 @login_required
@@ -1686,6 +1673,8 @@ def edit_report(request, pk):
     if report.status != "reported":
         messages.error(request, "This report can no longer be edited because staff have started work.")
         return redirect("detail", pk=pk)
+    original_update = report.updated_at
+    original_location = (float(report.latitude), float(report.longitude), report.state)
     uploads = _collect_uploaded_images(request)
     form = ReportForm(
         request.POST or None,
@@ -1693,10 +1682,9 @@ def edit_report(request, pk):
         instance=report,
         uploads=uploads,
     )
-    previous_uploads = (report.image, report.image_thumb, report.resolution_image, report.public_image)
     if request.method == "POST" and form.is_valid():
         form_image = form.cleaned_data.get("image")
-        if not uploads and form_image:
+        if not uploads and isinstance(form_image, UploadedFile):
             uploads = [form_image]
         cleaned_list, gps_hint, upload_error = _clean_uploads(uploads)
         if upload_error:
@@ -1726,7 +1714,7 @@ def edit_report(request, pk):
                 _form_context(form, editing=True, report=report),
             )
         if cleaned_list:
-            check_error, _retry = _check_images_for_submission(
+            check_error, _retry = services.check_submission_photos(
                 cleaned_list, updated.title, updated.description, updated.category
             )
             if check_error:
@@ -1736,33 +1724,81 @@ def edit_report(request, pk):
                     "form.html",
                     _form_context(form, editing=True, report=report),
                 )
-            updated.image.save(cleaned_list[0].name, cleaned_list[0], save=False)
-            updated.image_thumb = None
-            updated.public_image = None
-            updated.public_image_status = "pending"
-            updated.blur_count = 0
         first_bytes, first_mime = _read_upload(cleaned_list[0]) if cleaned_list else (None, None)
         analysis = _run_analysis_and_apply(updated, first_bytes, first_mime, exclude_pk=updated.pk)
+        new_location = (updated.latitude, updated.longitude, updated.state)
+        routing_issue = services.routing_issue_for(updated) if new_location != original_location else None
         with transaction.atomic():
-            safety_changed = safety.apply_safety(updated, (analysis or {}).get("hazards", []))
-            updated.save()
-            services.record_analysis(updated, analysis)
+            locked = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+            if locked.citizen_id != request.user.id:
+                return HttpResponseForbidden("You can only edit your own reports.")
+            if locked.status != "reported":
+                messages.error(
+                    request, "This report can no longer be edited because staff have started work."
+                )
+                return redirect("detail", pk=pk)
+
+            if locked.updated_at != original_update:
+                messages.error(
+                    request,
+                    "The report changed while you were editing it. Review the latest version and try again.",
+                )
+                return redirect("edit_report", pk=pk)
+
+            fields = {
+                "title",
+                "description",
+                "category",
+                "latitude",
+                "longitude",
+                "address",
+                "state",
+                "department",
+                "ai_priority_suggested",
+                "ai_source",
+                "priority_score",
+                "priority_reasons",
+                "resident_urgency",
+                "action_brief",
+                "needs_review",
+                "flag_reason",
+                "duplicate_of_id",
+            }
+            if "resident_urgency" not in request.POST:
+                fields.discard("resident_urgency")
+            for field in fields:
+                setattr(locked, field, getattr(updated, field))
+            fields.add("updated_at")
+            if routing_issue is not None:
+                locked.routing_issue = routing_issue
+                fields.add("routing_issue")
+            safety_changed = safety.apply_safety(locked, analysis["hazards"])
             if safety_changed:
-                safety.schedule_notify(updated.pk)
+                fields.update(("safety_critical", "safety_type", "priority", "sla_due"))
+                safety.schedule_notify(locked.pk)
+
+            previous_uploads = ()
+            if cleaned_list:
+                previous_uploads = (locked.image, locked.image_thumb, locked.public_image)
+                locked.image = cleaned_list[0]
+                locked.image_thumb = None
+                locked.public_image = None
+                locked.public_image_status = "pending"
+                locked.photo_check_status = "checked"
+                locked.photo_check_note = ""
+                fields.update(("photo_check_status", "photo_check_note"))
+                locked.blur_count = 0
+                fields.update(("image", "image_thumb", "public_image", "public_image_status", "blur_count"))
+
+            locked.save(update_fields=fields)
+            services.record_analysis(locked, analysis)
+            if cleaned_list:
+                _save_thumbnail(locked)
+                _save_extra_photos(locked, cleaned_list[1:], replace=True)
+                for upload in previous_uploads:
+                    delete_upload_after_commit(upload, using=locked._state.db)
         if cleaned_list:
-            _save_thumbnail(updated)
-            _save_extra_photos(updated, cleaned_list[1:], replace=True)
-        current_uploads = {
-            updated.image.name,
-            updated.image_thumb.name,
-            updated.resolution_image.name,
-            updated.public_image.name,
-        }
-        for previous_upload in previous_uploads:
-            if previous_upload.name not in current_uploads:
-                delete_upload_after_commit(previous_upload, using=updated._state.db)
-        if cleaned_list:
-            privacy_blur.schedule_public_image(updated.pk)
+            privacy_blur.schedule_public_image(pk)
         messages.success(request, "Your report was updated.")
         return redirect("detail", pk=pk)
     return render(
@@ -1774,12 +1810,50 @@ def edit_report(request, pk):
 
 @login_required
 @require_POST
+def review_submission_photo(request, pk):
+    decision = request.POST.get("decision")
+    reason = request.POST.get("reason", "").strip()[:255]
+    with transaction.atomic():
+        report = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if not (perm.is_staff_role(request.user) and perm.can_view_report(request.user, report)):
+            return HttpResponseForbidden("You don't have permission to review this photo.")
+        if report.photo_check_status != "pending":
+            messages.info(request, "This photo is no longer awaiting review.")
+        elif decision not in {"approve", "reject"} or (decision == "reject" and not reason):
+            messages.error(request, "Choose a decision and explain any rejection.")
+        else:
+            report.photo_check_status = "checked" if decision == "approve" else "rejected"
+            report.photo_check_note = "" if decision == "approve" else reason
+            report.save(update_fields=["photo_check_status", "photo_check_note", "updated_at"])
+            report.photos.update(ai_status="match" if decision == "approve" else "")
+            StatusEvent.objects.create(
+                report=report,
+                actor=request.user,
+                old_status=report.status,
+                new_status=report.status,
+                note=f"Submission photo reviewed: {report.get_photo_check_status_display()}",
+            )
+            Notification.objects.create(
+                user=report.citizen,
+                report=report,
+                message=report.get_photo_check_status_display(),
+            )
+            if decision == "approve":
+                transaction.on_commit(lambda: privacy_blur.schedule_public_image(pk))
+            messages.success(request, "Photo review saved.")
+    return redirect("detail", pk=pk)
+
+
+@login_required
+@require_POST
 def withhold_public_photo(request, pk):
     report = get_object_or_404(Report, pk=pk)
     if not perm.is_staff_role(request.user) or not perm.can_view_report(request.user, report):
         return HttpResponseForbidden("You don't have permission to withhold that photo.")
     with transaction.atomic():
-        locked = Report.objects.select_for_update().get(pk=report.pk)
+        locked = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if not (perm.is_staff_role(request.user) and perm.can_view_report(request.user, locked)):
+            return HttpResponseForbidden("You don't have permission to update this report.")
         previous_upload = locked.public_image
         locked.public_image = None
         locked.public_image_status = "withheld"
@@ -1807,7 +1881,14 @@ def delete_report(request, pk):
         return redirect("detail", pk=pk)
     if request.method != "POST":
         return render(request, "confirm_delete.html", {"report": report})
-    report.delete()
+    with transaction.atomic():
+        locked = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if locked.citizen_id != request.user.id:
+            return HttpResponseForbidden("You can only delete your own reports.")
+        if locked.status != "reported":
+            messages.error(request, "This report can no longer be deleted because staff have started work.")
+            return redirect("detail", pk=pk)
+        locked.delete()
     messages.success(request, "Your report was deleted.")
     return redirect("mine")
 
@@ -2074,11 +2155,41 @@ def copilot_my_route_api(request):
 
 @login_required
 @require_POST
+def review_routing(request, pk):
+    chosen_state = request.POST.get("state", "")
+    with transaction.atomic():
+        report = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if not perm.can_assign(request.user, report) or get_profile(request.user).role != "superadmin":
+            return HttpResponseForbidden("A superadmin must review unresolved routing.")
+        if not report.routing_issue or chosen_state not in dict(STATES):
+            messages.error(request, "Choose a valid state for a report awaiting routing review.")
+        else:
+            old_state = report.state
+            report.state = chosen_state
+            report.routing_issue = ""
+            report.save(update_fields=["state", "routing_issue", "updated_at"])
+            StatusEvent.objects.create(
+                report=report,
+                actor=request.user,
+                old_status=report.status,
+                new_status=report.status,
+                note=f"Location reviewed. State confirmed: {chosen_state} (previously {old_state}).",
+            )
+            notifier.notify_unassigned_intake(report)
+            messages.success(request, "Routing confirmed. The report can now be assigned.")
+    return redirect("detail", pk=pk)
+
+
+@login_required
+@require_POST
 def assign_report(request, pk):
     report = get_object_or_404(Report, pk=pk)
     if not perm.can_assign(request.user, report):
         messages.error(request, "You don't have permission to assign that report.")
         return redirect("dashboard")
+    if report.routing_issue:
+        messages.error(request, "Review the report location before assigning an officer.")
+        return redirect("detail", pk=pk)
     if not report.state:
         messages.error(request, "Set the report's state before assigning an officer.")
         return redirect("detail", pk=pk)
@@ -2096,8 +2207,15 @@ def assign_report(request, pk):
         return redirect("detail", pk=pk)
 
     with transaction.atomic():
-        locked = Report.objects.select_for_update().get(pk=report.pk)
+        locked = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if not perm.can_assign(request.user, locked) or not perm.is_eligible_officer(locked, officer):
+            messages.error(request, "The report or officer changed. Choose an eligible officer again.")
+            return redirect("detail", pk=pk)
         old_status = locked.status
+        previous_officer_id = locked.assigned_to_id
+        if previous_officer_id == officer.pk:
+            messages.info(request, "This report is already assigned to that officer.")
+            return redirect("detail", pk=pk)
         actor_profile = get_profile(request.user)
         can_assign_status = "assigned" in allowed_transitions(locked, request.user, actor_profile)
         locked.assigned_to = officer
@@ -2119,6 +2237,12 @@ def assign_report(request, pk):
             user=officer,
             report=locked,
             message=f"Assigned report #{locked.id}: {locked.title[:60]}",
+        )
+        action = "reassigned" if previous_officer_id else "assigned"
+        Notification.objects.create(
+            user=locked.citizen,
+            report=locked,
+            message=f"Your report #{locked.pk} was {action} to a field officer.",
         )
     messages.success(request, f"Report #{report.id} assigned to {officer.username}.")
     return redirect("detail", pk=pk)
@@ -2226,22 +2350,36 @@ def notifications_api(request):
 @login_required
 @require_POST
 def confirm_report(request, pk):
-    report = get_object_or_404(Report, pk=pk)
-    profile = get_profile(request.user)
-    if report.citizen_id != request.user.id or report.status != "resolved":
-        messages.error(request, "That report can't be confirmed right now.")
+    outcome = request.POST.get("outcome")
+    if outcome not in {"fixed", "partly", "broken"}:
+        messages.error(request, "Choose whether the issue is fixed, partly fixed, or still broken.")
         return redirect("detail", pk=pk)
-    try:
-        transition_report(report, "confirmed", request.user, profile, "Resident confirmed resolution")
-    except InvalidTransition as exc:
-        messages.error(request, str(exc))
-        return redirect("detail", pk=pk)
-    rating = request.POST.get("rating")
-    if rating in {"1", "2", "3", "4", "5"}:
-        report.rating = int(rating)
-    report.rating_feedback = (request.POST.get("feedback") or "").strip()[:1000]
-    report.save(update_fields=["rating", "rating_feedback", "updated_at"])
-    messages.success(request, "Thanks — the resolution is confirmed.")
+    target = "confirmed" if outcome == "fixed" else "reopened"
+    notes = {
+        "fixed": "Resident confirmed resolution",
+        "partly": "Resident reported the issue was partly fixed",
+        "broken": "Resident reported the issue is still broken",
+    }
+    with transaction.atomic():
+        report = get_object_or_404(Report.objects.select_for_update(), pk=pk)
+        if report.citizen_id != request.user.id or report.status != "resolved":
+            messages.error(request, "That report can't be reviewed right now.")
+            return redirect("detail", pk=pk)
+        try:
+            transition_report(report, target, request.user, get_profile(request.user), notes[outcome])
+        except InvalidTransition as exc:
+            messages.error(request, str(exc))
+            return redirect("detail", pk=pk)
+        rating = request.POST.get("rating")
+        report.rating = int(rating) if rating in {"1", "2", "3", "4", "5"} else None
+        report.rating_feedback = (request.POST.get("feedback") or "").strip()[:1000]
+        report.save(update_fields=["rating", "rating_feedback", "updated_at"])
+        if target == "reopened":
+            transaction.on_commit(lambda: notifier.notify_reopen_staff(report, actor=request.user))
+    if target == "confirmed":
+        messages.success(request, "Thanks. The resolution is confirmed.")
+    else:
+        messages.success(request, "Report reopened for staff follow-up.")
     return redirect("detail", pk=pk)
 
 

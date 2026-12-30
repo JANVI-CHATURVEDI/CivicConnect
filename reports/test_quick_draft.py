@@ -703,7 +703,7 @@ class WebPhotoCheckTests(TestCase):
         self.assertContains(response, "Photo 2 does not show")
         self.assertEqual(Report.objects.count(), 0)
 
-    def test_ai_failure_blocks_web_submission_and_offers_retry(self):
+    def test_ai_failure_returns_receipt_and_keeps_photo_private(self):
         failure = self._matched(
             draft={},
             image_check="error",
@@ -716,6 +716,11 @@ class WebPhotoCheckTests(TestCase):
         )
         with patch("reports.ai.quick_draft.generate_quick_draft", return_value=failure):
             response = self._post_report()
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "could not check the photo")
-        self.assertEqual(Report.objects.count(), 0)
+        report = Report.objects.get()
+        self.assertRedirects(response, f"/success/{report.pk}/")
+        self.assertContains(self.client.get(response.url), "Photo check pending")
+        self.assertEqual(report.photo_check_status, "pending")
+        self.assertTrue(report.image)
+        self.assertFalse(report.public_image)
+        self.client.logout()
+        self.assertEqual(self.client.get(report.image.url).status_code, 404)

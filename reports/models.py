@@ -41,15 +41,28 @@ class Report(models.Model):
         ("critical", "Critical"),
     ]
     citizen = models.ForeignKey(User, on_delete=models.CASCADE)
+    submission_key = models.UUIDField(null=True, blank=True, editable=False)
     title = models.CharField(max_length=160)
     description = models.TextField()
     category = models.CharField(max_length=20, choices=CATEGORIES)
     priority = models.CharField(max_length=10, choices=PRIORITY, default="medium")
+    resident_urgency = models.CharField(max_length=10, choices=PRIORITY, blank=True)
     priority_score = models.PositiveSmallIntegerField(default=50)
     priority_reasons = models.JSONField(default=list, blank=True)
     status = models.CharField(max_length=14, choices=STATUS, default="reported")
     image = models.ImageField(upload_to="reports/", blank=True, null=True)
     image_thumb = models.ImageField(upload_to="reports/thumbs/", blank=True, null=True)
+    photo_check_status = models.CharField(
+        max_length=10,
+        choices=[
+            ("pending", "Photo check pending"),
+            ("checked", "Photo checked"),
+            ("rejected", "Photo rejected"),
+        ],
+        blank=True,
+        db_index=True,
+    )
+    photo_check_note = models.CharField(max_length=255, blank=True)
     resolution_image = models.ImageField(upload_to="reports/resolved/", blank=True, null=True)
     resolution_lat = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
     resolution_lng = models.DecimalField(max_digits=10, decimal_places=7, blank=True, null=True)
@@ -68,11 +81,22 @@ class Report(models.Model):
     longitude = models.DecimalField(max_digits=10, decimal_places=7)
     address = models.CharField(max_length=255, blank=True)
     state = models.CharField(max_length=30, choices=STATES, blank=True)
+    routing_issue = models.CharField(
+        max_length=16,
+        choices=[
+            ("mismatch", "Pin and selected state differ"),
+            ("unclear", "State could not be verified"),
+            ("unsupported", "Pin is outside a supported jurisdiction"),
+        ],
+        blank=True,
+        db_index=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     sla_due = models.DateTimeField(null=True, blank=True)
     risk_notified_at = models.DateTimeField(null=True, blank=True)
+    unassigned_escalated_sla = models.DateTimeField(null=True, blank=True, editable=False)
     safety_critical = models.BooleanField(default=False, db_index=True)
     safety_type = models.CharField(max_length=24, choices=SAFETY_TYPES, blank=True)
     safety_ack_at = models.DateTimeField(null=True, blank=True)
@@ -127,6 +151,7 @@ class Report(models.Model):
             models.Index(fields=["safety_critical", "safety_ack_at"]),
         ]
         constraints = [
+            models.UniqueConstraint(fields=["citizen", "submission_key"], name="report_unique_submission"),
             models.CheckConstraint(
                 condition=models.Q(priority_score__gte=0, priority_score__lte=100),
                 name="report_priority_score_range",
@@ -147,6 +172,12 @@ class Report(models.Model):
 
     def __str__(self):
         return f"#{self.id} {self.title}"
+
+    @property
+    def public_title(self):
+        from .ai.privacy import public_title
+
+        return public_title(self.title)
 
     @property
     def is_overdue(self):

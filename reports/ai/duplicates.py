@@ -31,7 +31,7 @@ def find_possible_duplicates(
     category, latitude, longitude, title="", description="", exclude_pk=None, limit=5
 ):
     """Find public-safe nearby reports with similar text within the duplicate window."""
-    from reports.models import Report
+    from reports.public import public_reports
 
     if latitude is None or longitude is None:
         return []
@@ -43,8 +43,7 @@ def find_possible_duplicates(
     d_lat = DUPLICATE_RADIUS_M / 111320.0
     d_lon = DUPLICATE_RADIUS_M / max(30000.0, 111320.0 * max(0.2, math.cos(math.radians(lat))))
     candidates = (
-        Report.objects.exclude(needs_review=True)
-        .exclude(flag_reason="spam")
+        public_reports()
         .filter(
             category=category,
             created_at__gte=since,
@@ -77,7 +76,7 @@ def safe_duplicate_hints(category, latitude, longitude, title="", description=""
     return [
         {
             "id": report.pk,
-            "title": (report.title or "")[:MAX_TITLE_CHARS],
+            "title": report.public_title[:MAX_TITLE_CHARS],
             "status": report.get_status_display(),
             "distance_m": distance,
             "similarity": similarity,

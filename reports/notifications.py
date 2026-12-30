@@ -194,13 +194,7 @@ def sla_risk_recipients(report):
     if report.assigned_to_id:
         officer = User.objects.filter(pk=report.assigned_to_id).only("id", "username", "email").first()
         return [officer] if officer else []
-    if not report.state:
-        return []
-    return list(
-        User.objects.filter(profile__role="admin", profile__state=report.state)
-        .distinct()
-        .only("id", "username", "email")
-    )
+    return unassigned_intake_recipients(report)
 
 
 def notify_sla_risk(report, recipients, risk):
@@ -271,7 +265,9 @@ def _safety_alert_context(report):
 
 
 def safety_alert_recipients(report):
-    """Assigned officer, or matching department officers in state, plus state admins."""
+    """Assigned officer, or matching department officers in state, plus intake owners."""
+    if report.routing_issue:
+        return unassigned_intake_recipients(report)
     targets = {}
     if report.assigned_to_id:
         assigned = User.objects.filter(pk=report.assigned_to_id).only("id", "username", "email").first()
@@ -286,12 +282,8 @@ def safety_alert_recipients(report):
             officers = officers.filter(profile__department=report.department)
         for officer in officers.only("id", "username", "email"):
             targets[officer.id] = officer
-    if report.state:
-        for admin_user in User.objects.filter(
-            profile__role="admin",
-            profile__state=report.state,
-        ).only("id", "username", "email"):
-            targets[admin_user.id] = admin_user
+    for intake_owner in unassigned_intake_recipients(report):
+        targets[intake_owner.id] = intake_owner
     targets.pop(report.citizen_id, None)
     return list(targets.values())
 
@@ -375,7 +367,7 @@ def notify_safety_critical(report):
 def safety_escalation_recipients(report, stage):
     """Return opted-in staff profiles who should receive safety escalations."""
     targets = {}
-    if stage == 1 and report.state:
+    if stage == 1 and report.state and not report.routing_issue:
         for admin_user in User.objects.filter(
             profile__role="admin",
             profile__state=report.state,
@@ -422,3 +414,43 @@ def notify_safety_escalation(report, stage):
                 user.username,
                 context,
             )
+
+
+def unassigned_intake_recipients(report):
+    active = User.objects.filter(is_active=True).exclude(pk=report.citizen_id)
+    if report.state and not report.routing_issue:
+        state_admins = list(active.filter(profile__role="admin", profile__state=report.state))
+        if state_admins:
+            return state_admins
+    return list(active.filter(profile__role="superadmin"))
+
+
+def notify_unassigned_intake(report):
+    if report.assigned_to_id:
+        return
+    message = (
+        f"Report #{report.pk} needs manual routing."
+        if report.routing_issue
+        else f"Report #{report.pk} is waiting for an officer."
+    )
+    Notification.objects.bulk_create(
+        [
+            Notification(user=recipient, report=report, message=message)
+            for recipient in unassigned_intake_recipients(report)
+        ]
+    )
+
+
+def notify_unassigned_overdue(report):
+    recipients = User.objects.filter(is_active=True, profile__role="superadmin").exclude(pk=report.citizen_id)
+    if not recipients.exists():
+        return False
+    Notification.objects.bulk_create(
+        [
+            Notification(
+                user=user, report=report, message=f"Unassigned report #{report.pk} is past its SLA target."
+            )
+            for user in recipients
+        ]
+    )
+    return True

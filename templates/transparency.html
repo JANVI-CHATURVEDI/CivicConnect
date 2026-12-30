@@ -49,7 +49,7 @@
         </div>
         <div class="stat">
             <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-check"></use></svg>
-            <span class="stat-label">Marked resolved</span>
+            <span class="stat-label">Marked resolved among matching reports</span>
             <strong class="stat-value" data-count-up>{% if summary.resolved_share is not None %}{{ summary.resolved_share }}%{% else %}—{% endif %}</strong>
             <span class="stat-detail">{{ summary.resolved }} reports resolved or confirmed{% if summary.verified_share is not None %} · ✓ {{ summary.verified_share }}% passed a verified check{% endif %}</span>
         </div>
@@ -64,6 +64,12 @@
             <span class="stat-label">Open past target</span>
             <strong class="stat-value" data-count-up>{{ summary.overdue }}</strong>
             <span class="stat-detail">{% if summary.overdue_share is not None %}{{ summary.overdue_share }}% of open reports{% else %}No open reports{% endif %}</span>
+        </div>
+        <div class="stat">
+            <svg class="icon pulse-stat-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-check"></use></svg>
+            <span class="stat-label">Resolved in the last 30 days</span>
+            <strong class="stat-value" data-count-up>{{ summary.resolved_last_30_days }}</strong>
+            <span class="stat-detail">By resolution date, across all filing dates for the selected state and category</span>
         </div>
         {% if clustering_enabled %}
         <div class="stat">

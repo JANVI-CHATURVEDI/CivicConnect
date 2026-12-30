@@ -132,7 +132,7 @@ def analyze_report_full(
         "duplicates": [
             {
                 "id": r.pk,
-                "title": (r.title or "")[:80],
+                "title": r.public_title[:80],
                 "status": r.get_status_display(),
                 "distance_m": d,
                 "similarity": s,

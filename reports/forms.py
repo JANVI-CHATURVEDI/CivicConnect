@@ -11,6 +11,7 @@ from .validation import LocationRequired, parse_coordinates
 
 
 class ReportForm(forms.ModelForm):
+    submission_key = forms.UUIDField(required=False, widget=forms.HiddenInput)
     other_issue = forms.CharField(
         required=False,
         max_length=1200,
@@ -38,7 +39,7 @@ class ReportForm(forms.ModelForm):
             "title",
             "description",
             "category",
-            "priority",
+            "resident_urgency",
             "image",
             "latitude",
             "longitude",
@@ -68,6 +69,8 @@ class ReportForm(forms.ModelForm):
         latitude = cleaned_data.get("latitude")
         longitude = cleaned_data.get("longitude")
         image = cleaned_data.get("image")
+        if not self.instance.pk and not image and not self.extra_uploads and "image" not in self.errors:
+            self.add_error("image", "Attach a photo of the issue before submitting.")
 
         if category == "other" and not description and not other_issue:
             self.add_error("description", "Describe the issue so the right team can act on it.")

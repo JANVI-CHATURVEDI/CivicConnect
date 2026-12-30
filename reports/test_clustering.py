@@ -10,6 +10,8 @@ from django.test import Client, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from reports.test_upload_fixture import sample_report_photo
+
 from . import clustering, public
 from .ai.gateway import AIUnavailable
 from .models import (
@@ -137,8 +139,11 @@ class ClusteringServiceTests(TestCase):
             "priority": "low",
         }
         data.update(overrides)
-        report = Report(**data)
-        with self.captureOnCommitCallbacks(execute=True):
+        report = Report(**data, image=sample_report_photo())
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            patch("reports.services.routing_issue_for", return_value=""),
+        ):
             persist_new_report(
                 report,
                 actor=report.citizen,

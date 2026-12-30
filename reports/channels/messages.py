@@ -30,6 +30,7 @@ CB_ADDRESS_NONE = "address_none"
 CB_SHARE_LOCATION = "share_location"
 CB_RESOLUTION_YES_PREFIX = "resolution_yes:"
 CB_RESOLUTION_NO_PREFIX = "resolution_no:"
+CB_RESOLUTION_PARTLY_PREFIX = "resolution_partly:"
 
 BTN_RETRY = "Retry"
 BTN_CANCEL = "Cancel"
@@ -173,6 +174,7 @@ def resolution_keyboard(report_id: int):
     return [
         [
             (BTN_YES_FIXED, f"{CB_RESOLUTION_YES_PREFIX}{report_id}"),
+            ("Partly fixed", f"{CB_RESOLUTION_PARTLY_PREFIX}{report_id}"),
             (BTN_NO_STILL_BROKEN, f"{CB_RESOLUTION_NO_PREFIX}{report_id}"),
         ]
     ]
@@ -319,7 +321,12 @@ def photo_unclear(failed: int = 1) -> BotText:
     )
 
 
-def photo_error_retry() -> BotText:
+def photo_error_retry(*, allow_continue=False) -> BotText:
+    if allow_continue:
+        return reply(
+            "The photo checker is unavailable. Tap Retry or type Continue to submit for staff review.",
+            retry_cancel_keyboard(),
+        )
     return reply(PHOTO_CHECK_FAILED_TEXT, retry_cancel_keyboard())
 
 
@@ -597,8 +604,8 @@ def report_not_found() -> BotText:
 
 def report_closed(report_id: int) -> BotText:
     return reply(
-        f"Report #{report_id} is closed. If the problem is back, tap Report a problem to send a new one.",
-        main_menu_keyboard(),
+        f"Report #{report_id} is closed. If the problem is back, reopen this report.",
+        [[("Reopen report", f"{CB_RESOLUTION_NO_PREFIX}{report_id}")], *main_menu_keyboard()],
     )
 
 
@@ -691,10 +698,13 @@ def confirm_mismatch() -> BotText:
     return reply(NOT_CIVIC_PROBLEM_TEXT, cancel_keyboard())
 
 
-def report_submitted(report_id: int, category_label: str, priority_label: str) -> BotText:
+def report_submitted(
+    report_id: int, category_label: str, priority_label: str, *, photo_pending=False
+) -> BotText:
+    pending = " Photo check pending. The photo will stay private until reviewed." if photo_pending else ""
     return reply(
         f"Report #{report_id} submitted. Category: {category_label}. Priority: "
-        f"{priority_label}. Check progress any time with /status {report_id}.",
+        f"{priority_label}.{pending} Check progress any time with /status {report_id}.",
         post_submit_keyboard(report_id),
     )
 

@@ -1892,6 +1892,32 @@ class TelegramChannelTests(TestCase):
         self.assertEqual(session.state, "choose_category")
         self.assertIn("didn't recognize that category", replies[0])
 
+    def test_checker_outage_can_submit_photo_for_review(self):
+        self._link()
+        session = self._session(
+            state="awaiting_location",
+            external_id=str(self.chat_id),
+            draft={
+                "photo_b64": base64.b64encode(self.jpeg).decode("ascii"),
+                "image_check": "error",
+                "description": "Damaged drain",
+                "state": "UP",
+                "latitude": 26.4499,
+                "longitude": 80.3319,
+            },
+        )
+        with patch("reports.ai.quick_draft.generate_quick_draft") as checker:
+            core._handle_awaiting_location(session, "continue", None)
+            session.refresh_from_db()
+            self.assertEqual(session.state, "summary")
+            replies = core._handle_confirm(session)
+            checker.assert_not_called()
+        report = Report.objects.get()
+        self.assertEqual(report.photo_check_status, "pending")
+        self.assertTrue(report.image)
+        self.assertFalse(report.public_image)
+        self.assertIn("Photo check pending", replies[0])
+
     def test_confirm_edge_cases(self):
         session = self._session(
             state="summary",

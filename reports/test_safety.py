@@ -14,6 +14,8 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
+from reports.test_upload_fixture import sample_report_photo
+
 from . import public, safety
 from .models import Notification, Profile, Report, StatusEvent
 from .services import persist_new_report
@@ -187,6 +189,7 @@ class SafetyActionTests(TestCase):
     ):
         report = Report(
             citizen=self.citizen,
+            image=sample_report_photo(),
             title=title,
             description=description,
             category="road",
@@ -197,7 +200,10 @@ class SafetyActionTests(TestCase):
             latitude=26.4499,
             longitude=80.3319,
         )
-        with self.captureOnCommitCallbacks(execute=True):
+        with (
+            self.captureOnCommitCallbacks(execute=True),
+            patch("reports.services.routing_issue_for", return_value=""),
+        ):
             persist_new_report(
                 report,
                 actor=self.citizen,
@@ -258,12 +264,15 @@ class SafetyActionTests(TestCase):
         self.assertEqual(report.priority, "critical")
         self.assertIn("safety_officer_up", self._notified_usernames(report))
 
-    def test_benign_report_is_not_flagged_or_notified(self):
+    def test_benign_report_only_sends_normal_queue_notification(self):
         report = self._make_report("Pothole on road", "Small pothole near the kerb.")
         self.assertFalse(report.safety_critical)
         self.assertEqual(report.safety_type, "")
         self.assertEqual(report.priority, "low")
-        self.assertEqual(Notification.objects.filter(report=report).count(), 0)
+        notices = Notification.objects.filter(report=report)
+        self.assertEqual(notices.count(), 1)
+        self.assertEqual(notices.get().user, self.admin_up)
+        self.assertIn("waiting for an officer", notices.get().message)
         self.assertEqual(mail.outbox, [])
 
     def test_feature_flag_off_leaves_report_unchanged(self):
@@ -271,7 +280,10 @@ class SafetyActionTests(TestCase):
             report = self._make_report("nanga taar road par gira hai", "Live wire on the road.")
         self.assertFalse(report.safety_critical)
         self.assertEqual(report.priority, "low")
-        self.assertEqual(Notification.objects.filter(report=report).count(), 0)
+        notices = Notification.objects.filter(report=report)
+        self.assertEqual(notices.count(), 1)
+        self.assertEqual(notices.get().user, self.admin_up)
+        self.assertIn("waiting for an officer", notices.get().message)
 
     def test_edit_detects_new_hazard_and_notifies_after_commit(self):
         report = self._make_report("Pothole on road", "Small pothole near the kerb.")

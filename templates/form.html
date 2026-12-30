@@ -25,6 +25,7 @@
     <form method="post" enctype="multipart/form-data" class="report-layout" id="reportForm"
           data-ai-url="{% url 'ai_suggest' %}" data-geocode-url="{% url 'get_address' %}"{% if not editing %} data-draft="on"{% endif %}>
         {% csrf_token %}
+        {% if not editing %}{{ form.submission_key }}{% endif %}
 
         <div class="panel">
             {% if form.non_field_errors %}
@@ -139,7 +140,7 @@
                     <input type="file" name="{{ form.image.html_name }}" id="{{ form.image.id_for_label }}"
                            accept="image/jpeg,image/png,image/webp" data-max-mb="5" data-preview-target="photoPreview" multiple>
                     <svg class="icon icon-xl" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#camera"></use></svg>
-                    <strong>Choose photos</strong>
+                    <strong>Choose photos{% if not editing %} (required){% endif %}</strong>
                     <span>JPEG, PNG or WEBP · up to 5 MB each · metadata is removed</span>
                 </label>
                 {% if form.image.errors %}<div class="errorlist">{{ form.image.errors }}</div>{% endif %}
@@ -195,16 +196,16 @@
                 </div>
                 <span class="form-label" id="priorityLabel">How urgent does it feel?</span>
                 <div class="priority-options" role="radiogroup" aria-labelledby="priorityLabel">
-                    {% for value, label in form.fields.priority.choices %}
+                    {% for value, label in form.fields.resident_urgency.choices %}
                         <label class="priority-option">
-                            <input type="radio" name="{{ form.priority.html_name }}" value="{{ value }}"
-                                   {% if form.priority.value == value or not form.priority.value and value == 'medium' %}checked{% endif %}>
+                            <input type="radio" name="{{ form.resident_urgency.html_name }}" value="{{ value }}"
+                                   {% if form.resident_urgency.value == value or not form.resident_urgency.value and value == 'medium' %}checked{% endif %}>
                             {{ label }}
                         </label>
                     {% endfor %}
                 </div>
                 <p class="field-help" style="margin-top:10px">Triage may adjust this based on the description and nearby reports. A higher priority does not guarantee a faster response.</p>
-                {% if form.priority.errors %}<div class="errorlist">{{ form.priority.errors }}</div>{% endif %}
+                {% if form.resident_urgency.errors %}<div class="errorlist">{{ form.resident_urgency.errors }}</div>{% endif %}
             </section>
 
             <div class="form-section" style="display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap">

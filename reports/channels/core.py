@@ -431,7 +431,7 @@ def _run_photo_check(session: ChannelSession) -> tuple[bool, list[str]]:
         return False, [messages.photo_mismatch(failed)]
     if image_check == "unclear":
         return False, [messages.photo_unclear(failed)]
-    return False, [messages.photo_error_retry()]
+    return False, [messages.photo_error_retry(allow_continue=True)]
 
 
 def _reset_if_needed(channel: str) -> None:
@@ -1000,11 +1000,14 @@ def _handle_awaiting_location(
 ) -> list[str]:
     """Collect a verified location: a pin, link, coordinates or typed address."""
     draft = dict(session.draft) if isinstance(session.draft, dict) else {}
+    if (text or "").strip().lower() == "continue" and draft.get("image_check") == "error":
+        return _continue_pending_photo(session, draft)
 
     if photo_bytes is not None:
         if not _store_incoming_photo(draft, photo_bytes):
             return [messages.too_many_photos()]
         draft.pop("image_check", None)
+        draft.pop("defer_photo_check", None)
         session.draft = draft
         session.save(update_fields=["draft", "updated_at"])
         ok, replies = _run_photo_check(session)
@@ -1287,6 +1290,8 @@ def _handle_global_callback(session: ChannelSession, callback_data: str) -> list
         return _handle_add_photo(session, action.split(":", 1)[1])
     if lower.startswith(messages.CB_RESOLUTION_YES_PREFIX):
         return _handle_resolution(session, action.split(":", 1)[1], fixed=True)
+    if lower.startswith(messages.CB_RESOLUTION_PARTLY_PREFIX):
+        return _handle_resolution(session, action.split(":", 1)[1], fixed=False, partly=True)
     if lower.startswith(messages.CB_RESOLUTION_NO_PREFIX):
         return _handle_resolution(session, action.split(":", 1)[1], fixed=False)
     return None
@@ -1389,7 +1394,7 @@ def _handle_extra_photo(session: ChannelSession, text: str | None, photo_bytes: 
     return [messages.extra_photo_saved(report.id)]
 
 
-def _handle_resolution(session: ChannelSession, report_id, fixed: bool) -> list[str]:
+def _handle_resolution(session: ChannelSession, report_id, fixed: bool, *, partly=False) -> list[str]:
     """Apply Yes, fixed / No, still broken from a status notification."""
     from reports.lifecycle import InvalidTransition, transition_report
     from reports.roles import get_profile
@@ -1400,11 +1405,13 @@ def _handle_resolution(session: ChannelSession, report_id, fixed: bool) -> list[
     report = _owned_report(session, report_id)
     if report is None:
         return [messages.report_not_found()]
-    if report.status == "confirmed":
+    if report.status == "confirmed" and fixed:
         return [messages.resolution_already_confirmed(report.id)]
 
     target = "confirmed" if fixed else "reopened"
     note = "Resident confirmed resolution" if fixed else "Resident reopened report"
+    if partly:
+        note = "Resident reported the issue was partly fixed"
     try:
         transition_report(report, target, user, get_profile(user), note)
     except InvalidTransition:
@@ -1428,9 +1435,21 @@ def _handle_start_state(session: ChannelSession, text: str | None) -> list[str]:
     return _handle_menu()
 
 
+def _continue_pending_photo(session, draft):
+    draft["defer_photo_check"] = True
+    session.draft = draft
+    session.state = "awaiting_location"
+    session.save(update_fields=["draft", "state", "updated_at"])
+    if _draft_has_valid_location(draft):
+        return _show_summary_after_location(session)
+    return [messages.ask_location()]
+
+
 def _handle_awaiting_photo(session: ChannelSession, text: str | None, photo_bytes: bytes | None) -> list[str]:
     """Store an incoming photo, check it with AI, then ask for the location."""
     draft = dict(session.draft) if isinstance(session.draft, dict) else {}
+    if (text or "").strip().lower() == "continue" and draft.get("image_check") == "error":
+        return _continue_pending_photo(session, draft)
 
     if photo_bytes is not None:
         if not _store_incoming_photo(draft, photo_bytes):
@@ -1498,7 +1517,7 @@ def _show_summary_after_location(session: ChannelSession) -> list[str]:
 
     entries = _draft_photo_entries(draft)
     if entries:
-        if not _photos_already_checked(draft, len(entries)):
+        if not draft.get("defer_photo_check") and not _photos_already_checked(draft, len(entries)):
             ok, replies = _run_photo_check(session)
             if not ok:
                 session.state = (
@@ -1635,7 +1654,8 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
         session.save(update_fields=["draft", "state", "updated_at"])
         return [messages.confirm_state_missing()]
 
-    if not _photos_already_checked(draft, len(cleaned_photos)):
+    pending = bool(draft.get("defer_photo_check") and draft.get("image_check") == "error")
+    if not pending and not _photos_already_checked(draft, len(cleaned_photos)):
         transcript_parts = []
         if draft.get("description"):
             transcript_parts.append(f"Description: {draft['description']}")
@@ -1667,18 +1687,9 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
                 session.state = "awaiting_photo"
                 session.save(update_fields=["draft", "state", "updated_at"])
                 return [messages.confirm_mismatch()]
-            draft["image_check"] = "error"
-            session.draft = draft
-            session.state = "awaiting_location"
-            session.save(update_fields=["draft", "state", "updated_at"])
-            return [messages.photo_error_retry()]
-        _merge_suggestion(draft, result.get("draft") or {})
-        draft["image_check"] = "match"
-        draft["photo_results"] = result.get("photo_results") or ["match"] * len(cleaned_photos)
-        draft.pop("failed_index", None)
-        draft["latitude"], draft["longitude"] = lat, lon
-        session.draft = draft
-        session.save(update_fields=["draft", "updated_at"])
+            pending = True
+        else:
+            _merge_suggestion(draft, result.get("draft") or {})
 
     report = Report(
         citizen=user,
@@ -1689,13 +1700,16 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
         longitude=lon,
         address=str(draft.get("location_text") or "")[:255],
         state=state_value[:30],
+        photo_check_status="pending" if pending else "checked",
     )
     first_bytes = None
     if cleaned_photos:
         cleaned_photos[0].seek(0)
         first_bytes = cleaned_photos[0].read()
         cleaned_photos[0].seek(0)
-        report.image.save(cleaned_photos[0].name, cleaned_photos[0], save=False)
+        report.image = cleaned_photos[0]
+        if pending:
+            first_bytes = None
 
     analysis = services.analyze_for_report(report, image_bytes=first_bytes, image_mime_type="image/jpeg")
     services.apply_analysis(report, analysis)
@@ -1712,15 +1726,17 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
     if cleaned_photos:
         thumb = make_thumbnail(report.image)
         if thumb:
-            report.image_thumb.save(f"thumb_{report.pk}.jpg", thumb, save=True)
+            report.image_thumb.save(f"thumb_{report.pk}.jpg", thumb, save=False)
+            report.save(update_fields=["image_thumb"])
         for cleaned in cleaned_photos[1:]:
             cleaned.seek(0)
-            photo = ReportPhoto(report=report, ai_status="match")
+            photo = ReportPhoto(report=report, ai_status="" if pending else "match")
             photo.image.save(cleaned.name, cleaned, save=True)
             extra_thumb = make_thumbnail(photo.image)
             if extra_thumb:
                 photo.image_thumb.save(f"thumb_photo_{photo.pk}.jpg", extra_thumb, save=True)
-        privacy_blur.schedule_public_image(report.pk)
+        if not pending:
+            privacy_blur.schedule_public_image(report.pk)
 
     session.state = "start"
     session.draft = {}
@@ -1731,6 +1747,7 @@ def _handle_confirm(session: ChannelSession) -> list[str]:
             report.id,
             report.get_category_display(),
             report.get_priority_display(),
+            photo_pending=pending,
         )
     ]
 

@@ -107,7 +107,7 @@ The Django REST Framework API uses session authentication and the same report va
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET, POST /api/reports/` | Scoped, paginated reports and report creation |
+| `GET, POST /api/reports/` | Scoped report list. Create a report with multipart form data and an `image` attachment. |
 | `GET /api/reports/<id>/` | Report detail within the caller's scope |
 | `GET /api/stats/` | Public aggregate statistics |
 | `GET /api/public-map-data/` | Public map points with reduced location precision |
@@ -159,9 +159,15 @@ node scripts/visual-check.mjs --url http://localhost:8000/ --width 1440 --height
 3. Deploy the tested commit to Render. Check [liveness](https://civicconnect-z7u1.onrender.com/healthz) and [database readiness](https://civicconnect-z7u1.onrender.com/readyz).
 4. Open the homepage, Civic Pulse and the report directory. Check the browser's network panel for missing scripts, styles, images and map tiles.
 
+## Routing and overdue reports
+
+New reports use the existing reverse geocoder to check the selected state against the pin. If the check fails or disagrees, staff can review the location in **Manual routing** before assigning an officer. Evaluating official offline state and union territory boundaries is future work.
+
+State admins receive incoming unassigned reports for their state. Active superadmins receive reports that need manual routing or have no active state admin. Schedule `python manage.py escalate_stale_reports` to send overdue unassigned notices to active superadmins. Each notice is recorded once per report and SLA deadline. The dashboard shows overdue flags independently of the scheduler.
+
 ## Current limits
 
-- Photo submission depends on a working Gemini image check. Text-only suggestions retain their rules fallback.
+- A new report requires a photo. During a checker outage the report is saved and its photo stays private while staff review it. Public title redaction covers recognisable contact details and personal identifiers. Avoid including other private details in titles.
 - Public photo blurring and resolution verification are best-effort signals. Staff can withhold a public photo, and a verification result does not change the report status automatically.
 - Fix-time estimates, breach risk, hotspots and the equity audit describe historical reports. They are not guarantees or forecasts.
 - Escalation, briefings and snapshots need an external scheduler. Without Redis, optional background tasks run inline.

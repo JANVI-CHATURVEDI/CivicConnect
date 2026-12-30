@@ -47,7 +47,7 @@
         <div class="stat"><svg class="icon metric-icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#circle-check"></use></svg><span class="stat-label">Resolved</span><strong class="stat-value">{{ stats.resolved }}</strong><span class="stat-detail">Resolved or confirmed</span></div>
     </div>
 
-    {% if attention_counts.overdue or attention_counts.review or attention_counts.escalated or selected_attention %}
+    {% if attention_counts.overdue or attention_counts.review or attention_counts.escalated or attention_counts.routing or attention_counts.unassigned or selected_attention %}
         <nav class="queue-attention" aria-labelledby="queue-attention-title">
             <div class="queue-attention-heading">
                 <h2 id="queue-attention-title">Needs attention</h2>
@@ -55,6 +55,8 @@
             </div>
             <div class="queue-attention-grid">
                 {% include '_queue_attention_card.html' with key='overdue' title='Overdue' description='Past the SLA target' icon='clock' count=attention_counts.overdue %}
+                {% include '_queue_attention_card.html' with key='unassigned' title='Unassigned reports' description='Open reports waiting for an officer' icon='users' count=attention_counts.unassigned %}
+                {% include '_queue_attention_card.html' with key='routing' title='Manual routing' description='Locations that need review' icon='map-pin' count=attention_counts.routing %}
                 {% include '_queue_attention_card.html' with key='review' title='Triage review' description='Flagged for staff review' icon='flag' count=attention_counts.review %}
                 {% with hours=escalation_hours|stringformat:"d" %}{% include '_queue_attention_card.html' with key='escalated' title='Needs escalation' description="High or critical · filed over "|add:hours|add:"h ago" icon='triangle-alert' count=attention_counts.escalated %}{% endwith %}
             </div>
@@ -171,6 +173,7 @@
                                     {% if report.image_thumb %}<img class="row-thumb" src="{{ report.image_thumb.url }}" alt="" loading="lazy">{% elif report.image %}<img class="row-thumb" src="{{ report.image.url }}" alt="" loading="lazy">{% else %}<span class="row-thumb queue-thumb-placeholder"><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg></span>{% endif %}
                                     <div class="issue-copy">
                                         <a class="issue-link" href="{% url 'detail' report.id %}">{{ report.title }}</a>
+                                        {% if report.routing_issue %}<span class="tag tag-warning">Manual routing</span>{% endif %}
                                         <span class="queue-report-meta">#{{ report.id }} · {{ report.get_category_display }}{% if report.address %} · {{ report.address|truncatechars:52 }}{% endif %}</span>
                                         {% if safety_enabled and report.safety_critical or report.needs_review or report.duplicate_of_id or report.latest_verdict == "suspicious" %}
                                             <span class="issue-flags">

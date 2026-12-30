@@ -315,7 +315,7 @@ def build_public_image(report):
         report = Report.objects.filter(pk=report).first()
         if report is None:
             return None
-    if not report.image:
+    if not report.image or report.photo_check_status in ("pending", "rejected"):
         return None
 
     original_name = report.image.name
@@ -337,7 +337,11 @@ def build_public_image(report):
     old_name = ""
     with transaction.atomic():
         locked = Report.objects.select_for_update().get(pk=report.pk)
-        if not locked.image or locked.image.name != original_name:
+        if (
+            not locked.image
+            or locked.image.name != original_name
+            or locked.photo_check_status in ("pending", "rejected")
+        ):
             return None
         old_name = locked.public_image.name if locked.public_image else ""
         filename = f"{uuid.uuid4().hex}.jpg"

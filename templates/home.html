@@ -45,7 +45,7 @@
                     <a class="city-live-record" href="{% url 'public_reports' %}#public-reports" data-preview-id="{{ issue.pk }}" data-preview-url="{% url 'public_report_preview' issue.pk %}"{% if not forloop.first %} hidden{% endif %}>
                         {% include '_city_report_image.html' %}
                         <span class="city-live-copy">
-                            <strong>{{ issue.title|truncatechars:65 }}</strong>
+                            <strong>{{ issue.public_title|truncatechars:65 }}</strong>
                             <small><span data-status="{{ issue.status }}">{{ issue.get_status_display }}</span> · <time datetime="{{ issue.created_at|date:'c' }}">{{ issue.created_at|date:"M j" }}</time></small>
                         </span>
                         <svg class="icon city-live-arrow" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#arrow-right"></use></svg>
@@ -140,7 +140,7 @@
                     <span class="update-status" data-status="{{ issue.status }}">{{ issue.get_status_display }}</span>
                     <span class="update-copy">
                         <span class="update-category">{{ issue.get_category_display }}</span>
-                        <strong>{{ issue.title }}</strong>
+                        <strong>{{ issue.public_title }}</strong>
                     </span>
                     <span class="update-meta">
                         {% if issue.state %}<span><svg class="icon" aria-hidden="true"><use href="{% static 'icons/keyline.svg' %}#map-pin"></use></svg>{{ issue.get_state_display }}</span>{% endif %}
@@ -185,7 +185,7 @@
                                 {% for star in "12345" %}<span aria-hidden="true">{% if forloop.counter <= report.rating %}★{% else %}☆{% endif %}</span>{% endfor %}
                             </div>
                             <blockquote>“{{ report.rating_feedback|truncatechars:140 }}”</blockquote>
-                            <p>{{ report.title|truncatechars:85 }} · {{ report.resolved_at|date:"M Y" }}</p>
+                            <p>{{ report.public_title|truncatechars:85 }} · {{ report.resolved_at|date:"M Y" }}</p>
                         </div>
                         {% if report.public_image_status == 'ready' and report.public_image %}
                         <figure>

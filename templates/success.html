@@ -7,6 +7,8 @@
         <h1>Your report is on the record.</h1>
         <p class="muted">Your report has been saved and is available with a full status history. Automated triage may have suggested a category, priority or department; a staff member will verify it before work is assigned.</p>
         <div class="report-id">Report #{{ report.id }}</div>
+        {% if report.photo_check_status == "pending" %}<p><strong>Photo check pending.</strong> Your photo stays private while staff review it.</p>{% endif %}
+        {% if report.routing_issue %}<p>Staff will verify the report location before assigning it.</p>{% endif %}
         <div class="success-actions">
             <a class="btn-primary" href="{% url 'detail' report.id %}">View report</a>
             <a class="btn-secondary" href="{% url 'new' %}">Report another issue</a>

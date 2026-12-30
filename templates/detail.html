@@ -53,10 +53,10 @@
                     </div>
                 {% endif %}
 
-                {% if report.duplicate_of %}
+                {% if public_duplicate %}
                     <div class="detail-section">
                         <div class="private-note">
-                            Possible duplicate of <a href="{% url 'detail' report.duplicate_of.id %}">#{{ report.duplicate_of.id }} “{{ report.duplicate_of.title|truncatechars:70 }}”</a>.
+                            Possible duplicate of <a href="{% url 'public_report_preview' public_duplicate.id %}?view=page" data-preview-id="{{ public_duplicate.id }}" data-preview-url="{% url 'public_report_preview' public_duplicate.id %}">public report #{{ public_duplicate.id }}</a>.
                             This is a triage suggestion, not a finding. Staff will decide whether to merge the work.
                         </div>
                     </div>
@@ -322,7 +322,8 @@
                     <dl class="info-list">
                         <div><dt>Status</dt><dd>{{ report.get_status_display }}</dd></div>
                         <div><dt>Category</dt><dd>{{ report.get_category_display }}</dd></div>
-                        <div><dt>Priority</dt><dd>{{ report.get_priority_display }}</dd></div>
+                        <div><dt>Service priority</dt><dd>{{ report.get_priority_display }}</dd></div>
+                        {% if report.resident_urgency %}<div><dt>Resident-reported urgency</dt><dd>{{ report.get_resident_urgency_display }}</dd></div>{% endif %}
                         {% if safety_enabled and report.safety_critical %}<div><dt>Safety lane</dt><dd>{{ report.get_safety_type_display|default:"Safety critical" }}</dd></div>{% endif %}
                         <div><dt>Assigned officer</dt><dd>{{ report.assigned_to.username|default:"Not assigned" }}</dd></div>
                         <div><dt>State</dt><dd>{{ report.get_state_display|default:"Not recorded" }}</dd></div>
@@ -344,26 +345,74 @@
                 <section class="panel">
                     <div class="panel-head"><h2>Was this fixed?</h2></div>
                     <div class="panel-body">
-                        <p class="small muted">Confirming closes the loop. If the problem remains, reopen it and add a note.</p>
                         <form method="post" action="{% url 'confirm_report' report.id %}" class="action-form">
                             {% csrf_token %}
-                            <label class="form-label" for="rating">Rating</label>
+                            <label class="form-label" for="repair-outcome">Repair outcome</label>
+                            <select class="form-control" id="repair-outcome" name="outcome" required>
+                                <option value="">Choose an outcome</option>
+                                <option value="fixed">Fixed</option>
+                                <option value="partly">Partly fixed</option>
+                                <option value="broken">Still broken</option>
+                            </select>
+                            <label class="form-label" for="rating">Rate your experience (optional)</label>
                             <select class="form-control" name="rating" id="rating">
                                 <option value="" selected>Choose a rating…</option>
-                                <option value="5">5 — Fixed well</option>
-                                <option value="4">4 — Fixed</option>
-                                <option value="3">3 — Partly fixed</option>
-                                <option value="2">2 — Barely addressed</option>
-                                <option value="1">1 — Not fixed</option>
+                                <option value="5">5 — Excellent</option>
+                                <option value="4">4 — Good</option>
+                                <option value="3">3 — Fair</option>
+                                <option value="2">2 — Poor</option>
+                                <option value="1">1 — Very poor</option>
                             </select>
                             <label class="form-label" for="feedback">Feedback (optional)</label>
                             <input class="form-control" name="feedback" id="feedback" maxlength="1000" placeholder="What should staff know?">
-                            <button class="btn-primary btn-sm" type="submit">Confirm resolution</button>
+                            <button class="btn-primary btn-sm" type="submit">Submit repair feedback</button>
                         </form>
-                        <form method="post" action="{% url 'reopen_report' report.id %}" style="margin-top:8px">
-                            {% csrf_token %}
-                            <button class="btn-secondary btn-sm" type="submit">Reopen instead</button>
-                        </form>
+                    </div>
+                </section>
+            {% endif %}
+
+            {% if can_reopen %}
+                <form method="post" action="{% url 'reopen_report' report.id %}">
+                    {% csrf_token %}
+                    <button class="btn-secondary btn-sm" type="submit">Reopen report</button>
+                </form>
+            {% endif %}
+
+            {% if report.photo_check_status == "pending" or report.photo_check_status == "rejected" %}
+                <section class="panel">
+                    <div class="panel-head"><h2>{{ report.get_photo_check_status_display }}</h2></div>
+                    <div class="panel-body">
+                        {% if report.photo_check_note %}<p>{{ report.photo_check_note }}</p>{% endif %}
+                        {% if report.photo_check_status == "pending" %}
+                            <p>This photo stays private until reviewed.</p>
+                            {% if profile.role != "citizen" %}
+                                <form method="post" action="{% url 'review_submission_photo' report.pk %}" class="action-form">
+                                    {% csrf_token %}
+                                    <label for="photo-review-reason">Reason for rejection</label>
+                                    <input id="photo-review-reason" name="reason" maxlength="255">
+                                    <button type="submit" name="decision" value="approve" class="btn-primary btn-sm">Approve photo</button>
+                                    <button type="submit" name="decision" value="reject" class="btn-secondary btn-sm">Reject photo</button>
+                                </form>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                </section>
+            {% endif %}
+            {% if report.routing_issue %}
+                <section class="panel">
+                    <div class="panel-head"><h2>Manual routing</h2></div>
+                    <div class="panel-body">
+                        <p>{{ report.get_routing_issue_display }}. Staff need to verify the location before assignment.</p>
+                        {% if profile.role == "superadmin" %}
+                            <form method="post" action="{% url 'review_routing' report.pk %}" class="action-form">
+                                {% csrf_token %}
+                                <label for="routing-state">Verified state</label>
+                                <select id="routing-state" name="state" required>
+                                    {% for code, name in routing_states %}<option value="{{ code }}"{% if code == report.state %} selected{% endif %}>{{ name }}</option>{% endfor %}
+                                </select>
+                                <button type="submit" class="btn-secondary btn-sm">Confirm routing</button>
+                            </form>
+                        {% endif %}
                     </div>
                 </section>
             {% endif %}
@@ -480,4 +529,5 @@
         </aside>
     </div>
 </div>
+{% if public_duplicate %}{% include "_public_report_preview.html" %}{% endif %}
 {% endblock %}
