@@ -17,7 +17,7 @@
         dialog.showModal();
 
         const video = dialog.querySelector("video");
-        const videoNotice = dialog.querySelector("[data-video-notice]");
+        const videoNotice = video?.parentElement.querySelector("[data-video-notice]");
         if (video && videoNotice) {
             video.play().catch((error) => {
                 if (dialog.open && error.name !== "AbortError") videoNotice.hidden = false;
@@ -33,12 +33,25 @@
     });
 
     const videoDialog = document.getElementById("city-video");
-    const video = videoDialog?.querySelector("video");
-    const videoNotice = videoDialog?.querySelector("[data-video-notice]");
-    if (video && videoNotice) {
-        video.addEventListener("error", () => { videoNotice.hidden = false; });
-        video.addEventListener("playing", () => { videoNotice.hidden = true; });
-        videoDialog.addEventListener("close", () => { video.pause(); });
+    if (videoDialog) {
+        const videos = videoDialog.querySelectorAll("video");
+        videos.forEach((video) => {
+            const notice = video.parentElement.querySelector("[data-video-notice]");
+            if (notice) {
+                video.addEventListener("error", () => { notice.hidden = false; });
+                video.addEventListener("playing", () => { notice.hidden = true; });
+            }
+            video.addEventListener("play", () => {
+                videos.forEach((other) => {
+                    if (other !== video) other.pause();
+                });
+            });
+            const details = video.closest("details");
+            details?.addEventListener("toggle", () => {
+                if (!details.open) video.pause();
+            });
+        });
+        videoDialog.addEventListener("close", () => { videos.forEach((video) => video.pause()); });
     }
 
     const controls = document.querySelector(".city-controls");

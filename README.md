@@ -8,6 +8,8 @@ A resident spots a broken water main, marks its location and sends a photo. A st
 
 ## See it in action
 
+[Watch the 20-second demo](static/videos/civicconnect-portfolio.mp4) to see the homepage, report submission and Civic Pulse public search.
+
 These screenshots use a local demo database. Select an image to inspect the interface at full size.
 
 | Report an issue | Follow the repair |

@@ -214,6 +214,7 @@ def _mark_progress(profile, amount=10):
 
 
 def home(request):
+    portfolio_video_path = "videos/civicconnect-portfolio.mp4"
     video_path = "videos/civicconnect-walkthrough.mp4"
     qs = public.public_reports()
     month_start = timezone.localtime().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -270,6 +271,7 @@ def home(request):
         request,
         "home.html",
         {
+            "portfolio_video": portfolio_video_path if finders.find(portfolio_video_path) else None,
             "walkthrough_video": video_path if finders.find(video_path) else None,
             "live_issues": live_issues,
             "home_map_points": public.map_points(qs, limit=30),
